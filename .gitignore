@@ -1,0 +1,16 @@
+/build/
+*.apk
+*.aab
+*.jks
+*.keystore
+*.key
+*.pem
+.env
+.env.*
+.iris-mail/
+local.properties
+.idea/
+.gradle/
+__pycache__/
+*.pyc
+.venv/

@@ -1,0 +1,34 @@
+<resources>
+<style name="Night" parent="@android:style/Theme.Material.NoActionBar">
+ <item name="android:windowBackground">#08090D</item><item name="android:colorAccent">#65F4D0</item>
+ <item name="android:alertDialogTheme">@style/IrisDialog</item>
+ <item name="android:fontFamily">sans-serif</item>
+</style>
+<style name="Day" parent="@android:style/Theme.Material.Light.NoActionBar">
+ <item name="android:windowBackground">#FFFFFF</item><item name="android:colorAccent">#6630C9</item>
+ <item name="android:alertDialogTheme">@style/LightDialog</item>
+</style>
+<style name="IrisDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+ <item name="android:timePickerStyle">@style/IrisClock</item>
+ <item name="android:colorAccent">#65F4D0</item><item name="android:windowBackground">@drawable/dialog_dark</item>
+</style>
+<style name="LightDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+ <item name="android:timePickerStyle">@style/LightClock</item>
+ <item name="android:colorAccent">#6630C9</item><item name="android:windowBackground">@drawable/dialog_light</item>
+</style>
+<style name="IrisClock" parent="@android:style/Widget.Material.TimePicker">
+ <item name="android:headerBackground">#1B192C</item>
+ <item name="android:numbersBackgroundColor">#282641</item>
+ <item name="android:numbersSelectorColor">#A78BFA</item>
+ <item name="android:numbersTextColor">#F4F4F5</item>
+ <item name="android:numbersInnerTextColor">#F4F4F5</item>
+</style>
+<style name="LightClock" parent="@android:style/Widget.Material.TimePicker">
+ <item name="android:headerBackground">#E4E3F6</item>
+ <item name="android:numbersBackgroundColor">#EDF0F6</item>
+ <item name="android:numbersSelectorColor">#6747BD</item>
+ <item name="android:numbersTextColor">#171921</item>
+ <item name="android:numbersInnerTextColor">#171921</item>
+</style>
+<style name="GlassMotion"><item name="android:windowExitAnimation">@anim/glass_exit</item></style>
+</resources>

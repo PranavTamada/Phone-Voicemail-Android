@@ -1,0 +1,352 @@
+<resources>
+    <style name="Theme0" parent="@style/Night">
+        <item name="android:windowBackground">#08090D</item>
+        <item name="android:colorAccent">#65F4D0</item>
+        <item name="android:alertDialogTheme">@style/Dialog0</item>
+    </style>
+    <style name="Dialog0" parent="@style/IrisDialog">
+        <item name="android:colorAccent">#65F4D0</item>
+        <item name="android:timePickerStyle">@style/Clock0</item>
+    </style>
+    <style name="Clock0" parent="@style/IrisClock">
+        <item name="android:headerBackground">#161722</item>
+        <item name="android:numbersBackgroundColor">#161722</item>
+        <item name="android:numbersSelectorColor">#65F4D0</item>
+    </style>
+    <style name="Theme1" parent="@style/Day">
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:colorAccent">#6630C9</item>
+        <item name="android:alertDialogTheme">@style/Dialog1</item>
+    </style>
+    <style name="Dialog1" parent="@style/LightDialog">
+        <item name="android:colorAccent">#6630C9</item>
+        <item name="android:timePickerStyle">@style/Clock1</item>
+    </style>
+    <style name="Clock1" parent="@style/LightClock">
+        <item name="android:headerBackground">#F8F6FF</item>
+        <item name="android:numbersBackgroundColor">#F8F6FF</item>
+        <item name="android:numbersSelectorColor">#6630C9</item>
+    </style>
+    <style name="Theme2" parent="@style/Night">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorAccent">#65F4D0</item>
+        <item name="android:alertDialogTheme">@style/Dialog2</item>
+    </style>
+    <style name="Dialog2" parent="@style/IrisDialog">
+        <item name="android:colorAccent">#65F4D0</item>
+        <item name="android:timePickerStyle">@style/Clock2</item>
+    </style>
+    <style name="Clock2" parent="@style/IrisClock">
+        <item name="android:headerBackground">#101014</item>
+        <item name="android:numbersBackgroundColor">#101014</item>
+        <item name="android:numbersSelectorColor">#65F4D0</item>
+    </style>
+    <style name="Theme3" parent="@style/Night">
+        <item name="android:windowBackground">#080808</item>
+        <item name="android:colorAccent">#E63946</item>
+        <item name="android:alertDialogTheme">@style/Dialog3</item>
+    </style>
+    <style name="Dialog3" parent="@style/IrisDialog">
+        <item name="android:colorAccent">#E63946</item>
+        <item name="android:timePickerStyle">@style/Clock3</item>
+    </style>
+    <style name="Clock3" parent="@style/IrisClock">
+        <item name="android:headerBackground">#161616</item>
+        <item name="android:numbersBackgroundColor">#161616</item>
+        <item name="android:numbersSelectorColor">#E63946</item>
+    </style>
+    <style name="Theme4" parent="@style/Day">
+        <item name="android:windowBackground">#FAF7F7</item>
+        <item name="android:colorAccent">#C62838</item>
+        <item name="android:alertDialogTheme">@style/Dialog4</item>
+    </style>
+    <style name="Dialog4" parent="@style/LightDialog">
+        <item name="android:colorAccent">#C62838</item>
+        <item name="android:timePickerStyle">@style/Clock4</item>
+    </style>
+    <style name="Clock4" parent="@style/LightClock">
+        <item name="android:headerBackground">#F1E5E6</item>
+        <item name="android:numbersBackgroundColor">#F1E5E6</item>
+        <item name="android:numbersSelectorColor">#C62838</item>
+    </style>
+    <style name="Theme5" parent="@style/Night">
+        <item name="android:windowBackground">#050A10</item>
+        <item name="android:colorAccent">#38BDF8</item>
+        <item name="android:alertDialogTheme">@style/Dialog5</item>
+    </style>
+    <style name="Dialog5" parent="@style/IrisDialog">
+        <item name="android:colorAccent">#38BDF8</item>
+        <item name="android:timePickerStyle">@style/Clock5</item>
+    </style>
+    <style name="Clock5" parent="@style/IrisClock">
+        <item name="android:headerBackground">#101D2B</item>
+        <item name="android:numbersBackgroundColor">#101D2B</item>
+        <item name="android:numbersSelectorColor">#38BDF8</item>
+    </style>
+    <style name="Theme6" parent="@style/Day">
+        <item name="android:windowBackground">#F3F9FC</item>
+        <item name="android:colorAccent">#007CA8</item>
+        <item name="android:alertDialogTheme">@style/Dialog6</item>
+    </style>
+    <style name="Dialog6" parent="@style/LightDialog">
+        <item name="android:colorAccent">#007CA8</item>
+        <item name="android:timePickerStyle">@style/Clock6</item>
+    </style>
+    <style name="Clock6" parent="@style/LightClock">
+        <item name="android:headerBackground">#DFEFF5</item>
+        <item name="android:numbersBackgroundColor">#DFEFF5</item>
+        <item name="android:numbersSelectorColor">#007CA8</item>
+    </style>
+    <style name="Theme7" parent="@style/Night">
+        <item name="android:windowBackground">#080808</item>
+        <item name="android:colorAccent">#A1A1AA</item>
+        <item name="android:alertDialogTheme">@style/Dialog7</item>
+    </style>
+    <style name="Dialog7" parent="@style/IrisDialog">
+        <item name="android:colorAccent">#A1A1AA</item>
+        <item name="android:timePickerStyle">@style/Clock7</item>
+    </style>
+    <style name="Clock7" parent="@style/IrisClock">
+        <item name="android:headerBackground">#343438</item>
+        <item name="android:numbersBackgroundColor">#343438</item>
+        <item name="android:numbersSelectorColor">#A1A1AA</item>
+    </style>
+    <style name="Theme8" parent="@style/Day">
+        <item name="android:windowBackground">#F5F5F7</item>
+        <item name="android:colorAccent">#64646E</item>
+        <item name="android:alertDialogTheme">@style/Dialog8</item>
+    </style>
+    <style name="Dialog8" parent="@style/LightDialog">
+        <item name="android:colorAccent">#64646E</item>
+        <item name="android:timePickerStyle">@style/Clock8</item>
+    </style>
+    <style name="Clock8" parent="@style/LightClock">
+        <item name="android:headerBackground">#E4E4E9</item>
+        <item name="android:numbersBackgroundColor">#E4E4E9</item>
+        <item name="android:numbersSelectorColor">#64646E</item>
+    </style>
+    <style name="Theme9" parent="@style/Night">
+        <item name="android:windowBackground">#050B09</item>
+        <item name="android:colorAccent">#10B981</item>
+        <item name="android:alertDialogTheme">@style/Dialog9</item>
+    </style>
+    <style name="Dialog9" parent="@style/IrisDialog">
+        <item name="android:colorAccent">#10B981</item>
+        <item name="android:timePickerStyle">@style/Clock9</item>
+    </style>
+    <style name="Clock9" parent="@style/IrisClock">
+        <item name="android:headerBackground">#101F1A</item>
+        <item name="android:numbersBackgroundColor">#101F1A</item>
+        <item name="android:numbersSelectorColor">#10B981</item>
+    </style>
+    <style name="Theme10" parent="@style/Day">
+        <item name="android:windowBackground">#F3FAF6</item>
+        <item name="android:colorAccent">#047857</item>
+        <item name="android:alertDialogTheme">@style/Dialog10</item>
+    </style>
+    <style name="Dialog10" parent="@style/LightDialog">
+        <item name="android:colorAccent">#047857</item>
+        <item name="android:timePickerStyle">@style/Clock10</item>
+    </style>
+    <style name="Clock10" parent="@style/LightClock">
+        <item name="android:headerBackground">#DDEFE5</item>
+        <item name="android:numbersBackgroundColor">#DDEFE5</item>
+        <item name="android:numbersSelectorColor">#047857</item>
+    </style>
+    <style name="Theme11" parent="@style/Night">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorAccent">#FF003C</item>
+        <item name="android:alertDialogTheme">@style/Dialog11</item>
+    </style>
+    <style name="Dialog11" parent="@style/IrisDialog">
+        <item name="android:colorAccent">#FF003C</item>
+        <item name="android:timePickerStyle">@style/Clock11</item>
+    </style>
+    <style name="Clock11" parent="@style/IrisClock">
+        <item name="android:headerBackground">#141414</item>
+        <item name="android:numbersBackgroundColor">#141414</item>
+        <item name="android:numbersSelectorColor">#FF003C</item>
+    </style>
+    <style name="Theme12" parent="@style/Day">
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:colorAccent">#D00032</item>
+        <item name="android:alertDialogTheme">@style/Dialog12</item>
+    </style>
+    <style name="Dialog12" parent="@style/LightDialog">
+        <item name="android:colorAccent">#D00032</item>
+        <item name="android:timePickerStyle">@style/Clock12</item>
+    </style>
+    <style name="Clock12" parent="@style/LightClock">
+        <item name="android:headerBackground">#F2F2F2</item>
+        <item name="android:numbersBackgroundColor">#F2F2F2</item>
+        <item name="android:numbersSelectorColor">#D00032</item>
+    </style>
+    <style name="Theme13" parent="@style/Night">
+        <item name="android:windowBackground">#040C0E</item>
+        <item name="android:colorAccent">#14B8A6</item>
+        <item name="android:alertDialogTheme">@style/Dialog13</item>
+    </style>
+    <style name="Dialog13" parent="@style/IrisDialog">
+        <item name="android:colorAccent">#14B8A6</item>
+        <item name="android:timePickerStyle">@style/Clock13</item>
+    </style>
+    <style name="Clock13" parent="@style/IrisClock">
+        <item name="android:headerBackground">#102024</item>
+        <item name="android:numbersBackgroundColor">#102024</item>
+        <item name="android:numbersSelectorColor">#14B8A6</item>
+    </style>
+    <style name="Theme14" parent="@style/Day">
+        <item name="android:windowBackground">#F1FAFA</item>
+        <item name="android:colorAccent">#0F766E</item>
+        <item name="android:alertDialogTheme">@style/Dialog14</item>
+    </style>
+    <style name="Dialog14" parent="@style/LightDialog">
+        <item name="android:colorAccent">#0F766E</item>
+        <item name="android:timePickerStyle">@style/Clock14</item>
+    </style>
+    <style name="Clock14" parent="@style/LightClock">
+        <item name="android:headerBackground">#DDF0F0</item>
+        <item name="android:numbersBackgroundColor">#DDF0F0</item>
+        <item name="android:numbersSelectorColor">#0F766E</item>
+    </style>
+    <style name="Theme15" parent="@style/Night">
+        <item name="android:windowBackground">#0C0906</item>
+        <item name="android:colorAccent">#F59E0B</item>
+        <item name="android:alertDialogTheme">@style/Dialog15</item>
+    </style>
+    <style name="Dialog15" parent="@style/IrisDialog">
+        <item name="android:colorAccent">#F59E0B</item>
+        <item name="android:timePickerStyle">@style/Clock15</item>
+    </style>
+    <style name="Clock15" parent="@style/IrisClock">
+        <item name="android:headerBackground">#211910</item>
+        <item name="android:numbersBackgroundColor">#211910</item>
+        <item name="android:numbersSelectorColor">#F59E0B</item>
+    </style>
+    <style name="Theme16" parent="@style/Day">
+        <item name="android:windowBackground">#FFFAF0</item>
+        <item name="android:colorAccent">#B45309</item>
+        <item name="android:alertDialogTheme">@style/Dialog16</item>
+    </style>
+    <style name="Dialog16" parent="@style/LightDialog">
+        <item name="android:colorAccent">#B45309</item>
+        <item name="android:timePickerStyle">@style/Clock16</item>
+    </style>
+    <style name="Clock16" parent="@style/LightClock">
+        <item name="android:headerBackground">#F9ECD5</item>
+        <item name="android:numbersBackgroundColor">#F9ECD5</item>
+        <item name="android:numbersSelectorColor">#B45309</item>
+    </style>
+    <style name="Theme17" parent="@style/Night">
+        <item name="android:windowBackground">#090608</item>
+        <item name="android:colorAccent">#B91C35</item>
+        <item name="android:alertDialogTheme">@style/Dialog17</item>
+    </style>
+    <style name="Dialog17" parent="@style/IrisDialog">
+        <item name="android:colorAccent">#B91C35</item>
+        <item name="android:timePickerStyle">@style/Clock17</item>
+    </style>
+    <style name="Clock17" parent="@style/IrisClock">
+        <item name="android:headerBackground">#1C1014</item>
+        <item name="android:numbersBackgroundColor">#1C1014</item>
+        <item name="android:numbersSelectorColor">#B91C35</item>
+    </style>
+    <style name="Theme18" parent="@style/Day">
+        <item name="android:windowBackground">#FFF5F6</item>
+        <item name="android:colorAccent">#A61938</item>
+        <item name="android:alertDialogTheme">@style/Dialog18</item>
+    </style>
+    <style name="Dialog18" parent="@style/LightDialog">
+        <item name="android:colorAccent">#A61938</item>
+        <item name="android:timePickerStyle">@style/Clock18</item>
+    </style>
+    <style name="Clock18" parent="@style/LightClock">
+        <item name="android:headerBackground">#F5E0E5</item>
+        <item name="android:numbersBackgroundColor">#F5E0E5</item>
+        <item name="android:numbersSelectorColor">#A61938</item>
+    </style>
+    <style name="Theme19" parent="@style/Night">
+        <item name="android:windowBackground">#050508</item>
+        <item name="android:colorAccent">#4169FF</item>
+        <item name="android:alertDialogTheme">@style/Dialog19</item>
+    </style>
+    <style name="Dialog19" parent="@style/IrisDialog">
+        <item name="android:colorAccent">#4169FF</item>
+        <item name="android:timePickerStyle">@style/Clock19</item>
+    </style>
+    <style name="Clock19" parent="@style/IrisClock">
+        <item name="android:headerBackground">#11182C</item>
+        <item name="android:numbersBackgroundColor">#11182C</item>
+        <item name="android:numbersSelectorColor">#4169FF</item>
+    </style>
+    <style name="Theme20" parent="@style/Day">
+        <item name="android:windowBackground">#F4F6FF</item>
+        <item name="android:colorAccent">#2849C7</item>
+        <item name="android:alertDialogTheme">@style/Dialog20</item>
+    </style>
+    <style name="Dialog20" parent="@style/LightDialog">
+        <item name="android:colorAccent">#2849C7</item>
+        <item name="android:timePickerStyle">@style/Clock20</item>
+    </style>
+    <style name="Clock20" parent="@style/LightClock">
+        <item name="android:headerBackground">#E1E7FC</item>
+        <item name="android:numbersBackgroundColor">#E1E7FC</item>
+        <item name="android:numbersSelectorColor">#2849C7</item>
+    </style>
+    <style name="Theme21" parent="@style/Night">
+        <item name="android:windowBackground">#080A05</item>
+        <item name="android:colorAccent">#BFFF00</item>
+        <item name="android:alertDialogTheme">@style/Dialog21</item>
+    </style>
+    <style name="Dialog21" parent="@style/IrisDialog">
+        <item name="android:colorAccent">#BFFF00</item>
+        <item name="android:timePickerStyle">@style/Clock21</item>
+    </style>
+    <style name="Clock21" parent="@style/IrisClock">
+        <item name="android:headerBackground">#1A2010</item>
+        <item name="android:numbersBackgroundColor">#1A2010</item>
+        <item name="android:numbersSelectorColor">#BFFF00</item>
+    </style>
+    <style name="Theme22" parent="@style/Day">
+        <item name="android:windowBackground">#F8FBEF</item>
+        <item name="android:colorAccent">#527A00</item>
+        <item name="android:alertDialogTheme">@style/Dialog22</item>
+    </style>
+    <style name="Dialog22" parent="@style/LightDialog">
+        <item name="android:colorAccent">#527A00</item>
+        <item name="android:timePickerStyle">@style/Clock22</item>
+    </style>
+    <style name="Clock22" parent="@style/LightClock">
+        <item name="android:headerBackground">#E9F2D5</item>
+        <item name="android:numbersBackgroundColor">#E9F2D5</item>
+        <item name="android:numbersSelectorColor">#527A00</item>
+    </style>
+    <style name="Theme23" parent="@style/Night">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorAccent">#808080</item>
+        <item name="android:alertDialogTheme">@style/Dialog23</item>
+    </style>
+    <style name="Dialog23" parent="@style/IrisDialog">
+        <item name="android:colorAccent">#808080</item>
+        <item name="android:timePickerStyle">@style/Clock23</item>
+    </style>
+    <style name="Clock23" parent="@style/IrisClock">
+        <item name="android:headerBackground">#202020</item>
+        <item name="android:numbersBackgroundColor">#202020</item>
+        <item name="android:numbersSelectorColor">#808080</item>
+    </style>
+    <style name="Theme24" parent="@style/Day">
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:colorAccent">#444444</item>
+        <item name="android:alertDialogTheme">@style/Dialog24</item>
+    </style>
+    <style name="Dialog24" parent="@style/LightDialog">
+        <item name="android:colorAccent">#444444</item>
+        <item name="android:timePickerStyle">@style/Clock24</item>
+    </style>
+    <style name="Clock24" parent="@style/LightClock">
+        <item name="android:headerBackground">#EEEEEE</item>
+        <item name="android:numbersBackgroundColor">#EEEEEE</item>
+        <item name="android:numbersSelectorColor">#444444</item>
+    </style>
+</resources>

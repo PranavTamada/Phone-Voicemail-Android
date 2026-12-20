@@ -1,0 +1,29 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.iris" android:versionCode="17" android:versionName="0.17">
+<uses-permission android:name="android.permission.READ_CONTACTS"/>
+<uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+<uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+<uses-permission android:name="android.permission.CALL_PHONE"/>
+<!-- Android's VoicemailContentProvider also checks ADD on read-only queries. -->
+<uses-permission android:name="com.android.voicemail.permission.READ_VOICEMAIL"/>
+<uses-permission android:name="com.android.voicemail.permission.ADD_VOICEMAIL"/>
+<uses-permission android:name="android.permission.INTERNET"/>
+<uses-permission android:name="android.permission.RECORD_AUDIO"/>
+<queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
+<application android:networkSecurityConfig="@xml/network" android:label="Iris" android:icon="@drawable/iris" android:allowBackup="false" android:theme="@style/Night">
+<activity android:name=".Main" android:enableOnBackInvokedCallback="true" android:exported="true">
+<intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+<intent-filter><action android:name="android.intent.action.DIAL"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
+<intent-filter><action android:name="android.intent.action.DIAL"/><category android:name="android.intent.category.DEFAULT"/><data android:scheme="tel"/></intent-filter>
+<intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="audio/*"/></intent-filter>
+</activity>
+<activity android:name=".Phone" android:exported="false" android:launchMode="singleTask" android:showWhenLocked="true" android:turnScreenOn="true"/>
+<service android:name=".Calls" android:permission="android.permission.BIND_INCALL_SERVICE" android:exported="true">
+<meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true"/>
+<intent-filter><action android:name="android.telecom.InCallService"/></intent-filter>
+</service>
+<service android:name=".StatusTile" android:icon="@drawable/iris" android:label="Iris status" android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+<intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+</service></application></manifest>
+
+

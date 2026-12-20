@@ -1,0 +1,9 @@
+; Route only the provider-assigned voicemail destination here.
+; Replace 0000000000 with the DID format sent by the authenticated trunk.
+[iris-mailbox]
+exten => 0000000000,1,NoOp(Iris voicemail)
+ same => n,Set(AGISIGHUP=no)
+ same => n,Set(AGIEXITONHANGUP=no)
+ same => n,AGI(/opt/iris/answer.py)
+ same => n,Hangup()
+

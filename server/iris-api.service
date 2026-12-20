@@ -1,0 +1,18 @@
+[Unit]
+Description=Iris private voicemail API
+After=network.target
+
+[Service]
+User=asterisk
+Group=asterisk
+WorkingDirectory=/opt/iris
+Environment=IRIS_DATA=/var/lib/iris
+ExecStart=/opt/iris/.venv/bin/python /opt/iris/api.py
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+
