@@ -75,6 +75,8 @@ public class Calls extends InCallService {
         if(c==null||c.getDetails().getHandle()==null)return "Private";
         String n=c.getDetails().getHandle().getSchemeSpecificPart();return n==null||n.isEmpty()?"Private":n;
     }
+    final LoopTest test=new LoopTest(this);
+    public void onDestroy(){test.finish("Phone service closed");super.onDestroy();}
     final CallOutputs outputs=new CallOutputs(this);
     public void onCallAudioStateChanged(CallAudioState state){outputs.audio(state);}
     public void onMuteStateChanged(boolean muted){outputs.setMuted(muted);}
@@ -87,9 +89,10 @@ public class Calls extends InCallService {
         outputs.active=CallOutputs.Modern.option(endpoint);outputs.changed();
     }
     public void onCallAdded(Call c){
-        service=this;outputs.audio(getCallAudioState());observe(c);active.add(0,c);c.registerCallback(changes);update(true);
+        service=this;outputs.audio(getCallAudioState());observe(c);active.add(0,c);c.registerCallback(changes);test.begin(c);update(true);
     }
     public void onCallRemoved(Call c){
+        if(test.target==c)test.finish("Caller disconnected");
         String savedName=names.remove(c);
         Pages.log(this,c,savedName);
         if(c.getDetails().getConnectTimeMillis()>0)CallbackReminder.cancel(this,number(c));
@@ -207,8 +210,9 @@ public class Calls extends InCallService {
             b.setFullScreenIntent(pi,true);
             if(repeat)b.setContentText("Repeat trusted call within 3 minutes");
             else if(warning!=null)b.setContentText(warning);
-            announce();
+            if(test.target!=current)announce();
         }else b.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,group(current)?"End conference":"End call",action("end")).build());
+        if(test.target==current)b.setContentText(ringing?"Auto-answer armed · Open Iris to cancel":test.label());
         nm.notify(11,b.build());
         if(open)try{startActivity(intent());}catch(Exception ignored){}
     }

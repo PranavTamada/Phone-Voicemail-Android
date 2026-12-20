@@ -322,6 +322,7 @@ class Pages extends StatusPage {
         pref("Cards","Preview incoming call","Practice the swipe gestures",()->m.preview("Iris"));
         pref("Photo","Preview photo card","See a sample caller photo",()->m.preview("Iris",true));
         pref("Chat","Missed call drafts","Optional reminders and local replies",()->new Replies(m).show());
+        pref("Motion","Acoustic auto-answer",LoopTest.armed(prefs)?"Armed for one call":"Experimental · speaker and live mic",()->LoopTest.configure(m));
         pref("Cards","Caller names",checkSelfPermission(android.Manifest.permission.READ_CONTACTS)==0?"Phone contacts enabled":"Allow access to phone contacts",()->{
             if(m.directory.permission(android.Manifest.permission.READ_CONTACTS,82))toast("Caller names are enabled");
         });
@@ -344,7 +345,7 @@ class Pages extends StatusPage {
         pref("Photo","Photo credit","Call preview",()->sheet().setTitle("Preview photograph")
             .setMessage("Fronalpstock, Switzerland by Hannes Röst. Resized and cropped for the sample card.\n\nhttps://commons.wikimedia.org/wiki/File:Fronalpstock_big.jpg\n\nCC BY-SA 3.0\nhttps://creativecommons.org/licenses/by-sa/3.0/")
             .setPositiveButton("Done",null).show());
-        group=null;put(m.page,mono("IRIS   /   0.22",12,SUB),56);
+        group=null;put(m.page,mono("IRIS   /   0.23",12,SUB),56);
     }
     void tints(String s){
         LinearLayout l=box(false);pad(l,18,8);

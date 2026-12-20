@@ -81,11 +81,19 @@ public class Phone extends Base {
     }
     public void onDestroy(){closeOutputs();if(Calls.screen==this)Calls.screen=null;timer.removeCallbacksAndMessages(null);super.onDestroy();}
     TextView lastTitle;boolean wasRing,previousMute;
+    TextView testBadge;
+    void testLabel(){
+        if(testBadge==null)return;
+        Calls service=Calls.service;
+        if(service==null||service.test.target==null||service.test.target!=shown)testBadge.setVisibility(View.GONE);
+        else testBadge.setText(service.test.label());
+    }
     void answer(boolean yes){
         float x=ox>0?ox:stage.getWidth()/2f,y=oy>0?oy+delta:stage.getHeight()*.7f;
         fx.bloom(yes?ui.accent():danger(),x,y,!yes);
         if(demo==null){
             if(shown==null||shown!=Calls.current)return;
+            if(Calls.service!=null)Calls.service.test.cancelWaiting();
             if(yes)shown.answer(VideoProfile.STATE_AUDIO_ONLY);else shown.reject(false,null);
         }else{talking=yes;ended=!yes;start=System.currentTimeMillis();refresh();}
     }
@@ -249,6 +257,12 @@ public class Phone extends Base {
         dock.setBackground(bg(17,ui.card));dock.setClipToOutline(true);
         LinearLayout panel=box(false);pad(panel,8,compact?4:11);
         GradientDrawable surface=glass(17);surface.setStroke(1,ui.border);panel.setBackground(surface);
+        testBadge=null;
+        if(demo==null&&Calls.service!=null&&Calls.service.test.target==shown){
+            LoopTest test=Calls.service.test;
+            testBadge=button(test.label(),()->{if(test.answered)test.finish("Stopped by user");else test.cancelWaiting();});
+            testBadge.setTextColor(danger());put(body,testBadge,48);
+        }
         if(ring){
             if(demo==null&&Calls.service!=null){
                 String warning=Calls.repeat?"Repeat trusted call":Calls.service.warning;
@@ -256,9 +270,10 @@ public class Phone extends Base {
                 if(shown.getDetails().can(Call.Details.CAPABILITY_RESPOND_VIA_TEXT)){
                     Call target=shown;
                     put(body,button("Decline with SMS",()->{
+                        if(Calls.service!=null)Calls.service.test.cancelWaiting();
                         String[] replies={"I can’t talk now. I’ll call you back.","I’m in a meeting. Please text me.","I’m driving. I’ll call later."};
                         sheet().setTitle("Decline and send SMS").setItems(replies,(d,k)->{
-                            if(target==Calls.current&&target.getState()==Call.STATE_RINGING)target.reject(true,replies[k]);
+                            if(target==Calls.current&&target.getState()==Call.STATE_RINGING){if(Calls.service!=null)Calls.service.test.cancelWaiting();target.reject(true,replies[k]);}
                         }).setNegativeButton("Cancel",null).show();
                     }),48);
                 }

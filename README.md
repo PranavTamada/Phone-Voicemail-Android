@@ -1,4 +1,20 @@
-# Iris 0.22
+# Iris 0.23
+
+## Acoustic auto-answer experiment
+
+This test needs two phones for one ordinary voice call. Only the Realme runs Iris. There is no forwarding, server, second SIM in the Realme, or root requirement. The caller may incur ordinary call charges.
+
+1. Install this signed test update and select Iris as the default phone app. Allow notifications and, if Android asks, enable full-screen incoming calls.
+2. Disconnect headphones, car audio and Bluetooth headsets. Turn off silent mode and Do Not Disturb. Set media volume to a comfortable, audible level. Leave the Realme on a table in a quiet private room. Use another room for the caller so you can distinguish sound heard through the call from sound traveling through the air.
+3. Open Settings > Acoustic auto-answer. Enter the consenting caller's full number. Start with Test tones, a 10-second delay and 70% playback. Tap Arm once and confirm. Do not use the forwarding switch under Greeting only.
+4. Call the Realme from that number within ten minutes. Leave the call unanswered. Iris should answer, switch the call to speakerphone, play five notes over five seconds, then disconnect. Ask how many notes the caller heard. Check the last test result in the same settings dialog.
+5. If the tones pass, try speech. Import a short audio clip under Settings > Greeting only or record a status greeting. Return to Acoustic auto-answer, choose Saved announcement or Current status recording, and arm again. A paired server can sync the saved announcement or status audio. Test tones need no file or pairing.
+
+Only the next matching incoming audio call is eligible. Trusted, Family and spam-listed numbers are excluded. Other numbers ring normally. Manual answer or decline cancels the pending test. Tap the test control while ringing to cancel or use Disable in settings before a call. During playback use End call to stop. Check that the call really ends, especially if Iris or Android reports an error.
+
+The microphone is live while the call is answered. The caller may hear conversations, and anyone nearby may hear the caller. Caller ID is not authentication. Use only in a controlled setting. Iris does not record the caller. Echo cancellation, media ducking, device routing, Jio call timing or OS restrictions may prevent remote playback. The playback result is local only. This experiment cannot verify what reached the other person.
+
+## Previous release 0.22
 
 Install Iris-0.22.apk over the earlier test build. The signature matches 0.19. This release combines the 0.20 through 0.22 roadmap. No account or call forwarding changes happen during installation.
 
