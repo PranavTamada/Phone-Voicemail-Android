@@ -94,6 +94,20 @@ public class Calls extends InCallService {
     }
     public void onBringToForeground(boolean showDialpad){if(current!=null)startActivity(intent());}
     Intent intent(){return new Intent(this,Phone.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);}
+    String callerId,callerName,callerNumber;
+    void identify(String raw){
+        callerNumber=raw;callerName=raw;callerId=null;
+        SharedPreferences prefs=getSharedPreferences("iris",0);
+        String canonical=ContactImport.identity(android.telephony.PhoneNumberUtils.normalizeNumber(raw));
+        for(String id:prefs.getStringSet("people",Collections.emptySet())){
+            if(!ContactImport.identity(id).equals(canonical))continue;
+            if(callerId!=null){callerId=null;return;}
+            callerId=id;
+        }
+        if(callerId==null)return;
+        callerName=prefs.getString("name"+callerId,raw);
+        ContactImport.refreshCaller(this,prefs,callerId,session);
+    }
     void update(boolean open){
         current=null;
         int best=0;
@@ -102,7 +116,7 @@ public class Calls extends InCallService {
             if(score>best){current=c;best=score;}
         }
         if(focus!=current){
-            focus=current;session=UUID.randomUUID().toString();repeat=false;
+            callerNumber=null;focus=current;session=UUID.randomUUID().toString();repeat=false;
             if(current!=null&&current.getState()==Call.STATE_RINGING){
                 String n=Rules.number(number(current));
                 Rules r=new Rules(this);
@@ -116,12 +130,13 @@ public class Calls extends InCallService {
         NotificationManager nm=getSystemService(NotificationManager.class);
         if(screen!=null)screen.refresh();
         if(current==null){nm.cancel(11);return;}
+        if(!number(current).equals(callerNumber))identify(number(current));
         boolean ringing=current.getState()==Call.STATE_RINGING;
         NotificationChannel channel=new NotificationChannel("calls","Phone calls",NotificationManager.IMPORTANCE_HIGH);
         channel.setSound(null,null);nm.createNotificationChannel(channel);
         PendingIntent pi=PendingIntent.getActivity(this,1,intent(),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b=new Notification.Builder(this,"calls").setSmallIcon(R.drawable.signal)
-            .setContentTitle(group(current)?"Conference call":number(current)).setContentText(ringing?"Incoming call · Tap to open Iris":"Call in progress · Tap for controls")
+            .setContentTitle(group(current)?"Conference call":callerName).setContentText(ringing?"Incoming call · Tap to open Iris":"Call in progress · Tap for controls")
             .setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_CALL).setContentIntent(pi);
         if(ringing){
             b.setFullScreenIntent(pi,true);

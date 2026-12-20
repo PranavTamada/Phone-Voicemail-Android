@@ -1,4 +1,8 @@
-# Iris 0.17
+# Iris 0.18
+
+In People, tap Update names to link existing cards to phone contacts. Select the changes you want and tap Link & update. New imports follow phone name changes automatically.
+
+## Previous release 0.17
 
 Settings > Preview incoming call and Preview photo card show the expanded orbit on full-size ringing screens. Ethereal uses 144 particles. Immersive uses 196. Both include 12 bright trails on four planes. The central area fades foreground sparks over faces and initials. Minimal and Still keep the orbit off. The animation stops when the call is answered or the screen loses focus. No new permissions.
 
@@ -74,7 +78,15 @@ Deploy api.py, iris.py and answer.py together. The authenticated GET /live endpo
 
 ## Import phone contacts
 
-Open People → Import phone contacts → Choose contacts. Allow Contacts access if requested. Select individual numbers or Select all, then Import. The list includes Google contacts already synced to this phone and other visible device contacts. This is a one-time local copy of names and phone numbers. It does not copy photos or write to Google. Add photos from a card’s Edit option. Repeating the import skips existing matching numbers. The full address book is searchable even when only the first 60 results are displayed.
+Open People → Import phone contacts → Choose contacts. Allow Contacts access if requested. Select individual numbers or Select all, then Import. The list includes Google contacts already synced to this phone and other visible device contacts. Iris saves each selected name, number and Android contact ID locally. It does not copy photos or write to Google. Add photos from a card’s Edit option. Repeating the import skips existing matching numbers. The full address book is searchable even when only the first 60 results are displayed.
+
+### Updating names
+
+After changing a name in Google Phone or Google Contacts, wait for the edit to reach this device. Iris checks linked names when it opens, watches the Android contacts provider while visible and checks a linked caller when a call arrives. Contacts permission is required. Updates are one-way and leave Iris photos, favorites, phone numbers and greeting rules intact.
+
+For cards created before 0.18, use People > Update names. Existing links refresh first. The review list offers unlinked cards with one matching phone contact. Changed names start unchecked. Numbers shared by multiple unlinked phone contacts are skipped. Missing contacts stay in Iris. If a phone contact was recreated, review and relink it using Update names.
+
+Editing a name in Iris makes it a local nickname until you explicitly link it again. Changing only the photo keeps the link.
 
 ## Ethereal controls
 

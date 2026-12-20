@@ -19,8 +19,8 @@ public class Main extends Pages {
     final ContactImport importer=new ContactImport(this);
     Listen listen;
     final DeviceInbox carrier=new DeviceInbox(this);
-    protected void onStart(){super.onStart();carrier.start();}
-    protected void onStop(){carrier.stop();super.onStop();}
+    protected void onStart(){super.onStart();carrier.start();importer.start();}
+    protected void onStop(){importer.stop();carrier.stop();super.onStop();}
     public void onResume(){
         super.onResume();
         if(!carrier.registered)carrier.opened();
@@ -367,10 +367,15 @@ public class Main extends Pages {
     void preview(String id,boolean sample){if(Calls.current!=null){toast("Finish the current call before previewing");return;}startActivity(new Intent(this,Phone.class).putExtra("demo",id).putExtra("samplePhoto",sample));}
     void edit(String id){
         LinearLayout form=form();
+        String original=id==null?null:name(id);
         EditText n=new EditText(this),num=new EditText(this);n.setHint("Full name");num.setHint("Phone number");
         n.setSingleLine();num.setInputType(3);input(form,n,"Name","Full name");input(form,num,"Phone number","+91 …");
         if(id!=null){
-            n.setText(name(id));num.setText(id);num.setEnabled(false);
+            if(prefs.contains(ContactImport.link(id))){
+                TextView hint=text("Linked to phone contacts. Editing the name keeps it local to Iris.",13,SUB,false);
+                hint.setSingleLine(false);put(form,hint,-2);
+            }
+            n.setText(original);num.setText(id);num.setEnabled(false);
             gap(form,8);put(form,button("Preview incoming call",()->preview(id)),46);
             if(photo(id).exists()){
                 gap(form,6);TextView remove=button("Remove photo",()->{
@@ -386,7 +391,10 @@ public class Main extends Pages {
                 String key=id==null?android.telephony.PhoneNumberUtils.normalizeNumber(num.getText().toString()):id;
                 String nm=n.getText().toString().trim();
                 if(nm.isEmpty()||key.length()<2){toast("Enter a name and phone number");return;}
-                Set<String> all=ids();all.add(key);prefs.edit().putStringSet("people",all).putString("name"+key,nm).apply();
+                Set<String> all=ids();all.add(key);
+                SharedPreferences.Editor saved=prefs.edit().putStringSet("people",all);
+                if(!nm.equals(original))saved.putString("name"+key,nm).remove(ContactImport.link(key));
+                saved.apply();
                 dlg.dismiss();render();
                 if(i==-3){editing=key;pick("image/*",1);}
             });
@@ -486,6 +494,11 @@ public class Main extends Pages {
     }
     public void onRequestPermissionsResult(int req,String[] perms,int[] results){
         super.onRequestPermissionsResult(req,perms,results);
+        if(req==ContactImport.UPDATE){
+            if(results.length>0&&results[0]==0){importer.start();importer.updateNames();}
+            else toast("Contacts permission is needed to refresh names.");
+            return;
+        }
         if(req==72){if(results.length>0&&results[0]==0)importer.read();else toast("Contacts access was declined. No contacts imported.");return;}
         if(req==41){carrier.update();if(carrier.permitted()){carrier.observe();carrier.scan(true);}else toast("No voicemail permission. Device inbox remains unavailable.");return;}
         if(req==8){toast(results.length>0&&results[0]==0?"Calling enabled. Tap Call again.":"Phone permission required");return;}

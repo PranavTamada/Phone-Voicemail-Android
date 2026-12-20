@@ -8,7 +8,7 @@ import android.view.animation.LinearInterpolator;
 /** Only redraw the small signal surfaces, never the full caller photo. */
 final class SignalTile extends View {
     final Phone host;
-    final String letters;
+    String letters;
     final boolean live;
     final Paint p=new Paint(3);
     final ValueAnimator clock=ValueAnimator.ofFloat(0,1);
@@ -29,6 +29,10 @@ final class SignalTile extends View {
     }
     boolean group;
     Bitmap portrait;
+    void setInitials(String value){
+        if(value.equals(letters))return;
+        letters=value;surface.discardDisplayList();invalidate();
+    }
     void setPortrait(Bitmap image){
         portrait=image;
         surface.discardDisplayList();

@@ -128,15 +128,20 @@ public class Phone extends Base {
             });
         },"Iris caller photo").start();
     }
+    void renameCaller(String key,String value){
+        if(isDestroyed()||isFinishing()||shown!=Calls.current||Calls.group(shown)||!key.equals(id))return;
+        if(lastTitle!=null)lastTitle.setText(value);
+        if(currentCard!=null)currentCard.setInitials(initials(id));
+    }
     void refresh(){
         if(demo==null){
             Call c=Calls.current;
             if(c==null){finish();return;}
-            String layout=layoutKey(c);
-            if(last==c.getState()&&shown==c&&layout.equals(lastLayout)&&java.util.Objects.equals(id,lookup(Calls.number(c))))return;
+            String layout=layoutKey(c),callerId=lookup(Calls.number(c));
+            if(last==c.getState()&&shown==c&&layout.equals(lastLayout)&&java.util.Objects.equals(id,callerId))return;
             if(digitsDialog!=null&&(shown!=c||!Calls.connected(c)))digitsDialog.dismiss();
             lastLayout=layout;
-            shown=c;last=c.getState();id=lookup(Calls.number(c));talking=last!=Call.STATE_RINGING;
+            shown=c;last=c.getState();id=callerId;talking=last!=Call.STATE_RINGING;
             start=c.getDetails().getConnectTimeMillis();
         }else id=demo;
         boolean conference=demo==null?Calls.group(shown):previewGroup;

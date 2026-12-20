@@ -335,7 +335,7 @@ class Pages extends StatusPage {
         pref("Photo","Photo credit","Call preview",()->sheet().setTitle("Preview photograph")
             .setMessage("Fronalpstock, Switzerland by Hannes Röst. Resized and cropped for the sample card.\n\nhttps://commons.wikimedia.org/wiki/File:Fronalpstock_big.jpg\n\nCC BY-SA 3.0\nhttps://creativecommons.org/licenses/by-sa/3.0/")
             .setPositiveButton("Done",null).show());
-        group=null;put(m.page,mono("IRIS   /   0.17",12,SUB),56);
+        group=null;put(m.page,mono("IRIS   /   0.18",12,SUB),56);
     }
     void tints(String s){
         LinearLayout l=box(false);pad(l,18,8);
@@ -368,7 +368,11 @@ class Pages extends StatusPage {
         });
         TextView importPeople=button("Import phone contacts",()->m.importer.open());importPeople.setTag("importer");
         if(ids().isEmpty()){styleButton(importPeople,ui.hue,true);gap(m.page,8);put(m.page,importPeople,48);}
-        else{LinearLayout bar=box(true);add(bar,caption("On this phone"),0,48,1);importPeople.setText("Import contacts");importPeople.setBackground(null);importPeople.setTextColor(V);add(bar,importPeople,-2,48,0);put(m.page,bar,48);}
+        else{
+            LinearLayout bar=box(true);gap(m.page,6);
+            importPeople.setText("Import contacts");add(bar,importPeople,0,48,1);
+            add(bar,button("Update names",m.importer::updateNames),0,48,1);put(m.page,bar,48);
+        }
         contactList=box(false);put(m.page,contactList,-2);drawContacts();
     }
     String lastFav;
