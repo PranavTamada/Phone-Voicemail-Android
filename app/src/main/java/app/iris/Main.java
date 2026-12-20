@@ -16,6 +16,8 @@ import java.io.*;
 import java.util.*;
 
 public class Main extends Pages {
+    final PhoneTools tools=new PhoneTools(this);
+    final Directory directory=new Directory(this);
     final ContactImport importer=new ContactImport(this);
     Listen listen;
     final DeviceInbox carrier=new DeviceInbox(this);
@@ -433,6 +435,13 @@ public class Main extends Pages {
     }
     public void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==90){if(result==RESULT_OK&&data!=null&&data.getData()!=null)tools.importWave(data.getData());return;}
+        if(code==89){
+            importer.start();render();
+            if(result==RESULT_OK&&data!=null&&data.getData()!=null&&tab==1&&detail==null)
+                sheet().setTitle("Import phone contacts?").setMessage("Choose the numbers to add to Iris.").setPositiveButton("Choose",(d,i)->importer.open()).setNegativeButton("Later",null).show();
+            return;
+        }
         if(code==3){if(isDialer()){toast("Iris is your phone app");render();carrier.opened();}return;}
         if(result!=RESULT_OK||data==null||data.getData()==null||editing==null)return;
         importFile(code,data.getData());
@@ -494,6 +503,10 @@ public class Main extends Pages {
     }
     public void onRequestPermissionsResult(int req,String[] perms,int[] results){
         super.onRequestPermissionsResult(req,perms,results);
+        if(req==82){
+            if(results.length>0&&results[0]==0){render();toast("Access granted. Retry your selection.");}
+            else toast("Permission declined. Other features remain available.");return;
+        }
         if(req==ContactImport.UPDATE){
             if(results.length>0&&results[0]==0){importer.start();importer.updateNames();}
             else toast("Contacts permission is needed to refresh names.");
@@ -519,7 +532,8 @@ public class Main extends Pages {
                 startActivity(new Intent(Intent.ACTION_DIAL,u).setPackage(dialer));
             }
             else if(checkSelfPermission("android.permission.CALL_PHONE")!=0)requestPermissions(new String[]{"android.permission.CALL_PHONE"},8);
-            else getSystemService(TelecomManager.class).placeCall(u,new Bundle());
+            else if("tel".equals(u.getScheme())&&prefs.getBoolean("chooseSim",false)&&!android.telephony.PhoneNumberUtils.isEmergencyNumber(u.getSchemeSpecificPart()))directory.sim(u);
+            else directory.place(u,null);
         }catch(Exception e){toast("Calling unavailable");}
     }
 }

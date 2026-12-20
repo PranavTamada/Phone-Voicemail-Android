@@ -12,6 +12,7 @@ public class Calls extends InCallService {
     static String session="";
     static boolean repeat;
     Call focus;
+    final Map<Call,String> names=new IdentityHashMap<>();
     final Map<Call,String> ringingNumbers=new IdentityHashMap<>();
     void observe(Call c){
         if(c.getState()==Call.STATE_RINGING)ringingNumbers.put(c,number(c));
@@ -89,13 +90,24 @@ public class Calls extends InCallService {
         service=this;outputs.audio(getCallAudioState());observe(c);active.add(0,c);c.registerCallback(changes);update(true);
     }
     public void onCallRemoved(Call c){
-        Pages.log(this,c);
+        String savedName=names.remove(c);
+        Pages.log(this,c,savedName);
+        if(c.getDetails().getConnectTimeMillis()>0)CallbackReminder.cancel(this,number(c));
+        Call.Details details=c.getDetails();
+        if(details.getCallDirection()==Call.Details.DIRECTION_INCOMING){
+            String key=Directory.key(number(c));
+            SharedPreferences p=getSharedPreferences("iris",0);
+            if(!key.isEmpty()&&details.getConnectTimeMillis()>0)p.edit().remove("short:"+key).apply();
+            else if(!key.isEmpty()&&details.getDisconnectCause()!=null&&details.getDisconnectCause().getCode()==DisconnectCause.MISSED
+                &&System.currentTimeMillis()-details.getCreationTimeMillis()<12000)
+                p.edit().putInt("short:"+key,p.getInt("short:"+key,0)+1).apply();
+        }
         String n=ringingNumbers.remove(c);
         DisconnectCause cause=c.getDetails().getDisconnectCause();
         int code=cause==null?DisconnectCause.UNKNOWN:cause.getCode();
         c.unregisterCallback(changes);active.remove(c);update(false);
         if(n!=null&&(code==DisconnectCause.MISSED||code==DisconnectCause.REJECTED))
-            Replies.missed(this,n,code==DisconnectCause.REJECTED);
+            Replies.missed(this,n,code==DisconnectCause.REJECTED,savedName);
         if(active.isEmpty()){outputs.clear();service=null;}
     }
     public void onBringToForeground(boolean showDialpad){if(current!=null)startActivity(intent());}
@@ -110,9 +122,46 @@ public class Calls extends InCallService {
             if(callerId!=null){callerId=null;return;}
             callerId=id;
         }
-        if(callerId==null)return;
+        if(callerId==null){
+            if(current!=null&&android.os.Build.VERSION.SDK_INT>=30){
+                CharSequence contact=current.getDetails().getContactDisplayName();
+                if(contact!=null&&!contact.toString().trim().isEmpty())callerName=contact.toString();
+            }
+            if(raw.equals(callerName)&&!canonical.isEmpty()&&checkSelfPermission(android.Manifest.permission.READ_CONTACTS)==0){
+                String token=session;
+                new Thread(()->{
+                    String label=Directory.lookupName(this,raw);
+                    if(label==null)return;
+                    getMainExecutor().execute(()->{
+                        if(service!=this||!token.equals(session)||!raw.equals(callerNumber)||current==null)return;
+                        callerName=label;
+                        if(screen!=null)screen.renameCaller(raw,label);
+                        update(false);
+                    });
+                },"IrisNumberLookup").start();
+            }
+            return;
+        }
         callerName=prefs.getString("name"+callerId,raw);
         ContactImport.refreshCaller(this,prefs,callerId,session);
+    }
+    android.speech.tts.TextToSpeech announcer;
+    boolean announced,quiet;
+    String warning;
+    void stopAnnouncement(){
+        if(announcer!=null){announcer.stop();announcer.shutdown();announcer=null;}
+    }
+    void announce(){
+        if(announced||quiet||callerName==null||callerName.equals(callerNumber)||!getSharedPreferences("iris",0).getBoolean("announce",false))return;
+        if(getSystemService(android.media.AudioManager.class).getRingerMode()!=android.media.AudioManager.RINGER_MODE_NORMAL||
+            getSystemService(NotificationManager.class).getCurrentInterruptionFilter()!=NotificationManager.INTERRUPTION_FILTER_ALL)return;
+        String token=session;announced=true;
+        announcer=new android.speech.tts.TextToSpeech(this,status->getMainExecutor().execute(()->{
+            if(status==0&&announcer!=null&&token.equals(session)&&current!=null&&current.getState()==Call.STATE_RINGING){
+                announcer.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build());
+                announcer.speak("Call from "+callerName,0,null,token);
+            }
+        }));
     }
     void update(boolean open){
         current=null;
@@ -122,22 +171,32 @@ public class Calls extends InCallService {
             if(score>best){current=c;best=score;}
         }
         if(focus!=current){
+            stopAnnouncement();announced=false;quiet=false;warning=null;
             callerNumber=null;focus=current;session=UUID.randomUUID().toString();repeat=false;
             if(current!=null&&current.getState()==Call.STATE_RINGING){
-                String n=Rules.number(number(current));
-                Rules r=new Rules(this);
-                if("Family".equals(r.people.optString(n))){
-                    long now=System.currentTimeMillis(),prior=r.prefs.getLong("family-"+Rules.hash(n),0);
-                    repeat=now>=prior&&now-prior<180000;
-                    r.prefs.edit().putLong("family-"+Rules.hash(n),now).apply();
-                }
+                String raw=number(current),n=Directory.key(raw);
+                Rules r=new Rules(this);r.resolve();
+                SharedPreferences p=r.prefs;
+                long now=System.currentTimeMillis(),prior=p.getLong("lastRing:"+n,0);
+                boolean trusted=p.getBoolean("trusted:"+n,false)||"Family".equals(r.people.optString(n));
+                boolean again=!n.isEmpty()&&now>=prior&&now-prior<180000;
+                repeat=trusted&&again&&p.getBoolean("bypass",true);
+                if(!n.isEmpty())p.edit().putLong("lastRing:"+n,now).apply();
+                boolean spam=p.getBoolean("spam:"+n,false);
+                if(!trusted&&(spam||p.getInt("short:"+n,0)>=3))warning=spam?"Marked as spam":"Possible spam · repeated short calls";
+                boolean busy=!"Available".equals(r.active)&&p.getBoolean("quiet",false);
+                quiet=!repeat&&(busy||spam&&p.getBoolean("silenceSpam",false));
+                if(quiet&&active.size()==1)try{getSystemService(TelecomManager.class).silenceRinger();}catch(SecurityException ignored){}
             }
         }
         NotificationManager nm=getSystemService(NotificationManager.class);
+        if(current!=null&&!number(current).equals(callerNumber))identify(number(current));
+        if(current==null||current.getState()!=Call.STATE_RINGING)stopAnnouncement();
         if(screen!=null)screen.refresh();
         if(current==null){nm.cancel(11);return;}
-        if(!number(current).equals(callerNumber))identify(number(current));
+
         boolean ringing=current.getState()==Call.STATE_RINGING;
+        names.put(current,callerName);
         NotificationChannel channel=new NotificationChannel("calls","Phone calls",NotificationManager.IMPORTANCE_HIGH);
         channel.setSound(null,null);nm.createNotificationChannel(channel);
         PendingIntent pi=PendingIntent.getActivity(this,1,intent(),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
@@ -146,7 +205,9 @@ public class Calls extends InCallService {
             .setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_CALL).setContentIntent(pi);
         if(ringing){
             b.setFullScreenIntent(pi,true);
-            if(repeat)b.setContentText("Repeat family call within 3 minutes");
+            if(repeat)b.setContentText("Repeat trusted call within 3 minutes");
+            else if(warning!=null)b.setContentText(warning);
+            announce();
         }else b.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,group(current)?"End conference":"End call",action("end")).build());
         nm.notify(11,b.build());
         if(open)try{startActivity(intent());}catch(Exception ignored){}

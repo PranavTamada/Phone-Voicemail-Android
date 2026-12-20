@@ -29,7 +29,9 @@ final class Rules {
     SharedPreferences prefs;
     static final ZoneId Z=ZoneId.of("Asia/Kolkata");
     static String hm(int h,int m){return String.format(Locale.US,"%02d:%02d",h,m);}
+    final Context context;
     Rules(Context c){
+        context=c;
         prefs=c.getSharedPreferences("iris",0);
         try{cfg=new JSONObject(prefs.getString("config","{}"));}catch(Exception e){cfg=new JSONObject();}
         if(!cfg.has("statuses")){
@@ -70,6 +72,10 @@ final class Rules {
         if(manual()){
             active=cfg.optString("manual");
             if(cfg.optLong("until")>0)end=Instant.ofEpochMilli(cfg.optLong("until")).atZone(Z).format(fmt);
+        }else if(prefs.getBoolean("autoCar",false)&&statuses.has("Driving")&&context.getSystemService(android.app.UiModeManager.class).getCurrentModeType()==android.content.res.Configuration.UI_MODE_TYPE_CAR){
+            active="Driving";
+        }else if(prefs.getBoolean("autoDnd",false)&&statuses.has("Do not disturb")&&context.getSystemService(android.app.NotificationManager.class).getCurrentInterruptionFilter()>1){
+            active="Do not disturb";
         }else if(cfg.optBoolean("enabled")&&schedule.length()>0){
             TreeSet<String> times=new TreeSet<>(keys(schedule));LocalTime t=LocalTime.now(Z);String now=hm(t.getHour(),t.getMinute());
             String last=times.floor(now),next=times.higher(now);

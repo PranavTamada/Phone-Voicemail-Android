@@ -1,0 +1,1 @@
+QR encoding uses ZXing Core 3.5.3, Copyright ZXing authors. Apache License 2.0. See Apache-2.0.txt. https://github.com/zxing/zxing

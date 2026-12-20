@@ -199,7 +199,7 @@ class Pages extends StatusPage {
         if(!launched){fx.symbol(brand);launched=true;}put(headings,wordmark,22);put(headings,label,46);add(top,headings,0,-2,1);
         
         if(m.tab<2&&detail==null){
-            add(top,tool("Add",m.tab==0?"Import voice message":"New contact",()->{if(m.tab==0)m.chooseImport();else m.edit(null);}),48,48,0);gap(top,1);
+            add(top,tool("Add",m.tab==0?"Import voice message":"New contact",()->{if(m.tab==0)m.chooseImport();else m.directory.add();}),48,48,0);gap(top,1);
         }
         if(m.tab!=5)add(top,tool("Settings","Settings",()->open(5)),48,48,0);
         put(page,top,-2);gap(page,18);
@@ -322,6 +322,15 @@ class Pages extends StatusPage {
         pref("Cards","Preview incoming call","Practice the swipe gestures",()->m.preview("Iris"));
         pref("Photo","Preview photo card","See a sample caller photo",()->m.preview("Iris",true));
         pref("Chat","Missed call drafts","Optional reminders and local replies",()->new Replies(m).show());
+        pref("Cards","Caller names",checkSelfPermission(android.Manifest.permission.READ_CONTACTS)==0?"Phone contacts enabled":"Allow access to phone contacts",()->{
+            if(m.directory.permission(android.Manifest.permission.READ_CONTACTS,82))toast("Caller names are enabled");
+        });
+        pref("Phone","Call preferences","SIM selection, caller announcements and quiet hours",m.tools::settings);
+        pref("Cards","Merge duplicates","Review phone contacts with shared numbers",m.directory::duplicates);
+        pref("Delete","Blocked numbers","Review and unblock numbers",()->{
+            try{startActivity(getSystemService(TelecomManager.class).createManageBlockedNumbersIntent());}catch(Exception e){toast("Set Iris as the phone app first");}
+        });
+        pref("Motion","Greeting only",r.cfg.optBoolean("greetingOnly")?"Selected · check server status":"Play audio and hang up",m.tools::greeting);
         prefGroup("Voicemail");
         pref("Voicemail","Device voicemail",m.carrier.summary(),m.carrier::show);
         pref("Settings","Voicemail server",serverState(),this::pair);
@@ -335,7 +344,7 @@ class Pages extends StatusPage {
         pref("Photo","Photo credit","Call preview",()->sheet().setTitle("Preview photograph")
             .setMessage("Fronalpstock, Switzerland by Hannes Röst. Resized and cropped for the sample card.\n\nhttps://commons.wikimedia.org/wiki/File:Fronalpstock_big.jpg\n\nCC BY-SA 3.0\nhttps://creativecommons.org/licenses/by-sa/3.0/")
             .setPositiveButton("Done",null).show());
-        group=null;put(m.page,mono("IRIS   /   0.19",12,SUB),56);
+        group=null;put(m.page,mono("IRIS   /   0.22",12,SUB),56);
     }
     void tints(String s){
         LinearLayout l=box(false);pad(l,18,8);
@@ -398,7 +407,7 @@ class Pages extends StatusPage {
         gap(contactList,16);put(contactList,caption("Contacts  /  "+ids.size()),30);
         if(ids.isEmpty()){
             gap(contactList,24);put(contactList,center(query.isEmpty()?"Your contact cards appear here":"No matching contacts",16,SUB,false),56);
-            put(contactList,button("Add contact",()->m.edit(null)),50);
+            put(contactList,button("Add contact",m.directory::add),50);
         }
         for(String id:ids.subList(0,Math.min(contactLimit,ids.size()))){
             LinearLayout row=box(true);View pic=avatar(id,20,18);pic.setTag("photo"+id);add(row,pic,54,54,0);gap(row,13);
@@ -472,22 +481,27 @@ class Pages extends StatusPage {
         View fav=tool("Star",prefs.getBoolean("fav"+id,false)?"Unfavourite":"Favourite",()->{toggleFav(id);m.render();});
         fav.setSelected(prefs.getBoolean("fav"+id,false));if(prefs.getBoolean("fav"+id,false))fav.setBackground(disc(8,ui.gleam,true));
         add(row,fav,54,54,0);put(m.page,row,54);
+        item("Phone profile","Numbers, email, notes and account edits",()->m.directory.profile(id));
+        item("Share QR or vCard",null,()->ShareCard.show(m,id,"TEL:"+ShareCard.escape(id)+"\r\n"));
+        m.directory.reputation(id);
         item("Incoming call preview",null,()->m.preview(id));item("Caller greeting",r.people.optString(Rules.number(id),"Private reply"),()->caller(id));
         item("Draft a reply",null,()->new Replies(m).compose(Rules.number(id)));
     }
-    static void log(Context c,Call call){
+    static void log(Context c,Call call,String savedName){
         SharedPreferences prefs=c.getSharedPreferences("iris",0);
         Call.Details d=call.getDetails();String n=Calls.number(call);
         String kind=d.getCallDirection()==Call.Details.DIRECTION_OUTGOING?"Outgoing":d.getConnectTimeMillis()>0?"Incoming":"Missed";
         JSONArray a=new JSONArray(),existing;
         try{existing=new JSONArray(prefs.getString("events","[]"));}catch(Exception e){existing=new JSONArray();}
         long now=System.currentTimeMillis();JSONObject obj=new JSONObject();
+        if(savedName!=null)Rules.put(obj,"caller",savedName);
         Rules.put(obj,"id",n);Rules.put(obj,"kind",kind);Rules.put(obj,"date",now);
         Rules.put(obj,"sec",d.getConnectTimeMillis()>0?(now-d.getConnectTimeMillis())/1000:0);
         a.put(obj);for(int i=0;i<existing.length()&&i<149;i++)a.put(existing.opt(i));
         prefs.edit().putString("events",a.toString()).putLong("lastEvent",now).apply();
     }
     void history(){
+        put(m.page,button("Android call history",m.tools::history),48);
         renderedLog=prefs.getLong("lastEvent",0);ArrayList<JSONObject> events=new ArrayList<>();
         try{JSONArray a=new JSONArray(prefs.getString("events","[]"));for(int i=0;i<a.length();i++)events.add(a.getJSONObject(i));}catch(Exception ignored){}
         for(Main.Message msg:m.messages)if(msg.key.startsWith("b")||msg.key.startsWith("v")){
@@ -505,7 +519,7 @@ class Pages extends StatusPage {
             long ms=event.optLong("date");String date=android.text.format.DateUtils.isToday(ms)?"Today":android.text.format.DateFormat.format("MMM d, yyyy",ms).toString();
             if(!date.equals(day)){day=date;gap(m.page,8);put(m.page,caption(day),40);}
             LinearLayout row=box(true);add(row,avatar(id,17,23),46,46,0);gap(row,12);
-            LinearLayout info=box(false);put(info,text(name(id),17,INK,true),26);
+            LinearLayout info=box(false);put(info,text(prefs.getString("name"+id,event.optString("caller",id)),17,INK,true),26);
             String glyph=kind.equals("Incoming")?"↙  ":kind.equals("Outgoing")?"↗  ":kind.equals("Missed")?"↘  ":"◉  ";
             int color=kind.equals("Missed")?danger():kind.equals("Voicemail")?V:SUB;
             put(info,text(glyph+kind+(event.optInt("sec")>0?"   "+time(event.optInt("sec")):""),13,color,false),23);add(row,info,0,-2,1);
@@ -532,6 +546,7 @@ class Pages extends StatusPage {
             public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){}
         });
         add(m.page,new Space(this),1,0,1);
+        LinearLayout suggestions=box(false);put(m.page,suggestions,-2);
         LinearLayout display=box(true);
         add(display,new Space(this),48,1,0);add(display,field,0,54,1);
         View del=icon("Erase",SUB);del.setContentDescription("Delete digit");
@@ -576,6 +591,7 @@ class Pages extends StatusPage {
             public void beforeTextChanged(CharSequence s,int a,int d,int c){}
             public void onTextChanged(CharSequence s,int a,int d,int c){}
             public void afterTextChanged(Editable s){
+                m.tools.suggest(suggestions,field);
                 phone.animate().alpha(s.length()==0?.58f:1).setDuration(motion()?175:0).start();
                 if(s.length()==1)fx.pop(phone);
             }

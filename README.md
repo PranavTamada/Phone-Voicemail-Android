@@ -1,4 +1,33 @@
-# Iris 0.19
+# Iris 0.22
+
+Install Iris-0.22.apk over the earlier test build. The signature matches 0.19. This release combines the 0.20 through 0.22 roadmap. No account or call forwarding changes happen during installation.
+
+## Play one greeting without taking a message
+
+1. In Settings > Greeting only, import a supported short clip (for example MP3 or PCM WAV, 0.25 to 30 seconds), copy an existing status recording, or record a new one. Preview the result. Import converts it locally to 8 kHz mono PCM.
+2. Choose Enable for all callers. This one recording is public to everyone routed to the service, including unknown callers. Do not include private details. The switch overrides the normal status and caller rules on the server. Turning it off restores normal voicemail handling.
+3. For real calls, the forwarded destination still needs Asterisk and the matching Iris server. Update both the API and answer.py together, restart the API and confirm that the inbound dialplan invokes the updated executable. Use the same IRIS_DATA directory for both. The phone needs to reach the paired API to publish changes. Check the status inside Greeting only and test the destination before enabling carrier forwarding. An older, unreachable or unpaired server can continue using previous rules.
+4. In this mode the server answers, plays the file and hangs up. It never opens the voicemail recording or live monitor. Missing audio causes a hang-up. This does not change Jio's carrier voicemail settings. Stock Android cannot send a local media file down an ordinary SIM call through Iris. Local preview plays only on this device.
+
+## Phone
+
+- Make Iris the default dialer and allow contacts and notifications. Caller names use Iris cards, Android call details and a device contact lookup. Unknown numbers can still show as numbers. View the Android call log in Recents > Android call history. The original local history is separate and capped at 150 calls.
+- The keypad matches phone digits and T9 names. Call preferences includes optional caller announcements and SIM selection when multiple calling accounts are available. Android controls emergency calls. Use Decline with SMS on supported incoming calls to select and send a response. Carrier SMS charges may apply.
+- In People, open Caller reputation to mark a number as spam, trust it, or block it with Android. Use Settings > Blocked numbers to manage the system list. No public reputation service is contacted. Three short missed incoming calls under 12 seconds from a number trigger a local warning. Connecting a call clears that counter.
+- Callback reminders are approximate. A connected call with the number cancels the pending alarm. Alarms do not persist across a restart.
+- Quiet mode silences the ringer for busy Iris statuses. Trusted contacts and Family can bypass Iris quiet mode by calling again within three minutes. It cannot bypass Android Do Not Disturb, blocked numbers, carrier forwarding or the device's silent mode. Automatic Do Not Disturb and car-mode statuses are local, evaluated when Iris resolves status, including on incoming calls. Car mode means Android UI car mode. It does not infer motion. Manual statuses take priority. The forwarded server continues to use the synced schedule and manual rules.
+
+## People
+
+- Use + to save in the native phone or Google account editor, create an Iris-only card, or review duplicate numbers. Import the new numbers you want in Iris. The Phone profile action shows linked numbers, email and other saved fields. Edits through the native editor go to the selected account. Android handles Google synchronization. Local nicknames and Iris photos stay private to Iris. Reimport new numbers and relink replaced contacts when necessary.
+- Duplicate review links selected raw contacts using Android contact aggregation. It does not erase source records or perform a cloud-wide merge. Grant write access only for this action. QR and vCard sharing support the current number or all numbers and email addresses from a linked profile. Check the preview before sharing.
+- Build requires the Android SDK described below and network access on first build for the pinned ZXing Core 3.5.3 dependency. The build checks its SHA-256. Apache 2.0 license and attribution are packaged in app assets.
+
+## Verification
+
+Signed APK upgrade, simulated incoming calls with device-only contacts, Android call log, T9, phone profile, QR display and stereo MP3 import were checked on an Android 11 emulator. Ten Python tests passed including simulated Asterisk commands and greeting upload. Physical dual SIM, SMS delivery, contact-provider behavior on Realme, live Asterisk forwarding, Bluetooth and 120 Hz remain unverified for this build.
+
+## Previous release 0.19
 
 ## Call audio output
 

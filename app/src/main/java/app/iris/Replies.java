@@ -16,7 +16,7 @@ final class Replies {
     static JSONArray history(SharedPreferences p){
         try{return new JSONArray(p.getString(DATA,"[]"));}catch(Exception e){return new JSONArray();}
     }
-    static void missed(Context ctx,String number,boolean declined){
+    static void missed(Context ctx,String number,boolean declined,String savedName){
         SharedPreferences p=ctx.getSharedPreferences("iris",0);
         if(!p.getBoolean("replyEnabled",false))return;
         String n=Rules.number(number);
@@ -35,7 +35,7 @@ final class Replies {
         Intent intent=new Intent(ctx,Main.class).setAction(ACTION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi=PendingIntent.getActivity(ctx,NOTICE,intent,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         Notification b=new Notification.Builder(ctx,"replies").setSmallIcon(R.drawable.signal)
-            .setContentTitle(declined?"Call declined":"Missed call").setContentText("Review a reply and ask for a voice note")
+            .setContentTitle(savedName!=null?savedName:p.getString("name"+number,declined?"Call declined":"Missed call")).setContentText("Review a reply and ask for a voice note")
             .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(pi).build();
         try{nm.notify(NOTICE,b);}catch(SecurityException ignored){}
     }

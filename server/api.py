@@ -25,14 +25,21 @@ def headers(r):
     r.headers["Cache-Control"]="no-store"
     return r
 
+@app.get("/capabilities")
+def capabilities():
+    import answer
+    return jsonify(greetingOnly=getattr(answer,"GREETING_ONLY",False))
+
 @app.put("/rules")
 def rules():
     try:
         data=iris.validate(request.get_json())
     except (ValueError,KeyError,TypeError,AttributeError):
         abort(400)
+    if data.get("greetingOnly") and not (iris.ROOT/iris.voicefile("__iris_public_announcement__")).is_file():
+        abort(400)
     iris.write(iris.ROOT/"rules.json",data)
-    return jsonify(ok=True)
+    return jsonify(ok=True,greetingOnly=data.get("greetingOnly",False))
 
 @app.post("/preview")
 def preview():

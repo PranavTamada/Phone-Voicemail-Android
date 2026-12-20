@@ -50,11 +50,24 @@ final class Mailbox {
             try{
                 if(!url.equals(prefs.getString("url","")))return;
                 if(publish){
-                request("/rules",config.getBytes(StandardCharsets.UTF_8));
+                boolean announcement=new JSONObject(config).optBoolean("greetingOnly");
+                if(announcement){
+                    try{
+                        if(!new JSONObject(new String(request("/capabilities",null),StandardCharsets.UTF_8)).optBoolean("greetingOnly"))throw new IOException();
+                    }catch(Exception unsupported){
+                        main.runOnUiThread(()->{
+                            if(fetch)main.updateSync("Greeting only is not confirmed.");
+                            main.toast("Update or reconnect the Iris server. Previous call settings may still be active.");
+                        });
+                        return;
+                    }
+                }
                 for(String hash:prefs.getStringSet("voices",Collections.emptySet())){
                     File f=new File(main.getFilesDir(),"voice-"+hash+".wav");
                     request("/voice/"+hash,f.exists()?java.nio.file.Files.readAllBytes(f.toPath()):new byte[0]);
                 }
+                byte[] reply=request("/rules",config.getBytes(StandardCharsets.UTF_8));
+                if(announcement&&!new JSONObject(new String(reply,StandardCharsets.UTF_8)).optBoolean("greetingOnly"))throw new IOException();
                 if(config.equals(prefs.getString("config",""))&&url.equals(prefs.getString("url","")))
                     prefs.edit().putBoolean("dirty",false).putLong("sent",System.currentTimeMillis()).apply();
                 }

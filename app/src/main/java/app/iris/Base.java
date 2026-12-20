@@ -80,7 +80,10 @@ class Base extends Activity {
         e.setBackground(surface(Aurora.FIELD));pad(e,13,11);e.setMinimumHeight(dp(50));put(f,e,-2);gap(f,8);
     }
     String initials(String id){
-        String value=name(id).trim();if(value.isEmpty())return "?";
+        return monogram(name(id));
+    }
+    String monogram(String label){
+        String value=label.trim();if(value.isEmpty())return "?";
         if(!Rules.number(value).isEmpty()||value.matches("[+0-9 ]+"))return "#";
         String[] words=value.split(" +");String first=words[0],last=words[words.length-1];
         return (first.substring(0,first.offsetByCodePoints(0,1))+(words.length>1?last.substring(0,last.offsetByCodePoints(0,1)):"")).toUpperCase(Locale.ROOT);

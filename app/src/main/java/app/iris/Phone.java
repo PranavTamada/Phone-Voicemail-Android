@@ -131,7 +131,7 @@ public class Phone extends Base {
     void renameCaller(String key,String value){
         if(isDestroyed()||isFinishing()||shown!=Calls.current||Calls.group(shown)||!key.equals(id))return;
         if(lastTitle!=null)lastTitle.setText(value);
-        if(currentCard!=null)currentCard.setInitials(initials(id));
+        if(currentCard!=null)currentCard.setInitials(monogram(value));
     }
     void refresh(){
         if(demo==null){
@@ -149,7 +149,7 @@ public class Phone extends Base {
         Call peer=demo==null?Calls.partner(shown,false):null;
         boolean mergeable=demo==null?Calls.canMerge(shown):!previewPeer.isEmpty()&&!previewGroup;
         boolean addable=demo==null?allowAdd(shown):previewPeer.isEmpty();
-        String displayName=conference?"Conference call":name(id);
+        String displayName=conference?"Conference call":demo==null&&Calls.service!=null&&Calls.service.callerName!=null?Calls.service.callerName:name(id);
         int[] prior=new int[2];if(lastTitle!=null)lastTitle.getLocationInWindow(prior);
         boolean transition=wasRing&&talking;
         int[] priorCard=new int[2];
@@ -163,8 +163,8 @@ public class Phone extends Base {
         int height=getResources().getConfiguration().screenHeightDp;
         boolean compact=height<(inSession?640:560)||getResources().getConfiguration().fontScale>1.6f;
         while(stage.getChildCount()>1)stage.removeViewAt(0);
-        boolean anonymous=id.equals(name(id))&&(!Rules.number(id).isEmpty()||id.matches("[+0-9 ]+")||id.equals("Iris"));
-        SignalTile card=new SignalTile(this,conference||anonymous?"":initials(id),ring,ui.brand);
+        boolean anonymous=id.equals(displayName)&&(!Rules.number(id).isEmpty()||id.matches("[+0-9 ]+")||id.equals("Iris"));
+        SignalTile card=new SignalTile(this,conference||anonymous?"":monogram(displayName),ring,ui.brand);
         if(conference){
             card.group=true;
             loadingKey=null;
@@ -250,6 +250,19 @@ public class Phone extends Base {
         LinearLayout panel=box(false);pad(panel,8,compact?4:11);
         GradientDrawable surface=glass(17);surface.setStroke(1,ui.border);panel.setBackground(surface);
         if(ring){
+            if(demo==null&&Calls.service!=null){
+                String warning=Calls.repeat?"Repeat trusted call":Calls.service.warning;
+                if(warning!=null)put(body,center(warning,14,Calls.repeat?V:danger(),true),25);
+                if(shown.getDetails().can(Call.Details.CAPABILITY_RESPOND_VIA_TEXT)){
+                    Call target=shown;
+                    put(body,button("Decline with SMS",()->{
+                        String[] replies={"I can’t talk now. I’ll call you back.","I’m in a meeting. Please text me.","I’m driving. I’ll call later."};
+                        sheet().setTitle("Decline and send SMS").setItems(replies,(d,k)->{
+                            if(target==Calls.current&&target.getState()==Call.STATE_RINGING)target.reject(true,replies[k]);
+                        }).setNegativeButton("Cancel",null).show();
+                    }),48);
+                }
+            }
             CallGuide hint=new CallGuide(this,compact);instructions=hint;
             hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             hint.setFocusable(true);

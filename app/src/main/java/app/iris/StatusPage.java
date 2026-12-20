@@ -173,6 +173,7 @@ class StatusPage extends Base {
         add(tools,button("Listen",()->listen(active)),0,43,1);gap(tools,8);
         if(!audience.equals("Unknown"))add(tools,button("Edit",()->editText(active,audience)),0,43,1);
         put(sample,tools,48);put(p,sample,-2);
+        item("Greeting only",r.cfg.optBoolean("greetingOnly")?"All forwarded calls":"Play an announcement and hang up",m.tools::greeting);
         item("Record greeting",active,()->recorder.start(m,active));
         item("Statuses & greetings",r.statuses.length()+" statuses  ·  Text, groups and voice",this::library);
         item("Caller rules",r.people.length()+" assigned  ·  Unknown callers stay private",this::callers);

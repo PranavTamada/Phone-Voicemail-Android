@@ -3,6 +3,7 @@
 import sys, signal, os, subprocess, tempfile, shutil
 from pathlib import Path
 import iris, uuid
+GREETING_ONLY=True
 
 def command(line):
     print(line,flush=True)
@@ -25,7 +26,15 @@ def main():
         env[k]=v.strip()
     # Caller-specific greetings require verified preservation of the original CLI.
     caller=env.get("agi_callerid","") if os.getenv("IRIS_TRUST_CLI")=="yes" else ""
-    r=iris.resolve(iris.config(),caller)
+    config=iris.config()
+    if config.get("greetingOnly") is True:
+        # Explicitly public announcement. No caller data, recording or live stream.
+        path=iris.ROOT/iris.voicefile("__iris_public_announcement__")
+        if path.is_file() and command("ANSWER").startswith("200 result=0"):
+            command('STREAM FILE "' + str(path.with_suffix("")) + '" ""')
+        command("HANGUP")
+        return
+    r=iris.resolve(config,caller)
     key=uuid.uuid4().hex
     with tempfile.TemporaryDirectory(prefix="live-"+key+"-",dir=iris.ROOT) as tmp:
         base=Path(tmp)

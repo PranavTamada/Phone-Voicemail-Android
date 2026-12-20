@@ -49,6 +49,37 @@ class Tests(unittest.TestCase):
         self.assertTrue(self.at("01:00")["own"])
         self.assertFalse(self.at("01:00","private")["own"])
         self.client.put(url,headers=self.headers,data=b"")
+    def test_announcement_sync(self):
+        self.assertTrue(self.client.get("/capabilities",headers=self.headers).json["greetingOnly"])
+        self.c["greetingOnly"]=True
+        self.assertEqual(self.client.put("/rules",json=self.c,headers=self.headers).status_code,400)
+        buf=io.BytesIO()
+        with wave.open(buf,"wb") as w:
+            w.setparams((1,2,8000,0,"NONE",""));w.writeframes(bytes(16000))
+        name=iris.voicefile("__iris_public_announcement__")
+        try:
+            self.assertEqual(self.client.put("/voice/"+name[6:-4],headers=self.headers,data=buf.getvalue()).status_code,200)
+            self.assertTrue(self.client.put("/rules",json=self.c,headers=self.headers).json["greetingOnly"])
+            self.assertTrue(iris.config()["greetingOnly"])
+        finally:
+            (iris.ROOT/name).unlink(missing_ok=True)
+
+    def test_announcement_missing_audio(self):
+        with patch.object(sys,"stdin",io.StringIO("\n")),patch.object(iris,"config",return_value={"greetingOnly":True}),patch.object(answer,"command") as agi:
+            answer.main()
+            agi.assert_called_once_with("HANGUP")
+
+    def test_announcement(self):
+        wav=iris.ROOT/iris.voicefile("__iris_public_announcement__")
+        shutil.copyfile(Path(__file__).with_name("demo.wav"),wav)
+        try:
+            with patch.object(sys,"stdin",io.StringIO("\n")),patch.object(iris,"config",return_value={"greetingOnly":True}),patch.object(answer,"command",return_value="200 result=0") as agi,patch.object(iris,"save_message") as save:
+                answer.main()
+                self.assertEqual([x.args[0].split()[0] for x in agi.call_args_list],["ANSWER","STREAM","HANGUP"])
+                save.assert_not_called()
+        finally:
+            wav.unlink()
+
     def test_agi_hangup(self):
         lines=[]
         def simulate(line):

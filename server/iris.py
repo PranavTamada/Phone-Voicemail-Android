@@ -25,6 +25,7 @@ def check(condition):
 
 def validate(c):
     check(isinstance(c,dict) and isinstance(c["statuses"],dict) and "Available" in c["statuses"])
+    check(type(c.get("greetingOnly",False)) is bool)
     check(isinstance(c["owner"],str) and 0<len(c["owner"])<=80)
     check(c["voice"] in ("en","en+f3","en+m3"))
     check(c["manual"]=="" or c["manual"] in c["statuses"])
