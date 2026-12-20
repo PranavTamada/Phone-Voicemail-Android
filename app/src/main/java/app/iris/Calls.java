@@ -74,13 +74,19 @@ public class Calls extends InCallService {
         if(c==null||c.getDetails().getHandle()==null)return "Private";
         String n=c.getDetails().getHandle().getSchemeSpecificPart();return n==null||n.isEmpty()?"Private":n;
     }
-    public void onCallAudioStateChanged(CallAudioState state){
-        if(screen!=null&&screen.talking&&current!=null&&(screen.mute!=state.isMuted()||screen.speaker!=(state.getRoute()==CallAudioState.ROUTE_SPEAKER))){
-            screen.last=-1;screen.refresh();
-        }
+    final CallOutputs outputs=new CallOutputs(this);
+    public void onCallAudioStateChanged(CallAudioState state){outputs.audio(state);}
+    public void onMuteStateChanged(boolean muted){outputs.setMuted(muted);}
+    @android.annotation.TargetApi(34)
+    public void onAvailableCallEndpointsChanged(List<CallEndpoint> endpoints){
+        CallOutputs.Modern.available(outputs,endpoints);
+    }
+    @android.annotation.TargetApi(34)
+    public void onCallEndpointChanged(CallEndpoint endpoint){
+        outputs.active=CallOutputs.Modern.option(endpoint);outputs.changed();
     }
     public void onCallAdded(Call c){
-        service=this;observe(c);active.add(0,c);c.registerCallback(changes);update(true);
+        service=this;outputs.audio(getCallAudioState());observe(c);active.add(0,c);c.registerCallback(changes);update(true);
     }
     public void onCallRemoved(Call c){
         Pages.log(this,c);
@@ -90,7 +96,7 @@ public class Calls extends InCallService {
         c.unregisterCallback(changes);active.remove(c);update(false);
         if(n!=null&&(code==DisconnectCause.MISSED||code==DisconnectCause.REJECTED))
             Replies.missed(this,n,code==DisconnectCause.REJECTED);
-        if(active.isEmpty())service=null;
+        if(active.isEmpty()){outputs.clear();service=null;}
     }
     public void onBringToForeground(boolean showDialpad){if(current!=null)startActivity(intent());}
     Intent intent(){return new Intent(this,Phone.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);}

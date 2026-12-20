@@ -347,6 +347,13 @@ class Base extends Activity {
                     case "Star":if(isSelected())p.setStyle(Paint.Style.FILL);Path star=shape;for(int j=0;j<10;j++){double angle=j*Math.PI/5-Math.PI/2;float rr=j%2==0?10:5;float sx=12+rr*(float)Math.cos(angle),sy=12+rr*(float)Math.sin(angle);if(j==0)star.moveTo(sx,sy);else star.lineTo(sx,sy);}star.close();c.drawPath(star,p);break;
                     case "Mute":float fraction=getTag() instanceof Float?(float)getTag():isSelected()?1:0;
                         if(fraction>0)c.drawLine(3,3,3+18*fraction,3+18*fraction,p);Facet.paint(c,detailCut,9,2,15,15,3,p);c.drawArc(5,5,19,19,0,180,false,p);c.drawLine(12,19,12,22,p);break;
+                    case "Bluetooth":
+                        shape.moveTo(5,6);shape.lineTo(18,17);shape.lineTo(12,22);shape.lineTo(12,2);
+                        shape.lineTo(18,7);shape.lineTo(5,18);c.drawPath(shape,p);break;
+                    case "Headset":
+                        c.drawArc(3,3,21,21,180,180,false,p);
+                        Facet.paint(c,detailCut,3,11,8,20,1.5f,p);
+                        Facet.paint(c,detailCut,16,11,21,20,1.5f,p);break;
                     case "Speaker":Path sp=shape;sp.moveTo(3,9);sp.lineTo(7,9);sp.lineTo(12,4);sp.lineTo(12,20);sp.lineTo(7,15);sp.lineTo(3,15);sp.close();c.drawPath(sp,p);float wave=getTag() instanceof Float?(float)getTag():1;
                         c.drawArc(7,3,22,21,-46,92*wave,false,p);c.drawArc(9,7,18,17,-46,92*Math.min(1,1.6f*wave),false,p);break;
                     case "Voicemail":Facet.paint(c,detailCut,1,8,9,16,2,p);Facet.paint(c,detailCut,15,8,23,16,2,p);c.drawLine(5,16,19,16,p);break;

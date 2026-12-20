@@ -335,7 +335,7 @@ class Pages extends StatusPage {
         pref("Photo","Photo credit","Call preview",()->sheet().setTitle("Preview photograph")
             .setMessage("Fronalpstock, Switzerland by Hannes Röst. Resized and cropped for the sample card.\n\nhttps://commons.wikimedia.org/wiki/File:Fronalpstock_big.jpg\n\nCC BY-SA 3.0\nhttps://creativecommons.org/licenses/by-sa/3.0/")
             .setPositiveButton("Done",null).show());
-        group=null;put(m.page,mono("IRIS   /   0.18",12,SUB),56);
+        group=null;put(m.page,mono("IRIS   /   0.19",12,SUB),56);
     }
     void tints(String s){
         LinearLayout l=box(false);pad(l,18,8);

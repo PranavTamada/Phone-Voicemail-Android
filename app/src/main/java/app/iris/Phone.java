@@ -32,14 +32,14 @@ public class Phone extends Base {
             public void setColorFilter(ColorFilter f){}
         });
     }
-    boolean talking,ended,mute,speaker;
+    boolean talking,ended,mute;
     long start;
     int last=-1;
     Call shown;
     String previewPeer="",lastLayout="";
     boolean previewGroup;
     AlertDialog digitsDialog;
-    void resetPreview(){previewPeer="";previewGroup=false;mute=false;speaker=false;}
+    void resetPreview(){previewPeer="";previewGroup=false;mute=false;previewAudio=new CallOutputs(null);}
     static boolean allowAdd(Call c){
         return Calls.service!=null&&Calls.connected(c)&&c==Calls.current&&Calls.service.canAddCall();
     }
@@ -79,8 +79,8 @@ public class Phone extends Base {
             if("decline".equals(verb))answer(false);
         }else if("end".equals(verb))shown.disconnect();
     }
-    public void onDestroy(){if(Calls.screen==this)Calls.screen=null;timer.removeCallbacksAndMessages(null);super.onDestroy();}
-    TextView lastTitle;boolean wasRing,previousMute,previousSpeaker;
+    public void onDestroy(){closeOutputs();if(Calls.screen==this)Calls.screen=null;timer.removeCallbacksAndMessages(null);super.onDestroy();}
+    TextView lastTitle;boolean wasRing,previousMute;
     void answer(boolean yes){
         float x=ox>0?ox:stage.getWidth()/2f,y=oy>0?oy+delta:stage.getHeight()*.7f;
         fx.bloom(yes?ui.accent():danger(),x,y,!yes);
@@ -158,6 +158,8 @@ public class Phone extends Base {
         root.removeAllViews();timer.removeCallbacksAndMessages(null);
         if(overlay!=null){root.getOverlay().remove(overlay);overlay=null;}tracking=false;
         boolean ring=!ended&&!talking;wasRing=ring;
+        if(ring||ended)closeOutputs();
+        audioSlot=null;
         int height=getResources().getConfiguration().screenHeightDp;
         boolean compact=height<(inSession?640:560)||getResources().getConfiguration().fontScale>1.6f;
         while(stage.getChildCount()>1)stage.removeViewAt(0);
@@ -274,18 +276,16 @@ public class Phone extends Base {
             put(panel,row,-2);
         }else{
             {
-                Calls service=demo==null?Calls.service:null;
-                if(service!=null&&service.getCallAudioState()!=null){
-                    mute=service.getCallAudioState().isMuted();speaker=service.getCallAudioState().getRoute()==CallAudioState.ROUTE_SPEAKER;
-                }
+                CallOutputs audio=outputs();
+                if(demo==null&&audio!=null)mute=audio.muted;
                 LinearLayout row=box(true);
                 add(row,control("Mute",mute?"Unmute":"Mute",mute,()->{if(demo!=null){mute=!mute;refresh();}else if(Calls.service!=null)Calls.service.setMuted(!mute);}),0,-2,1);
-                add(row,control("Speaker","Speaker",speaker,()->{if(demo!=null){speaker=!speaker;refresh();}else if(Calls.service!=null)Calls.service.setAudioRoute(speaker?5:8);}),0,-2,1);
+                audioSlot=box(false);add(row,audioSlot,0,-2,1);drawOutput();
                 add(row,control("Keypad","Keys",false,this::tones),0,-2,1);
                 if(demo==null&&(last==Call.STATE_HOLDING||shown.getDetails().can(Call.Details.CAPABILITY_HOLD))){
                     add(row,control("Pause",last==Call.STATE_HOLDING?"Resume":"Hold",last==Call.STATE_HOLDING,()->{if(last==Call.STATE_HOLDING)shown.unhold();else shown.hold();}),0,-2,1);
                 }
-                previousMute=mute;previousSpeaker=speaker;put(panel,row,-2);gap(panel,compact?3:9);
+                previousMute=mute;put(panel,row,-2);gap(panel,compact?3:9);
                 if(inSession&&(addable||mergeable||peer!=null)){
                     LinearLayout lines=box(true);
                     if(addable)add(lines,button("Add call",()->numberPad(true)),0,48,1);
@@ -324,17 +324,96 @@ public class Phone extends Base {
     }
     View control(String type,String label,boolean on,Runnable r){
         LinearLayout col=box(false);View v=icon(type,on?V:INK);v.setSelected(on);
-        boolean changed=type.equals("Mute")?previousMute!=on:type.equals("Speaker")?previousSpeaker!=on:on;
+        boolean changed=type.equals("Mute")?previousMute!=on:on;
         if(changed&&fx.rich()){
             fx.ready(v,()->{
                 fx.pop(v);
-                if(type.equals("Mute")||type.equals("Speaker"))
+                if(type.equals("Mute"))
                     fx.run(v,265,IrisMotion.OUT,t->{v.setTag(type.equals("Mute")&&!on?1-t:t);v.invalidate();},null);
             });
             if(on)fx.sweep(v,V);
         }
         v.setBackground(disc(1,on?V:INK,on));add(col,v,39,39,0);
         put(col,center(label,13,INK,false),23);col.setSelected(on);col.setContentDescription(label);click(col,r);return col;
+    }
+    CallOutputs previewAudio=new CallOutputs(null);
+    AlertDialog outputDialog;
+    LinearLayout outputList,audioSlot;
+    String outputKey;
+    CallOutputs outputs(){
+        if(demo!=null)return previewAudio;
+        return Calls.service==null?null:Calls.service.outputs;
+    }
+    void audioChanged(){
+        if(isFinishing()||isDestroyed()||demo!=null||Calls.current==null||!talking)return;
+        CallOutputs audio=outputs();
+        if(audio==null)return;
+        if(mute!=audio.muted){last=-1;refresh();}
+        else drawOutput();
+        if(outputDialog!=null)drawChoices();
+    }
+    void drawOutput(){
+        if(audioSlot==null)return;
+        CallOutputs audio=outputs();
+        CallOutputs.Option current=audio==null?null:audio.active;
+        boolean pending=audio!=null&&audio.pending!=null;
+        String key=(current==null?"":current.id+current.label)+pending;
+        if(audioSlot.getChildCount()>0&&key.equals(outputKey))return;
+        outputKey=key;audioSlot.removeAllViews();
+        int route=current==null?0:current.route;
+        boolean external=route!=0&&route!=CallAudioState.ROUTE_EARPIECE;
+        String label=pending?"Switching…":route==CallAudioState.ROUTE_BLUETOOTH?"Bluetooth":
+            route==CallAudioState.ROUTE_WIRED_HEADSET?"Headset":external?"Speaker":"Audio";
+        View control=control(external?current.icon():"Speaker",label,external,this::openOutputs);
+        TextView caption=(TextView)((LinearLayout)control).getChildAt(1);
+        caption.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        control.setContentDescription("Choose audio output"+(current==null?"":", current output "+current.label));
+        put(audioSlot,control,-2);
+    }
+    void closeOutputs(){if(outputDialog!=null)outputDialog.dismiss();}
+    void openOutputs(){
+        if(outputs()==null||outputDialog!=null)return;
+        outputList=form();
+        outputDialog=sheet().setTitle(demo==null?"Audio output":"Audio output preview")
+            .setView(scroll(outputList)).setNegativeButton("Cancel",null).create();
+        outputDialog.setOnDismissListener(d->{outputDialog=null;outputList=null;});
+        drawChoices();outputDialog.show();
+    }
+    void drawChoices(){
+        CallOutputs audio=outputs();
+        if(audio==null||outputList==null){closeOutputs();return;}
+        outputList.removeAllViews();
+        if(audio.options.isEmpty())put(outputList,text("Waiting for call audio…",15,SUB,false),48);
+        boolean hasBluetooth=false;
+        for(CallOutputs.Option option:audio.options){
+            boolean selected=audio.selected(option);
+            boolean bluetooth=option.route==CallAudioState.ROUTE_BLUETOOTH;
+            hasBluetooth|=bluetooth;
+            LinearLayout row=box(true);row.setGravity(Gravity.CENTER_VERTICAL);pad(row,10,5);
+            if(selected)row.setBackground(bg(12,Aurora.alpha(V,23)));
+            View symbol=icon(option.icon(),selected?V:INK);
+            symbol.setBackground(disc(1,selected?V:INK,selected));add(row,symbol,36,36,0);gap(row,12);
+            LinearLayout labels=box(false);
+            TextView title=text(option.label,16,selected?V:INK,true);
+            put(labels,title,24);
+            if(bluetooth&&!"Bluetooth".equalsIgnoreCase(option.label))put(labels,text("Bluetooth",13,SUB,false),19);
+            add(row,labels,0,-2,1);
+            boolean waiting=audio.pending==option;
+            add(row,center(selected?"✓":waiting?"…":"",19,V,true),26,36,0);
+            row.setSelected(selected);
+            row.setContentDescription((bluetooth?"Bluetooth, ":"")+option.label+(selected?", selected":""));
+            click(row,()->{
+                if(outputs()!=audio||audio.find(option.id)==null){drawChoices();return;}
+                closeOutputs();audio.choose(option.id);
+                if(demo!=null)drawOutput();
+            });
+            row.setEnabled(audio.pending==null);
+            put(outputList,row,58);gap(outputList,4);
+        }
+        if(!hasBluetooth){
+            TextView note=text(demo!=null?"Bluetooth devices appear during real calls.":"To use Bluetooth, connect a headset with phone calls enabled.",13,SUB,false);
+            note.setSingleLine(false);pad(note,10,6);put(outputList,note,-2);
+        }
     }
     void tones(){numberPad(false);}
     void numberPad(boolean second){

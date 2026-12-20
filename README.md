@@ -1,4 +1,12 @@
-# Iris 0.18
+# Iris 0.19
+
+## Call audio output
+
+During a connected call, tap Audio between Mute and Keys. The button follows the selected route. Select Earpiece, Speaker, a wired headset or Bluetooth when offered by Android. The list updates as devices connect or disconnect. Only routes available for phone calls are shown. If a headset is missing, check the Phone calls setting for that device in Android Bluetooth settings.
+
+Android 14 and later use the individual call endpoints supplied by Telecom. Earlier versions use the supported call audio routes and expose Bluetooth as one option. A checkmark indicates the route confirmed by Android. An unsuccessful switch keeps the last confirmed selection and shows a message. Call preview simulates earpiece and speaker only. No Bluetooth scanning or additional permissions are required.
+
+## Previous release 0.18
 
 In People, tap Update names to link existing cards to phone contacts. Select the changes you want and tap Link & update. New imports follow phone name changes automatically.
 
