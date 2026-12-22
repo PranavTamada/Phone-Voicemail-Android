@@ -1,5 +1,23 @@
 # Decisions
 
+## 0.33 owner decision: Iris Device is a personal build
+
+Decided by the owner on 22 December 2026. **This applies to app.iris.device only.**
+
+Iris Device is for the owner's phone and a few friends' phones. They own these phones, and Developer Options and USB debugging are on. They accept that a PC starts the voicemail session and that a reboot ends it. The goal is greeting and reply recording on normal SIM calls, for many calls per session.
+
+This replaces three older rules for the Device build: one call only, no automatic pickup, and laboratory use only. Older entries below that state those rules are kept as history.
+
+What does not change:
+
+* The ordinary app has no protected permissions, no live-audio code and no live voicemail.
+* The route is instrumentation started over ADB, with shell permissions borrowed only for the step that needs them. No root, Shizuku, exploit, accessibility service, loudspeaker, call forwarding or cloud.
+* A caller is recorded only after a greeting that says so, followed by the beep. Never a normal conversation, never the room microphone.
+* Emergency, conference, VoIP, hidden and blocked callers are never answered automatically.
+* Automatic answer is off by default and is built only after manual voicemail has passed on a real call.
+
+The open question from 0.32 about interrupted voicemail is answered for **one case only**: when a second call arrives, Iris saves the verified part marked Incomplete, ends the first call and lets the second ring. Nothing is saved if mute, source, route, permission or disclosure was in doubt. Take over and other interruptions keep today's behavior.
+
 ## 0.31 temporary pairing and banking
 
 Allowing temporary pairing changes the setup constraints. It cannot grant protected media to an installed app. The [other projects reviewed](phone-only-setup.md) require ongoing debug authority or a separate privileged identity, and [ICICI identifies Developer Options as a conflict](https://www.icici.bank.in/developer-option). Preserve ordinary phone-only operation with debugging disabled. Offer foreground diagnostics and explicit recovery. No application inventory, secret collection or settings changes belong in the diagnostic flow.
