@@ -22,6 +22,20 @@ if($NewKey){Invoke-Checked keytool -genkeypair -keystore $key -storepass android
 if(!(Test-Path $qr)){Invoke-WebRequest 'https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar' -OutFile $qr}
 if((Get-FileHash $qr).Hash -ne '8D8064C1636FDAEF7189DD9055C7D59950A8940A12F2293956446EC3C109FD82'){throw 'Unexpected ZXing archive'}
 
+# Screen types are forbidden in the backend. The source check catches an unused import,
+# and jdeps catches a wildcard or fully qualified use.
+function Test-BackendBoundary([string]$classes) {
+    $screen='android\.(view|widget|webkit|animation|transition|hardware\.biometrics)\.|android\.app\.(\w*Activity\b|\w*Dialog\b|\w*Fragment\b)'
+    $bad=@(Get-ChildItem -Path $engine -Recurse -Filter '*.java' |
+        Select-String -Pattern "^\s*import\s+(static\s+)?($screen)" |
+        ForEach-Object {"$($_.Path):$($_.LineNumber) $($_.Line.Trim())"})
+    $found=& jdeps --multi-release base -verbose:class -cp $jar $classes
+    if($LASTEXITCODE){throw 'jdeps failed'}
+    # MediaCodec takes a Surface argument. It is not a screen type.
+    $bad+=@($found | Where-Object {$_ -match "->\s+($screen)" -and $_ -notmatch 'android\.view\.Surface\s'} | ForEach-Object {$_.Trim()})
+    if($bad){throw "Forbidden screen code in the backend:`n$($bad -join "`n")"}
+}
+
 function Build-IrisPackage([bool]$device) {
     $b="build/"+[guid]::NewGuid()
     New-Item -ItemType Directory "$b/classes" -Force | Out-Null
@@ -47,8 +61,12 @@ function Build-IrisPackage([bool]$device) {
     }else{$dirs+=@("$engine/ordinary/java","$ui/ordinary/java")}
     Invoke-Checked "$bt/aapt2.exe" compile --dir "$ui/res" -o "$b/resources.zip"
     Invoke-Checked "$bt/aapt2.exe" link -I $jar -A "$ui/assets" --manifest $manifest --custom-package app.iris --java $b -o "$b/base.apk" "$b/resources.zip"
-    $files=(Get-ChildItem -Path $dirs -Recurse -Filter '*.java').FullName
-    Invoke-Checked javac -encoding UTF-8 --release 8 "-Xlint:-options" -classpath "$jar;$qr" -d "$b/classes" @files
+    # The backend compiles first and alone, so it cannot lean on a screen.
+    $back=@((Get-ChildItem -Path @($dirs | Where-Object {$_ -notlike "$ui/*"}) -Recurse -Filter '*.java').FullName)
+    $front=@((Get-ChildItem -Path @($dirs | Where-Object {$_ -like "$ui/*"}) -Recurse -Filter '*.java').FullName)
+    Invoke-Checked javac -encoding UTF-8 --release 8 "-Xlint:-options" -classpath "$jar;$qr" -d "$b/classes" @back
+    Test-BackendBoundary "$b/classes"
+    Invoke-Checked javac -encoding UTF-8 --release 8 "-Xlint:-options" -classpath "$jar;$qr;$b/classes" -d "$b/classes" @front
     Invoke-Checked jar cf "$b/code.jar" -C "$b/classes" .
     Invoke-Checked "$bt/d8.bat" --lib $jar --min-api 29 --output $b "$b/code.jar" $qr
     Invoke-Checked jar uf "$b/base.apk" -C $b classes.dex
