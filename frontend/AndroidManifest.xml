@@ -32,6 +32,10 @@
 <service android:name=".StatusTile" android:icon="@drawable/iris" android:label="Iris status" android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
 <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
 </service><receiver android:name=".CallbackReminder" android:exported="false"/>
+<!-- Only the system holds the guard permission, so no other app can post a missed call here. Iris does not request it. -->
+<receiver android:name=".MissedNotice" android:exported="true" android:permission="android.permission.MODIFY_PHONE_STATE">
+<intent-filter><action android:name="android.telecom.action.SHOW_MISSED_CALLS_NOTIFICATION"/></intent-filter>
+</receiver>
 <provider android:name=".ShareCard" android:authorities="app.iris.vcards" android:exported="false" android:grantUriPermissions="true"/>
 </application></manifest>
 

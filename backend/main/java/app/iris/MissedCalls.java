@@ -27,6 +27,8 @@ final class MissedCalls {
             if(prev!=null&&!prev.optString("n").equals(n))a.put(prev);
         }
         p.edit().putString(DATA,a.toString()).putInt("replyRev",p.getInt("replyRev",0)+1).apply();
+        // Missed calls already have their notification, with a Draft button. Do not post a second one.
+        if(!declined)return;
         NotificationManager nm=ctx.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("replies","Voice note requests",NotificationManager.IMPORTANCE_DEFAULT));
         Intent intent=Screens.main(ctx).setAction(ACTION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);

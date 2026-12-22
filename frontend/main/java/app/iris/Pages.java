@@ -330,6 +330,7 @@ class Pages extends StatusPage {
         pref("Settings","Phone setup","Calling, compatibility and greetings",m.guide::open);
         pref("Phone","Phone app",m.isDialer()?"Iris handles incoming calls":"Set Iris as default",this::phoneSetup);
         pref("Chat","Missed call drafts","Optional reminders and local replies",()->new Replies(m).show());
+        pref("Chat","Quick replies","Texts offered when you decline a call",m.tools::quickReplies);
         pref("Cards","Caller names",checkSelfPermission(android.Manifest.permission.READ_CONTACTS)==0?"Phone contacts enabled":"Allow access to phone contacts",()->{
             if(m.directory.permission(android.Manifest.permission.READ_CONTACTS,82))toast("Caller names are enabled");
         });
@@ -493,6 +494,7 @@ class Pages extends StatusPage {
         item("Draft a reply",null,()->new Replies(m).compose(Rules.number(id)));
     }
     void history(){
+        if(m.isDialer())MissedNotice.seen(m);
         put(m.page,button("Android call history",m.tools::history),48);
         renderedLog=prefs.getLong("lastEvent",0);ArrayList<JSONObject> events=new ArrayList<>();
         try{JSONArray a=new JSONArray(prefs.getString("events","[]"));for(int i=0;i<a.length();i++)events.add(a.getJSONObject(i));}catch(Exception ignored){}

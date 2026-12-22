@@ -15,8 +15,8 @@ final class PhoneTools {
     final Main m;
     PhoneTools(Main owner){m=owner;}
     void settings(){
-        String[] keys={"chooseSim","announce","quiet","bypass","silenceSpam","autoDnd","autoCar"};
-        String[] labels={"Choose SIM before calling","Announce caller names aloud","Silence calls when status is busy","Let trusted repeat calls ring","Silence numbers marked as spam","Follow Android Do Not Disturb","Use Driving in Android car mode"};
+        String[] keys={"chooseSim","announce","quiet","bypass","silenceSpam","autoDnd","autoCar","flipSilence"};
+        String[] labels={"Choose SIM before calling","Announce caller names aloud","Silence calls when status is busy","Let trusted repeat calls ring","Silence numbers marked as spam","Follow Android Do Not Disturb","Use Driving in Android car mode","Turn the phone over to silence ringing"};
         boolean[] states=new boolean[keys.length];
         for(int i=0;i<keys.length;i++)states[i]=m.prefs.getBoolean(keys[i],i==3);
         m.sheet().setTitle("Call preferences").setMultiChoiceItems(labels,states,(dialog,i,checked)->states[i]=checked).setNegativeButton("Cancel",null)
@@ -27,6 +27,12 @@ final class PhoneTools {
                 if(states[0])m.directory.sim(null);
                 m.r.resolve();m.render();
             }).show();
+    }
+    void quickReplies(){
+        String[] replies=QuickReplies.list(m.prefs);
+        m.sheet().setTitle("Quick replies").setItems(replies,(d,i)->
+            m.field("Quick reply",replies[i],"Leave empty for the usual text.",160,text->{QuickReplies.set(m.prefs,i,text);quickReplies();}))
+            .setNegativeButton("Close",null).show();
     }
     void history(){
         if(!m.isDialer()){m.setup();return;}

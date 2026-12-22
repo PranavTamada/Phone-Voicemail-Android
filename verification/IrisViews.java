@@ -942,6 +942,57 @@ public class IrisViews {
             assertNull(test.session.call(UsbTrial.now(),1,true));
         }finally{UsbTrial.live=null;TrialReport.store(app).edit().clear().commit();}
     }
+    private static java.util.List<String> actions(android.app.Notification note){
+        java.util.List<String> out=new java.util.ArrayList<>();
+        if(note.actions!=null)for(android.app.Notification.Action a:note.actions)out.add(a.title.toString());
+        return out;
+    }
+    private static android.app.Notification posted(int id){
+        return Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.app.NotificationManager.class)).getNotification(id);
+    }
+    @Test public void ringingNotificationAnswersAndDeclines(){
+        Line line=incoming();
+        Calls.service.update(false);
+        assertEquals(java.util.Arrays.asList("Decline","Answer"),actions(posted(11)));
+        state(line,Call.STATE_ACTIVE);
+        assertEquals(java.util.Collections.singletonList("End call"),actions(posted(11)));
+    }
+    @Test public void oneMissedCallNotice(){
+        Application app=RuntimeEnvironment.getApplication();
+        android.content.SharedPreferences prefs=app.getSharedPreferences("iris",0);
+        prefs.edit().putBoolean("replyEnabled",true).commit();
+        MissedCalls.missed(app,"+919876543210",false,null);
+        assertNull("The draft reminder must not double the missed notice",posted(MissedCalls.NOTICE));
+        new MissedNotice().onReceive(app,new android.content.Intent(android.telecom.TelecomManager.ACTION_SHOW_MISSED_CALLS_NOTIFICATION)
+            .putExtra(android.telecom.TelecomManager.EXTRA_NOTIFICATION_COUNT,1)
+            .putExtra(android.telecom.TelecomManager.EXTRA_NOTIFICATION_PHONE_NUMBER,"+919876543210"));
+        assertEquals(java.util.Arrays.asList("Call back","Message","Draft"),actions(posted(MissedNotice.ID)));
+        assertEquals(android.app.Notification.VISIBILITY_PRIVATE,posted(MissedNotice.ID).visibility);
+        MissedNotice.show(app,2,null);
+        assertTrue(actions(posted(MissedNotice.ID)).isEmpty());
+        MissedNotice.show(app,0,null);
+        assertNull(posted(MissedNotice.ID));
+        // A declined call is not a missed one to Android, so it keeps the draft reminder.
+        MissedCalls.missed(app,"+919876543210",true,null);
+        assertNotNull(posted(MissedCalls.NOTICE));
+    }
+    @Test public void quickRepliesCanBeReworded(){
+        android.content.SharedPreferences prefs=RuntimeEnvironment.getApplication().getSharedPreferences("iris",0);
+        String usual=QuickReplies.list(prefs)[0];
+        QuickReplies.set(prefs,0,"  Back in ten minutes.  ");
+        assertEquals("Back in ten minutes.",QuickReplies.list(prefs)[0]);
+        assertEquals(3,QuickReplies.list(prefs).length);
+        QuickReplies.set(prefs,0,"");
+        assertEquals(usual,QuickReplies.list(prefs)[0]);
+    }
+    @Test public void onlyTurningOverSilences(){
+        int[] silenced={0};
+        FlipSilence flip=new FlipSilence(RuntimeEnvironment.getApplication(),()->silenced[0]++);
+        flip.tilt(-9.8f);flip.tilt(-9.8f);
+        assertEquals("Already face down keeps ringing",0,silenced[0]);
+        flip.tilt(9.8f);flip.tilt(0);flip.tilt(-9.8f);flip.tilt(-9.8f);
+        assertEquals(1,silenced[0]);
+    }
     @Test public void navigation() throws Exception {
         try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
             Main m=host.get();

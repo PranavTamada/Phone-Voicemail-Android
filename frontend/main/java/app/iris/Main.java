@@ -64,6 +64,7 @@ public class Main extends Pages {
         },names->{photos.addAll(names);if(!names.isEmpty()&&tab!=2)render();},()->{});
         if(state!=null){editing=state.getString("editing");filter=state.getInt("filter");tab=state.getInt("tab");prior=state.getInt("prior");detail=state.getString("detail");dial=state.getString("dial","");}
         else if("app.iris.STATUS".equals(getIntent().getAction()))tab=3;
+        else if("app.iris.RECENTS".equals(getIntent().getAction()))tab=4;
         else if(Intent.ACTION_DIAL.equals(getIntent().getAction())){
             tab=2;if(getIntent().getData()!=null)dial=getIntent().getData().getSchemeSpecificPart();
         }

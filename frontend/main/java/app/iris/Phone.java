@@ -278,7 +278,7 @@ public class Phone extends Base implements CallScreen {
                 if(shown.getDetails().can(Call.Details.CAPABILITY_RESPOND_VIA_TEXT)){
                     Call target=shown;
                     put(body,button("Decline with SMS",()->{
-                        String[] replies={"I can’t talk now. I’ll call you back.","I’m in a meeting. Please text me.","I’m driving. I’ll call later."};
+                        String[] replies=QuickReplies.list(prefs);
                         sheet().setTitle("Decline and send SMS").setItems(replies,(d,k)->{
                             if(target==Calls.current&&target.getState()==Call.STATE_RINGING){if(Calls.service!=null)Calls.service.respond(target,false,replies[k]);}
                         }).setNegativeButton("Cancel",null).show();

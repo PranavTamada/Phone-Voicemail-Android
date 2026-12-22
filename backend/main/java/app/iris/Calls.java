@@ -117,7 +117,7 @@ public class Calls extends InCallService {
         catch(RuntimeException failure){if(screen!=null)screen.toast("Call control unavailable");}
     }
     public void onDestroy(){
-        mail.shutdown();stopAnnouncement();outputs.clear();
+        mail.shutdown();stopAnnouncement();flip.stop();outputs.clear();
         for(Call call:active)call.unregisterCallback(changes);
         if(service==this){service=null;current=null;session="";if(screen!=null)screen.finish();}
         proximity.release(0);
@@ -125,6 +125,7 @@ public class Calls extends InCallService {
     }
     final CallOutputs outputs=new CallOutputs(this);
     final Proximity proximity=new Proximity(this);
+    final FlipSilence flip=new FlipSilence(this,()->{quiet=true;stopAnnouncement();});
     public void onCallAudioStateChanged(CallAudioState state){outputs.audio(state);}
     public void onMuteStateChanged(boolean muted){outputs.setMuted(muted);}
     @android.annotation.TargetApi(34)
@@ -236,6 +237,8 @@ public class Calls extends InCallService {
                 if(!n.isEmpty())p.edit().putLong("lastRing:"+n,now).apply();
                 boolean spam=p.getBoolean("spam:"+n,false);
                 if(!trusted&&(spam||p.getInt("short:"+n,0)>=3))warning=spam?"Marked as spam":"Possible spam · repeated short calls";
+                if(warning==null&&android.os.Build.VERSION.SDK_INT>=30&&current.getDetails().getCallerNumberVerificationStatus()==Connection.VERIFICATION_STATUS_FAILED)
+                    warning="Network could not verify this number";
                 boolean busy=!"Available".equals(r.active)&&p.getBoolean("quiet",false);
                 quiet=!repeat&&(busy||spam&&p.getBoolean("silenceSpam",false));
                 if(quiet&&active.size()==1)try{getSystemService(TelecomManager.class).silenceRinger();}catch(SecurityException ignored){}
@@ -243,7 +246,8 @@ public class Calls extends InCallService {
         }
         NotificationManager nm=getSystemService(NotificationManager.class);
         if(current!=null&&!number(current).equals(callerNumber))identify(number(current));
-        if(current==null||current.getState()!=Call.STATE_RINGING)stopAnnouncement();
+        if(current==null||current.getState()!=Call.STATE_RINGING){stopAnnouncement();flip.stop();}
+        else flip.start();
         mail.changed();
         proximity.update();
         if(screen!=null)screen.refresh();
@@ -259,6 +263,8 @@ public class Calls extends InCallService {
             .setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_CALL).setContentIntent(pi);
         if(ringing){
             b.setFullScreenIntent(pi,true);
+            b.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,"Decline",action("decline")).build());
+            b.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,"Answer",action("answer")).build());
             if(repeat)b.setContentText("Repeat trusted call within 3 minutes");
             else if(warning!=null)b.setContentText(warning);
             announce();
