@@ -241,6 +241,9 @@ final class Voicemail extends MailControl {
         }catch(Exception denied){
             /* The specific reason stays on the status sheet. */
             return false;
+        }finally{
+            // A refused probe ends the session now, before anything can offer this call again.
+            running.session.poll(SystemClock.elapsedRealtime());
         }
     }
     void validated(CallScreen phone,CallPlan plan,Session.Choice choice,Vault vault,DeviceChecks checks){

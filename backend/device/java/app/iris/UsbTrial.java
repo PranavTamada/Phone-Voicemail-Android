@@ -20,12 +20,18 @@ public final class UsbTrial extends Instrumentation {
     String ticket;
     private Context app;
     private DeviceChecks checks;
-    private UiAutomation automation;
+    UiAutomation automation;
     volatile boolean visible,close;
     volatile boolean baseTX,baseRX;
+    /** Permissions are all we borrow, so accessibility stays out of it. */
+    static final int AUTOMATION_FLAGS=UiAutomation.FLAG_DONT_USE_ACCESSIBILITY |
+        UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES;
     private volatile boolean attached;
-    /** Whether Android still answers the connection that lends permissions. */
-    java.util.function.BooleanSupplier link=()->false;
+    /**
+     * Android gave this session the object that lends permissions. We open it without accessibility, so it has
+     * no state we may ask about. Only the permission probe before each answer proves that it still lends.
+     */
+    boolean linked(){return automation!=null;}
     static long now(){return SystemClock.elapsedRealtime();}
 
     void event(String reason){if(report!=null)report.event(reason);}
@@ -34,7 +40,7 @@ public final class UsbTrial extends Instrumentation {
     CallPermit permit(){return session==null?null:session.current();}
     /** A live answer to "can the next call be handled", never a remembered one. */
     boolean ready(){
-        if(live!=this || session==null || session.stage!=SessionPermit.Stage.READY || !link.getAsBoolean())return false;
+        if(live!=this || session==null || session.stage!=SessionPermit.Stage.READY || !linked())return false;
         try{return checks.ordinary(false).isEmpty();}
         catch(RuntimeException denied){return false;}
     }
@@ -98,19 +104,14 @@ public final class UsbTrial extends Instrumentation {
         return checks.granted(permission) ||
             app.checkPermission(permission,-1,android.os.Process.SHELL_UID)==PackageManager.PERMISSION_GRANTED;
     }
-    private void verify(){
+    void verify(){
         if(!eligible(DeviceChecks.TX)){session.end("Android test identity lacks MODIFY_PHONE_STATE");return;}
         if(!eligible(DeviceChecks.RX)){session.end("Android test identity lacks CAPTURE_AUDIO_OUTPUT");return;}
-        automation=getUiAutomation(UiAutomation.FLAG_DONT_USE_ACCESSIBILITY |
-            UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
+        automation=getUiAutomation(AUTOMATION_FLAGS);
         if(automation==null){session.end("Android did not supply UiAutomation");return;}
-        link=()->{
-            try{return automation.getServiceInfo()!=null;}
-            catch(RuntimeException lost){return false;}
-        };
         boolean checked=session.check(new CallPermit.Platform(){
             public boolean available(boolean input){
-                return live==UsbTrial.this && link.getAsBoolean() && eligible(input?DeviceChecks.RX:DeviceChecks.TX);
+                return live==UsbTrial.this && linked() && eligible(input?DeviceChecks.RX:DeviceChecks.TX);
             }
             public boolean granted(boolean input){return checks.granted(input?DeviceChecks.RX:DeviceChecks.TX);}
             public void open(boolean input){
@@ -132,7 +133,6 @@ public final class UsbTrial extends Instrumentation {
             if(!missing.isEmpty()){session.end(missing);break;}
             if(session.stage==SessionPermit.Stage.CHECKING && idle())verify();
             if(session.stage==SessionPermit.Stage.READY){
-                if(!link.getAsBoolean()){session.end("Android session connection was lost");break;}
                 // The notice expires by itself, so it cannot outlive a session that died.
                 if(now()-shown>SessionNotice.REFRESH_MS){SessionNotice.ready(app);shown=now();}
             }

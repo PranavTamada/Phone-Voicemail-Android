@@ -18,6 +18,8 @@ final class CallPermit {
     volatile String result="",cleanup="No temporary access used";
     volatile long until;
     volatile boolean verifiedTX,verifiedRX,cleanupFailed,completed;
+    /** Android refused or withdrew test access. The whole session ends, not only this call. */
+    volatile boolean accessLost;
     private long rechecked=-1;
     private Object owner;
     private final Platform platform;
@@ -61,10 +63,10 @@ final class CallPermit {
     }
     synchronized boolean valid(Object call,long now){
         if(expired(now)||owner!=call || call==null || (stage!=Stage.BOUND && stage!=Stage.RUNNING))return false;
-        if(held!=0 && !platform.granted(held==2)){end("Android revoked test access");return false;}
+        if(held!=0 && !platform.granted(held==2)){accessLost=true;end("Android revoked test access");return false;}
         if(held==0 && stage==Stage.BOUND){
-            if(!platform.available(false)){end("Live greeting authorization provider unavailable");return false;}
-            if(replies && !platform.available(true)){end("Live reply authorization provider unavailable");return false;}
+            if(!platform.available(false)){accessLost=true;end("Live greeting authorization provider unavailable");return false;}
+            if(replies && !platform.available(true)){accessLost=true;end("Live reply authorization provider unavailable");return false;}
         }
         return platform!=null && !cleanupFailed;
     }
@@ -101,6 +103,7 @@ final class CallPermit {
             cleanup=temporary?(input?"Caller access active":"Greeting access active"):"Using existing authorization";
             return this::release;
         }catch(RuntimeException denied){
+            accessLost=true;
             end(input?"CAPTURE_AUDIO_OUTPUT denied by Android":"MODIFY_PHONE_STATE denied by Android");
             throw new IllegalStateException();
         }

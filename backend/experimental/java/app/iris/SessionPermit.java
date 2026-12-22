@@ -63,6 +63,8 @@ final class SessionPermit {
         }
         // A permission that may still be held ends the whole session.
         if(cleanupFailed)end("Release could not be verified");
+        // Access that stopped working will not work for the next caller either. Never stay ready on it.
+        if(call!=null && call.accessLost)end(call.result);
     }
     synchronized void end(String message){
         if(stage==Stage.ENDED)return;

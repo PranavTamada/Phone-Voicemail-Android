@@ -48,4 +48,24 @@ No phone was connected when the work started. Phase 1 is described in [live resu
 
 ## Problems
 
-None yet.
+### Fixed: the first 0.33 Device build could not keep a session
+
+`UsbTrial` asked `UiAutomation.getServiceInfo()` whether the connection was alive. We open UiAutomation without accessibility, so Android never marks it connected and that call always throws. Every session would have ended just after Ready. Found by the owner in review. Fixed, with a build check against the call.
+
+The tests missed it twice over. They replaced the check with `link=()->true`, and Robolectric replaces both the connected-state check and `Instrumentation.getUiAutomation()`. The new tests switch those replacements off and run Android's own class.
+
+The same review found that a refused permission probe ended only that call's permit and left the session Ready. It now ends the session and the call keeps ringing.
+
+### Only a phone can prove
+
+The PC tests stand in for each of these. None is known to work in 0.33.
+
+* The `am instrument -w` process survives unplugging. It holds the connection that lends permissions. If it dies, **the notice can still say Voicemail ready until the next call**, whose probe then fails, leaves the phone ringing and ends the session.
+* Android lends and takes back both permissions for many calls in one process, and the audio service honours them. It may cache its own permission answers.
+* Telecom answers, confirms mute and reports the chosen endpoint. The call's audio mode and communication device match it.
+* The telephony output accepts the greeting and beep, and the caller hears them with no words cut.
+* `VOICE_DOWNLINK` delivers the caller and is not silenced with the screen off or locked. 0.32 required the screen on.
+* No other recording on the phone trips the "microphone busy" check.
+* The Keystore keeps up with encryption during a reply, and works with the screen locked.
+* The "Voicemail ready" notice through deep sleep. Android removes it after three minutes unless the session refreshes it, and a sleeping processor may not, so it can disappear while the session is still alive.
+* Battery management on the realme leaves the session running for hours.

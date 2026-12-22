@@ -741,9 +741,112 @@ public class IrisViews {
         test.session=new SessionPermit(UsbTrial.now());
         assertTrue(test.session.approve(UsbTrial.now()));
         assertTrue(test.session.check(lender,UsbTrial.now()));
-        test.link=()->true;
+        test.automation=automation(app,new SystemService(app));
         UsbTrial.live=test;
         return test;
+    }
+    /**
+     * Stands in only for the system service on the far side of Binder. The UiAutomation and
+     * Instrumentation classes in front of it are Android's own, so their state rules apply.
+     */
+    private static final class SystemService implements java.lang.reflect.InvocationHandler {
+        final Application app;
+        final java.util.List<String> adopted=new java.util.ArrayList<>();
+        int dropped;
+        boolean refuses;
+        SystemService(Application app){this.app=app;}
+        public Object invoke(Object proxy,java.lang.reflect.Method method,Object[] args){
+            if("adoptShellPermissionIdentity".equals(method.getName())){
+                if(!refuses)for(String permission:(String[])args[1]){
+                    adopted.add(permission);
+                    Shadows.shadowOf(app).grantPermissions(permission);
+                }
+            }else if("dropShellPermissionIdentity".equals(method.getName())){
+                dropped++;
+                Shadows.shadowOf(app).denyPermissions(DeviceChecks.TX,DeviceChecks.RX);
+            }
+            Class<?> type=method.getReturnType();
+            if(type==boolean.class)return true;
+            return type==int.class?0:null;
+        }
+    }
+    /**
+     * Robolectric swaps UiAutomation's connected-state check for an empty method. This empty shadow takes
+     * that one's place, so Android's own code runs.
+     */
+    @Implements(UiAutomation.class)
+    public static class RealUiAutomation{}
+    private static final int AUTOMATION_FLAGS=UiAutomation.FLAG_DONT_USE_ACCESSIBILITY |
+        UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES;
+    /** Android's UiAutomation, connected by Android's own connect(), in front of the stand-in service. */
+    private static UiAutomation automation(Application app,SystemService service){
+        try{
+            Class<?> type=Class.forName("android.app.IUiAutomationConnection");
+            Object connection=java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{type},service);
+            UiAutomation automation=null;
+            for(java.lang.reflect.Constructor<?> maker:UiAutomation.class.getDeclaredConstructors()){
+                Class<?>[] wants=maker.getParameterTypes();
+                if(wants.length!=2 || wants[1]!=type)continue;
+                maker.setAccessible(true);
+                Object first=wants[0]==Looper.class?Looper.getMainLooper():app;
+                automation=(UiAutomation)maker.newInstance(first,connection);
+            }
+            ReflectionHelpers.callInstanceMethod(UiAutomation.class,automation,"connect",
+                ReflectionHelpers.ClassParameter.from(int.class,AUTOMATION_FLAGS));
+            return automation;
+        }catch(Exception failure){throw new AssertionError(failure);}
+    }
+    /** A session checked by the real code, borrowing through the real UiAutomation. */
+    private static UsbTrial verified(Application app,SystemService service)throws Exception{
+        Shadows.shadowOf(app).grantPermissions(-1,android.os.Process.SHELL_UID,DeviceChecks.TX,DeviceChecks.RX);
+        UsbTrial test=new UsbTrial();
+        test.ticket="123456";test.attach(app);
+        // Robolectric's Instrumentation hands out whatever this field holds.
+        ReflectionHelpers.setField((Object)Shadow.extract(test),"uiAutomation",automation(app,service));
+        test.session=new SessionPermit(UsbTrial.now());
+        assertTrue(test.session.approve(UsbTrial.now()));
+        UsbTrial.live=test;
+        ReflectionHelpers.callInstanceMethod(test,"verify");
+        return test;
+    }
+    @Test @Config(shadows=RealUiAutomation.class) public void realUiAutomationKeepsTheSessionReady()throws Exception{
+        Application app=phone();
+        try{
+            SystemService service=new SystemService(app);
+            UsbTrial test=verified(app,service);
+            assertEquals(test.session.result,SessionPermit.Stage.READY,test.session.stage);
+            assertTrue(test.ready());
+            assertEquals(2803,TrialStatus.status(app));
+            assertEquals(java.util.Arrays.asList(DeviceChecks.TX,DeviceChecks.RX),service.adopted);
+            assertEquals(2,service.dropped);
+            assertEquals(UsbTrial.AUTOMATION_FLAGS,AUTOMATION_FLAGS);
+            // Why nothing may ask this object about itself: Android never marks it connected.
+            UiAutomation real=test.automation;
+            assertThrows(IllegalStateException.class,real::getServiceInfo);
+        }finally{UsbTrial.live=null;}
+    }
+    @Test @Config(shadows=RealUiAutomation.class) public void refusedProbeKeepsRingingAndEndsTheSession()throws Exception{
+        Application app=phone();
+        try{
+            SystemService service=new SystemService(app);
+            UsbTrial test=verified(app,service);
+            assertTrue(test.ready());
+            // The service stops lending, as when the PC's watcher process has gone.
+            service.refuses=true;
+            Line line=incoming();Calls calls=Calls.service;headset(calls);
+            try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+                click(host.get().root,"Send to voicemail");
+                Voicemail owner=(Voicemail)calls.mail;
+                CallPlan plan=ReflectionHelpers.getField(owner,"pending");
+                assertNotNull(plan);
+                assertFalse(owner.authorize(new DeviceChecks(calls,Calls.current),plan,greeting()));
+            }
+            assertEquals(0,line.answered);
+            assertEquals(0,line.disconnected);
+            assertSame(SessionPermit.Stage.ENDED,test.session.stage);
+            assertFalse(test.ready());
+            assertEquals(2805,TrialStatus.status(app));
+        }finally{UsbTrial.live=null;}
     }
     private static void headset(Calls service){
         android.telecom.CallEndpoint endpoint=new android.telecom.CallEndpoint("Headset",
@@ -777,7 +880,7 @@ public class IrisViews {
         try{
             UsbTrial test=ready(new Lender());
             assertTrue(Capabilities.inspect(app).session);
-            test.link=()->false;
+            test.automation=null;
             Capabilities lost=Capabilities.inspect(app);
             assertFalse(lost.session);
             assertEquals(2807,TrialStatus.status(app));

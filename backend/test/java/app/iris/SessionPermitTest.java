@@ -105,6 +105,18 @@ public final class SessionPermitTest {
         a.lost=true;
         p=session.call(10,1,true);
         check(p.bind(owner,11) && !p.valid(owner,12) && p.stage==DONE);
+        session.poll(13);
+        check(session.stage==SessionPermit.Stage.ENDED && session.call(14,1,true)==null);
+
+        // A probe that Android refuses before an answer ends the session, not only that call.
+        a=new Auth();session=ready(a);
+        a.deny=true;
+        p=session.call(10,1,true);
+        check(p.bind(owner,11));
+        try{p.recheck(owner,12);throw new AssertionError();}catch(IllegalStateException expected){check(true);}
+        check(!p.begin(owner,1,true,13));
+        session.poll(14);
+        check(session.stage==SessionPermit.Stage.ENDED && session.result.contains("MODIFY_PHONE_STATE"));
         System.out.println("PASS  "+count+" voicemail session and call permit checks");
     }
 }
