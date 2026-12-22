@@ -330,6 +330,7 @@ class Pages extends StatusPage {
         pref("Settings","Phone setup","Calling, compatibility and greetings",m.guide::open);
         pref("Phone","Phone app",m.isDialer()?"Iris handles incoming calls":"Set Iris as default",this::phoneSetup);
         pref("Chat","Missed call drafts","Optional reminders and local replies",()->new Replies(m).show());
+        pref("Phone","Speed dial","Hold a keypad digit to call",m.tools::speedDial);
         pref("Chat","Quick replies","Texts offered when you decline a call",m.tools::quickReplies);
         pref("Cards","Caller names",checkSelfPermission(android.Manifest.permission.READ_CONTACTS)==0?"Phone contacts enabled":"Allow access to phone contacts",()->{
             if(m.directory.permission(android.Manifest.permission.READ_CONTACTS,82))toast("Caller names are enabled");
@@ -502,13 +503,22 @@ class Pages extends StatusPage {
             JSONObject e=new JSONObject();Rules.put(e,"kind","Voicemail");Rules.put(e,"date",msg.date);Rules.put(e,"id",msg.id);Rules.put(e,"sec",msg.duration);Rules.put(e,"key",msg.key);events.add(e);
         }
         events.sort((a,b)->Long.compare(b.optLong("date"),a.optLong("date")));
+        if(!events.isEmpty()){
+            LinearLayout filters=box(true);
+            TextView missed=button(RecentCalls.missedOnly?"Missed only":"All calls",()->{RecentCalls.missedOnly=!RecentCalls.missedOnly;m.render();});
+            add(filters,missed,0,48,1);gap(filters,8);
+            add(filters,button(RecentCalls.search.isEmpty()?"Search":"Search · "+RecentCalls.search,()->RecentCalls.find(m)),0,48,1);
+            put(m.page,filters,48);
+        }
         if(events.isEmpty()){
             gap(m.page,56);add(m.page,icon("History",V),78,78,0);put(m.page,center("No recent calls",22,INK,true),54);
             wrap(m.page,"Calls handled by Iris and received voicemails will appear here.",15,SUB);
             if(!m.isDialer()){gap(m.page,20);put(m.page,button("Set up incoming calls",this::phoneSetup),50);}return;
         }
         String day="";
-        for(JSONObject event:events){
+        List<JSONObject> rows=RecentCalls.shown(m,events);
+        if(rows.isEmpty()&&!events.isEmpty())put(m.page,center("No matching calls",16,SUB,false),56);
+        for(JSONObject event:rows){
             String kind=event.optString("kind"),id=lookup(event.optString("id"));
             long ms=event.optLong("date");String date=android.text.format.DateUtils.isToday(ms)?"Today":android.text.format.DateFormat.format("MMM d, yyyy",ms).toString();
             if(!date.equals(day)){day=date;gap(m.page,8);put(m.page,caption(day),40);}
@@ -516,10 +526,11 @@ class Pages extends StatusPage {
             LinearLayout info=box(false);put(info,text(prefs.getString("name"+id,event.optString("caller",id)),17,INK,true),26);
             String glyph=kind.equals("Incoming")?"↙  ":kind.equals("Outgoing")?"↗  ":kind.equals("Missed")?"↘  ":"◉  ";
             int color=kind.equals("Missed")?danger():kind.equals("Voicemail")?V:SUB;
-            put(info,text(glyph+kind+(event.optInt("sec")>0?"   "+time(event.optInt("sec")):""),13,color,false),23);add(row,info,0,-2,1);
+            put(info,text(glyph+kind+(event.optInt("count",1)>1?" ("+event.optInt("count")+")":"")+(event.optInt("sec")>0?"   "+time(event.optInt("sec")):""),13,color,false),23);add(row,info,0,-2,1);
             add(row,mono(android.text.format.DateFormat.format("h:mm a",ms).toString(),12,SUB),-2,40,0);
             if(event.has("key"))click(row,()->{for(InboxItem msg:m.messages)if(event.optString("key").equals(msg.key))m.selected=msg;m.filter=0;m.mail.inbox.search="";open(0);});
             else if(id.matches("[+0-9 ]+")&&id.length()>1){View phone=icon("Phone",V);click(phone,()->m.call(Uri.fromParts("tel",id,null)));add(row,phone,48,48,0);click(row,()->{m.tab=1;detail=id;m.render();});}
+            if(!event.has("key"))row.setOnLongClickListener(v->{RecentCalls.options(m,event);return true;});
             put(m.page,row,76);
         }
     }
@@ -567,12 +578,13 @@ class Pages extends StatusPage {
                 int k=i*3+j;String digit="123456789*0#".substring(k,k+1);
                 LinearLayout key=box(false);keySurface(key);key.setGravity(17);put(key,center(digit,25,INK,false),32);
                 TextView hints=mono(k==0?"":letters[k],10,SUB);hints.setGravity(17);hints.setLetterSpacing(.17f);put(key,hints,15);
-                key.setContentDescription(digit+" "+letters[k]);click(key,()->{key.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);insertDigit(field,digit);});
+                key.setContentDescription(digit+" "+letters[k]);click(key,()->{key.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);KeypadTone.play(m,digit.charAt(0));insertDigit(field,digit);});
                 if(k==10)key.setOnLongClickListener(v->{
                     TextView zero=(TextView)key.getChildAt(0);zero.setText("+");fx.pop(zero);
                     zero.postDelayed(()->zero.setText("0"),440);
                     insertDigit(field,"+");return true;});
                 if(k==0)key.setOnLongClickListener(v->{if(m.isDialer())m.call(Uri.fromParts("voicemail","",null));else toast("Set Iris as default to call voicemail");return true;});
+                if(k>=1&&k<=8)key.setOnLongClickListener(v->{SpeedDial.press(m,k+1);return true;});
                 add(row,key,0,height,1);
             }
             put(m.page,row,height);

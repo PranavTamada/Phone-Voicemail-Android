@@ -993,6 +993,52 @@ public class IrisViews {
         flip.tilt(9.8f);flip.tilt(0);flip.tilt(-9.8f);flip.tilt(-9.8f);
         assertEquals(1,silenced[0]);
     }
+    private static org.json.JSONObject event(String id,String kind,long date){
+        org.json.JSONObject e=new org.json.JSONObject();
+        Rules.put(e,"id",id);Rules.put(e,"kind",kind);Rules.put(e,"date",date);
+        return e;
+    }
+    @Test public void recentsGroupFilterAndDelete()throws Exception{
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            Main m=host.get();
+            long noon=java.time.LocalDate.of(2026,12,22).atTime(12,0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+            org.json.JSONArray stored=new org.json.JSONArray()
+                .put(event("+919876543210","Missed",noon+3000)).put(event("+919876543210","Missed",noon+2000))
+                .put(event("+919812345678","Incoming",noon+1000)).put(event("+919876543210","Missed",noon));
+            m.prefs.edit().putString("events",stored.toString()).commit();
+            java.util.List<org.json.JSONObject> all=new java.util.ArrayList<>();
+            for(int i=0;i<stored.length();i++)all.add(stored.getJSONObject(i));
+            RecentCalls.missedOnly=false;RecentCalls.search="";
+            java.util.List<org.json.JSONObject> rows=RecentCalls.shown(m,all);
+            assertEquals(3,rows.size());
+            assertEquals(2,rows.get(0).optInt("count",1));
+            assertFalse("Grouping leaves stored history alone",all.get(0).has("count"));
+            RecentCalls.missedOnly=true;
+            assertEquals(1,RecentCalls.shown(m,all).size());
+            RecentCalls.missedOnly=false;RecentCalls.search="12345";
+            assertEquals(1,RecentCalls.shown(m,all).size());
+            RecentCalls.search="";
+            RecentCalls.delete(m,rows.get(0));
+            org.json.JSONArray left=new org.json.JSONArray(m.prefs.getString("events","[]"));
+            assertEquals(2,left.length());
+            assertEquals(noon+1000,left.getJSONObject(0).optLong("date"));
+        }finally{RecentCalls.missedOnly=false;RecentCalls.search="";}
+    }
+    @Test public void heldDigitAssignsThenCalls()throws Exception{
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            Main m=host.get();
+            m.prefs.edit().putStringSet("people",new java.util.HashSet<>(java.util.Collections.singleton("+919876543210")))
+                .putString("name+919876543210","Test friend").commit();
+            SpeedDial.press(m,2);
+            AlertDialog choose=ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(choose.isShowing());
+            selectRow(choose,0);
+            assertEquals("+919876543210",SpeedDial.number(m,2));
+            SpeedDial.choose(m,2);
+            selectRow(ShadowAlertDialog.getLatestAlertDialog(),0);
+            assertEquals("",SpeedDial.number(m,2));
+        }
+    }
     @Test public void navigation() throws Exception {
         try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
             Main m=host.get();

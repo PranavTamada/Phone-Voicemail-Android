@@ -28,6 +28,7 @@ final class PhoneTools {
                 m.r.resolve();m.render();
             }).show();
     }
+    void speedDial(){SpeedDial.list(m);}
     void quickReplies(){
         String[] replies=QuickReplies.list(m.prefs);
         m.sheet().setTitle("Quick replies").setItems(replies,(d,i)->
