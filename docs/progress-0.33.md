@@ -17,9 +17,11 @@ Read this first when continuing the work. Branch: `iris-0.33`, started from `94a
 * Phase 5: back and forward 10 seconds, Call and Text from the open message, "New" on unplayed rows, "Incomplete" for cut-off replies. Speed was already remembered, and export already asks first.
 * Transcripts: **skipped**. Android's on-device recognizer is a separate app. Whether it takes our audio, works without Internet and leaves no plain copy can only be established on the phone, so nothing was built on an assumption.
 
+* Phase 6: see [feature comparison](google-phone-parity.md) and [dialer notes](dialer-notes.md).
+
 ## Next
 
-* Phase 6 (Google Phone features), then Phase 7 (UI clean-up).
+* Phase 7 (UI clean-up).
 * Automatic answer (Phase 4 item 6), after manual voicemail passes on a real call.
 
 ## Waiting for a phone test

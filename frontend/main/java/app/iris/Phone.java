@@ -107,8 +107,10 @@ public class Phone extends Base implements CallScreen {
         new Thread(()->{
             Bitmap result=null;
             try{
-                if(file.isFile()){
-                    ImageDecoder.Source source=ImageDecoder.createSource(file);
+                // The card photo chosen in Iris wins. Otherwise the phone contact's own picture.
+                android.net.Uri contact=file.isFile()?null:PhoneBook.photo(Phone.this,id);
+                if(file.isFile()||contact!=null){
+                    ImageDecoder.Source source=contact==null?ImageDecoder.createSource(file):ImageDecoder.createSource(getContentResolver(),contact);
                     result=ImageDecoder.decodeBitmap(source,(decoder,info,src)->{
                         int w=info.getSize().getWidth(),h=info.getSize().getHeight();
                         int edge=Math.min(target,Math.min(w,h));

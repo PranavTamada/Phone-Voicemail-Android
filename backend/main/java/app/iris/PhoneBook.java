@@ -44,6 +44,15 @@ final class PhoneBook {
         }catch(RuntimeException ignored){}
         return null;
     }
+    /** The picture the phone's contacts hold for a number, or null. */
+    static Uri photo(Context c,String number){
+        if(key(number).isEmpty() || c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS)!=0)return null;
+        Uri u=Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI,Uri.encode(number));
+        try(Cursor rows=c.getContentResolver().query(u,new String[]{PhoneLookup.PHOTO_URI},null,null,null)){
+            if(rows!=null&&rows.moveToFirst()&&rows.getString(0)!=null)return Uri.parse(rows.getString(0));
+        }catch(RuntimeException ignored){}
+        return null;
+    }
     static String link(String id){return "phoneLink:"+id;}
     static ContactNames query(android.content.Context context,Set<String> wanted,String contactId){
         ContactNames book=new ContactNames();

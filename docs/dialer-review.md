@@ -74,7 +74,6 @@ Source quality: the Google help, Samsung recording and Fossify pages were read d
 * Spam identification, call screening, call recording and real-time text.
 * Proven reliability across phones, carriers and Android versions.
 * Languages, distribution, updates, licensing and support.
-* Predictive dialing: we found no letter search on the Iris keypad.
 
 ## 4. Scores
 
