@@ -102,7 +102,7 @@ public final class Offline {
             switch(i){
                 case 0:a.authorized=false;break;case 1:a.tx=false;break;case 2:a.rx=false;break;
                 case 3:a.route=false;break;case 4:a.otherCall=true;break;case 5:a.conference=true;break;
-                case 6:a.locked=true;break;case 7:a.lowStorage=true;break;case 8:a.emergency=true;break;
+                case 6:a.micBusy=true;break;case 7:a.lowStorage=true;break;case 8:a.emergency=true;break;
                 case 9:a.blocked=true;break;case 10:a.dialer=false;break;case 11:a.voip=true;break;
                 case 12:a.micBusy=true;break;case 13:a.lowBattery=true;break;
             }
@@ -154,8 +154,8 @@ public final class Offline {
         check(!Pickup.canClaim(a,true,true,false,true,true));
         check(!Pickup.canClaim(a,true,false,true,true,true));
         a.otherCall=true;check(!Pickup.canClaim(a,true,true,true,true,true));
-        a.otherCall=false;a.locked=true;check(!Pickup.canClaim(a,true,true,true,true,true));
-        a.locked=false;a.ringing=false;check(!Pickup.canClaim(a,true,true,true,true,true));
+        a.otherCall=false;a.micBusy=true;check(!Pickup.canClaim(a,true,true,true,true,true));
+        a.micBusy=false;a.ringing=false;check(!Pickup.canClaim(a,true,true,true,true,true));
         Catalog old=new Catalog();Message sample=new Message();sample.label="Simulated reply";
         old.messages.put(sample.id,sample);check(old.inbox(null,false).isEmpty() && old.messages.size()==1);
     }

@@ -4,20 +4,24 @@ import android.content.*;
 import android.media.AudioManager;
 import android.telecom.TelecomManager;
 
-/** Read-only fixed codes for the authorized USB host. No commands, credentials or call data. */
+/** Fixed status codes for the PC script, and one command that can only switch voicemail off. */
 public final class TrialStatus extends BroadcastReceiver {
     @Override public void onReceive(Context context,Intent intent){
-        if(!isOrderedBroadcast() || !"app.iris.device.CHECK".equals(intent.getAction()))return;
+        if(!isOrderedBroadcast())return;
+        if("app.iris.device.STOP".equals(intent.getAction())){
+            UsbTrial running=UsbTrial.live;
+            // Never stop in the middle of a call.
+            if(running!=null && Calls.current==null)running.stop("Stopped from the PC");
+        }else if(!"app.iris.device.CHECK".equals(intent.getAction()))return;
         setResultCode(status(context));
     }
     static int status(Context context){
-        UsbTrial test=UsbTrial.live;
-        if(test!=null){
-            switch(test.permit.stage){
+        UsbTrial running=UsbTrial.live;
+        if(running!=null){
+            switch(running.session.stage){
                 case APPROVAL:return 2801;
-                case UNPLUG:case CHECKING:return 2802;
-                case ARMED:return 2803;
-                case BOUND:case RUNNING:return 2804;
+                case CHECKING:return 2802;
+                case READY:return !running.ready()?2807:Calls.current==null?2803:2804;
                 default:return 2805;
             }
         }

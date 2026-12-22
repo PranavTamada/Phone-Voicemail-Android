@@ -5,51 +5,62 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.os.*;
 import android.telecom.*;
-import static app.iris.TrialPermit.Stage.*;
 
-/** Self-targeted Android instrumentation. No exported activity can create a session. */
+/**
+ * The PC-started voicemail session: self-targeted Android instrumentation that serves calls until it is
+ * stopped, the phone restarts or the process dies. No exported activity can create one.
+ */
 public final class UsbTrial extends Instrumentation {
-    // Same values as Activity.RESULT_CANCELED and RESULT_OK. The PC script reads them.
+    // Same values as Activity.RESULT_CANCELED and RESULT_OK.
     private static final int CANCELED=0,OK=-1;
     static volatile UsbTrial live;
-    TrialPermit permit;
+    SessionPermit session;
     TrialReport report;
     volatile Readiness readiness;
-    void event(String reason){if(report!=null)report.event(reason);}
-    void step(TrialReport.Step stage){if(report!=null)report.step(stage);}
     String ticket;
     private Context app;
     private DeviceChecks checks;
     private UiAutomation automation;
-    volatile boolean offPower,visible,close;
+    volatile boolean visible,close;
     volatile boolean baseTX,baseRX;
     private volatile boolean attached;
-    private final BroadcastReceiver power=new BroadcastReceiver(){
-        @Override public void onReceive(Context c,Intent i){
-            if(Intent.ACTION_POWER_CONNECTED.equals(i.getAction())){
-                offPower=false;
-                permit.poll(now(),false);
-            }else if(Intent.ACTION_SCREEN_OFF.equals(i.getAction()))permit.end("Screen locked or switched off");
-        }
-    };
+    /** Whether Android still answers the connection that lends permissions. */
+    java.util.function.BooleanSupplier link=()->false;
     static long now(){return SystemClock.elapsedRealtime();}
+
+    void event(String reason){if(report!=null)report.event(reason);}
+    void step(TrialReport.Step stage){if(report!=null)report.step(stage);}
+    /** The latest call's permit, or null before the first call. */
+    CallPermit permit(){return session==null?null:session.current();}
+    /** A live answer to "can the next call be handled", never a remembered one. */
+    boolean ready(){
+        if(live!=this || session==null || session.stage!=SessionPermit.Stage.READY || !link.getAsBoolean())return false;
+        try{return checks.ordinary(false).isEmpty();}
+        catch(RuntimeException denied){return false;}
+    }
+    /** Ends the session. Access is released at once; the process ends once the phone is idle. */
+    void stop(String reason){
+        session.end(reason);
+        close=true;
+    }
+    void attach(Context context){
+        app=context;
+        checks=new DeviceChecks(context);
+    }
 
     @Override public void onCreate(Bundle args){
         super.onCreate(args);
-        app=getTargetContext();
         ticket=args==null?null:args.getString("ticket");
-        String mode=args==null?null:args.getString("mode");
-        boolean diagnostic=args!=null && "CHECK_ONLY".equals(args.getString("approval"));
-        if(ticket==null || !ticket.matches("[0-9]{6}") || mode==null || !mode.matches("[123][GR]") ||
-            (!diagnostic && !"ONE_TRIAL".equals(args.getString("approval"))) || !"app.iris.device".equals(app.getPackageName()) || live!=null){
+        if(ticket==null || !ticket.matches("[0-9]{6}") || !"SESSION".equals(args.getString("approval")) ||
+            !"app.iris.device".equals(getTargetContext().getPackageName()) || live!=null){
             finish(CANCELED,new Bundle());return;
         }
-        permit=new TrialPermit(now(),mode.charAt(0)-'0',mode.charAt(1)=='R',diagnostic);
-        report=new TrialReport(app,permit);
-        permit.observe(report::event);
-        checks=new DeviceChecks(app);
+        session=new SessionPermit(now());
+        report=new TrialReport(getTargetContext(),this);
+        session.observe(report::event);
+        attach(getTargetContext());
         live=this;
-        event(diagnostic?"No-call instrumentation started":"One-call instrumentation started");
+        event("Voicemail session started");
         baseTX=checks.granted(DeviceChecks.TX);baseRX=checks.granted(DeviceChecks.RX);
         start();
     }
@@ -65,119 +76,100 @@ public final class UsbTrial extends Instrumentation {
         return Calls.current==null && Calls.service==null &&
             checks.audio.getMode()==android.media.AudioManager.MODE_NORMAL;
     }
+    /** What must be true when the owner approves. Each call is checked again on its own. */
     String prerequisite(){
-        String reason=checks.ordinary(permit.replies);
+        String reason=checks.ordinary(true);
         if(!reason.isEmpty())return reason;
         if(!checks.unlocked())return "Unlock the phone";
-        if(checks.lowBattery())return "Battery too low or unavailable";
         if(!app.getSystemService(NotificationManager.class).areNotificationsEnabled())return "Call notifications are disabled";
-        if(checks.audio.isMusicActive())return "Pause media first";
-        if(!checks.audio.getActiveRecordingConfigurations().isEmpty())return "Another recording is active";
         if(!idle())return "Phone must be idle";
         return "";
     }
     void approve(){
-        if(permit.stage!=APPROVAL)return;
+        if(session.stage!=SessionPermit.Stage.APPROVAL)return;
         try{
             String reason=prerequisite();
-            if(!reason.isEmpty()){permit.end(reason);return;}
-            if(!visible || checks.power()<=0){permit.end("Start with USB connected");return;}
-            permit.approve(now());
-        }catch(RuntimeException error){permit.end("Unable to verify device state");}
-    }
-    void cancel(){
-        permit.end("Cancelled by owner");
-        close=true;
+            if(!reason.isEmpty()){session.end(reason);return;}
+            if(!visible){session.end("Setup screen closed");return;}
+            session.approve(now());
+        }catch(RuntimeException error){session.end("Unable to verify device state");}
     }
     private boolean eligible(String permission){
         return checks.granted(permission) ||
             app.checkPermission(permission,-1,android.os.Process.SHELL_UID)==PackageManager.PERMISSION_GRANTED;
     }
-    private void verify()throws Exception{
-        if(permit.stage!=CHECKING)return;
-        readiness=MailStore.IO.submit(()->Readiness.inspect(app,permit.replies)).get(12,java.util.concurrent.TimeUnit.SECONDS);
-        if(permit.stage!=CHECKING)return;
-        if(!readiness.failure.isEmpty()){permit.end(readiness.failure);return;}
-        int count=Readiness.candidates(checks,permit.endpoint);
-        if(count<=0){permit.end(count<0?"Communication devices unavailable":
-            permit.endpoint==2?"No Bluetooth call headset available":permit.endpoint==3?"No wired call headset available":"No earpiece available");return;}
-        event("Greeting, recording mode, output candidate and storage checked");
-        if(!eligible(DeviceChecks.TX)){permit.end("Android test identity lacks MODIFY_PHONE_STATE");return;}
-        if(permit.replies && !eligible(DeviceChecks.RX)){permit.end("Android test identity lacks CAPTURE_AUDIO_OUTPUT");return;}
+    private void verify(){
+        if(!eligible(DeviceChecks.TX)){session.end("Android test identity lacks MODIFY_PHONE_STATE");return;}
+        if(!eligible(DeviceChecks.RX)){session.end("Android test identity lacks CAPTURE_AUDIO_OUTPUT");return;}
         automation=getUiAutomation(UiAutomation.FLAG_DONT_USE_ACCESSIBILITY |
             UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
-        if(automation==null){permit.end("Android did not supply UiAutomation");return;}
-        if(checks.power()!=0){permit.end("Power changed during authorization");return;}
-        if(!visible){permit.end("Setup screen closed");return;}
-        String missing=prerequisite();
-        if(!missing.isEmpty()){permit.end(missing);return;}
-        permit.verify(new TrialPermit.Platform(){
+        if(automation==null){session.end("Android did not supply UiAutomation");return;}
+        link=()->{
+            try{return automation.getServiceInfo()!=null;}
+            catch(RuntimeException lost){return false;}
+        };
+        boolean checked=session.check(new CallPermit.Platform(){
             public boolean available(boolean input){
-                return live==UsbTrial.this && automation!=null && eligible(input?DeviceChecks.RX:DeviceChecks.TX);
+                return live==UsbTrial.this && link.getAsBoolean() && eligible(input?DeviceChecks.RX:DeviceChecks.TX);
             }
             public boolean granted(boolean input){return checks.granted(input?DeviceChecks.RX:DeviceChecks.TX);}
             public void open(boolean input){
-                if(!offPower || !checks.unlocked() || checks.power()!=0)throw new IllegalStateException();
+                if(live!=UsbTrial.this)throw new IllegalStateException();
                 // Only the explicitly requested permission, inside this instrumented process.
                 automation.adoptShellPermissionIdentity(input?DeviceChecks.RX:DeviceChecks.TX);
             }
             public void close(){automation.dropShellPermissionIdentity();}
         },now());
+        if(checked)SessionNotice.ready(app);
     }
-    private void loop()throws Exception{
-        while(permit.stage!=DONE){
-            long time=now();
-            int powerState=checks.power();
-            if(powerState<0){permit.end("Android power state unavailable");break;}
-            offPower=powerState==0;
-            permit.poll(time,offPower);
-            TrialPermit.Stage phase=permit.stage;
-            if(phase==DONE)break;
-            if(!checks.unlocked()){permit.end("Phone locked");break;}
-            String missing=checks.ordinary(permit.replies);
-            if(!missing.isEmpty()){permit.end(missing);break;}
-            if(phase==UNPLUG){
-                if(!visible){permit.end("Setup screen closed");break;}
-                if(permit.unplug(time,offPower))verify();
+    private void loop(){
+        long shown=now();
+        while(session.stage!=SessionPermit.Stage.ENDED){
+            session.poll(now());
+            if(session.stage==SessionPermit.Stage.ENDED)break;
+            // Losing the phone role or phone access ends the session. Calls then ring normally.
+            String missing=checks.ordinary(false);
+            if(!missing.isEmpty()){session.end(missing);break;}
+            if(session.stage==SessionPermit.Stage.CHECKING && idle())verify();
+            if(session.stage==SessionPermit.Stage.READY){
+                if(!link.getAsBoolean()){session.end("Android session connection was lost");break;}
+                // The notice expires by itself, so it cannot outlive a session that died.
+                if(now()-shown>SessionNotice.REFRESH_MS){SessionNotice.ready(app);shown=now();}
             }
-            SystemClock.sleep(160);
+            SystemClock.sleep(500);
         }
     }
     @Override public void onStart(){
         try{
-            IntentFilter filter=new IntentFilter(Intent.ACTION_POWER_CONNECTED);
-            filter.addAction(Intent.ACTION_SCREEN_OFF);
-            app.registerReceiver(power,filter,Context.RECEIVER_NOT_EXPORTED);attached=true;
-            String problem=prerequisite();
-            if(!problem.isEmpty())permit.end(problem);
-            else if(checks.power()<=0)permit.end("No USB power detected at startup");
+            String problem=checks.ordinary(false);
+            if(!problem.isEmpty())session.end(problem);
+            app.getSharedPreferences("iris",0).edit().putBoolean("voicemailSessionUsed",true).apply();
             app.startActivity(Screens.main(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP));
             loop();
-        }catch(java.util.concurrent.TimeoutException slow){permit.end("Encrypted library check timed out");}
-        catch(SecurityException denied){permit.end("Android denied instrumentation access");}
-        catch(Exception denied){permit.end("Android instrumentation or device checks unavailable");}
+        }catch(SecurityException denied){session.end("Android denied instrumentation access");}
+        catch(Exception denied){session.end("Android instrumentation or device checks unavailable");}
         finally{
-            permit.end("Instrumentation ended");
-            if(permit.cleanupFailed && automation!=null){
+            session.end("Instrumentation ended");
+            if(session.cleanupFailed && automation!=null){
                 try{automation.dropShellPermissionIdentity();}catch(RuntimeException ignored){}
             }
-            if(attached)app.unregisterReceiver(power);
+            SessionNotice.off(app);
             // Finishing instrumentation can stop the dialer. Release access first, then wait for idle.
             long limit=now()+90000,idleSince=0;
             while(true){
                 if(!idleForFinish())idleSince=0;
                 else if(idleSince==0)idleSince=now();
-                else if(now()-idleSince>1800 && (permit.cleanupFailed || close || now()>limit))break;
+                else if(now()-idleSince>1800 && (session.cleanupFailed || close || now()>limit))break;
                 SystemClock.sleep(200);
             }
             if(live==this)live=null;
             Bundle result=new Bundle();
-            result.putString("cleanup",permit.cleanup);
-            finish(permit.cleanupFailed || !(permit.completed || permit.diagnosticPassed)?CANCELED:OK,result);
+            result.putString("cleanup",session.cleanup);
+            finish(session.cleanupFailed?CANCELED:OK,result);
         }
     }
     @Override public void onDestroy(){
-        if(permit!=null)permit.end("Instrumentation destroyed");
+        if(session!=null)session.end("Instrumentation destroyed");
         if(live==this)live=null;
         super.onDestroy();
     }

@@ -8,8 +8,8 @@ New-Item -ItemType Directory -Force build/tests | Out-Null
 if($LASTEXITCODE){throw 'Host test compilation failed'}
 & java -ea -cp build/tests app.iris.tests.Offline
 if($LASTEXITCODE){throw 'Host tests failed'}
-& java -ea -cp build/tests app.iris.TrialPermitTest
-if($LASTEXITCODE){throw 'Instrumentation lifecycle checks failed'}
+& java -ea -cp build/tests app.iris.SessionPermitTest
+if($LASTEXITCODE){throw 'Voicemail session checks failed'}
 & java -ea -cp build/tests app.iris.tests.NoiseTest
 if($LASTEXITCODE){throw 'Speech detection checks failed'}
 & java -ea -cp build/tests app.iris.data.RecoveryTest

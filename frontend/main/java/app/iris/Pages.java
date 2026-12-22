@@ -201,6 +201,16 @@ class Pages extends StatusPage {
         }
         if(m.tab!=5)add(top,tool("Settings","Settings",()->open(5)),48,48,0);
         put(page,top,-2);gap(page,18);
+        String session=m.tab==0?VoicemailScreens.state(m):"";
+        if(!session.isEmpty()){
+            TextView state=text(session,14,V,false);
+            state.setSingleLine(false);
+            state.setGravity(Gravity.CENTER_VERTICAL);
+            state.setMinimumHeight(dp(48));
+            state.setContentDescription(session);
+            click(state,()->VoicemailScreens.settings(m));
+            put(page,state,-2);gap(page,8);
+        }
         switch(m.tab){
             case 0:if(empty)emptyCache=sc;else emptyCache=null;replyRev=prefs.getInt("replyRev",0);m.inbox();break;
             case 1:contacts();break;

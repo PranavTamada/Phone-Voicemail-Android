@@ -44,9 +44,6 @@ final class DeviceChecks implements app.iris.domain.Providers.Provider {
         Intent state=context.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         return state==null?-1:state.getIntExtra(BatteryManager.EXTRA_PLUGGED,-1);
     }
-    boolean unplugged(){
-        return test!=null?test.offPower:power()==0;
-    }
     boolean lowBattery(){
         int level=battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
         return level<10 || level>100;
@@ -61,13 +58,16 @@ final class DeviceChecks implements app.iris.domain.Providers.Provider {
     String missing(boolean replies){
         String basic=ordinary(replies);
         if(!basic.isEmpty())return basic;
-        if(test==null || test!=UsbTrial.live)return "No USB instrumentation session. Run the Iris test runner while idle.";
-        if(!test.permit.valid(call,SystemClock.elapsedRealtime())){
-            if(test.permit.stage==TrialPermit.Stage.DONE)return "Session ended · "+SafeReasons.filter(test.permit.result);
-            if(test.permit.stage.ordinal()<TrialPermit.Stage.ARMED.ordinal())return "USB authorization is incomplete";
-            return "This call does not own the active test session";
+        if(test==null || test!=UsbTrial.live)return "No voicemail session. Start it from the PC.";
+        if(!test.ready()){
+            if(test.session.stage==SessionPermit.Stage.ENDED)return "Session ended · "+SafeReasons.filter(test.session.result);
+            return "Voicemail session is not ready";
         }
-        if(replies && !test.permit.replies)return "This trial is for greeting only.";
+        CallPermit permit=test.permit();
+        // Before pickup there is no permit for this call yet. An open one must belong to it.
+        if(permit==null || permit.stage==CallPermit.Stage.DONE)return "";
+        if(!permit.valid(call,SystemClock.elapsedRealtime()))return "This call does not own the active session permit";
+        if(replies && !permit.replies)return "This call was prepared for greeting only.";
         return "";
     }
     String ports(boolean replies){
@@ -90,9 +90,7 @@ final class DeviceChecks implements app.iris.domain.Providers.Provider {
     String ready(boolean replies){
         String missing=missing(replies);
         if(!missing.isEmpty())return missing;
-        if(!unlocked())return "Unlock the phone first.";
-        if(!unplugged())return "Disconnect power before the test.";
-        if(lowBattery())return "Check the phone battery before testing.";
+        if(lowBattery())return "Battery too low or unavailable";
         if(audio.isMusicActive())return "Pause other media first.";
         if(!audio.getActiveRecordingConfigurations().isEmpty())return "Another recording is active.";
         return ports(replies);
@@ -115,10 +113,11 @@ final class DeviceChecks implements app.iris.domain.Providers.Provider {
         Session.Access a=new Session.Access();
         a.ringing=ringing;
         a.dialer=dialer();a.authorized=missing(replies).isEmpty();
-        a.tx=a.authorized && test.permit.capable(false);
-        a.rx=a.authorized && replies && test.permit.capable(true) && granted(Manifest.permission.RECORD_AUDIO);
-        a.locked=!unlocked();a.lowBattery=lowBattery();a.muted=muted && audio.isMicrophoneMute();
-        a.route=!audio.isMusicActive() && unplugged();
+        CallPermit permit=a.authorized?test.permit():null;
+        a.tx=permit!=null && permit.capable(false);
+        a.rx=permit!=null && replies && permit.capable(true) && granted(Manifest.permission.RECORD_AUDIO);
+        a.lowBattery=lowBattery();a.muted=muted && audio.isMicrophoneMute();
+        a.route=!audio.isMusicActive();
         for(AudioRecordingConfiguration input:audio.getActiveRecordingConfigurations()){
             if(ringing || !replies || input.getClientAudioSource()!=MediaRecorder.AudioSource.VOICE_DOWNLINK ||
                 input.isClientSilenced())a.micBusy=true;

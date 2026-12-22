@@ -20,6 +20,9 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
     private final String token;
     private final Vault vault;
     private final CallScreen phone;
+    private final CallPermit permit;
+    private PowerManager.WakeLock awake;
+    private volatile boolean second;
     private volatile boolean cancelled,visible=true,muted,takingOver;
     private boolean priorMute;
     volatile boolean remote;
@@ -33,6 +36,7 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
     ActiveMail(Voicemail owner,CallPlan plan,Session.Choice choice,Vault vault,DeviceChecks checks,CallScreen phone){
         control=owner;service=owner.calls;this.plan=plan;this.vault=vault;this.checks=checks;this.phone=phone;
         token=session.ring(plan.session,choice);
+        permit=checks.test.permit();
     }
     void step(Session.Event event,Session.Access a){
         if(!session.send(token,plan.session,event,a) || session.state()==FAILED)
@@ -41,7 +45,10 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
     void start(){
         started=true;
         deadline=SystemClock.elapsedRealtime()+6500;
-        phone.keepOn(true);
+        // The screen may switch off. The processor must not sleep while the call is handled.
+        awake=service.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"iris:voicemail");
+        awake.setReferenceCounted(false);
+        awake.acquire();
         check();
     }
     void check(){
@@ -50,10 +57,8 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
         int state=plan.call.getState();
         if(state==Call.STATE_DISCONNECTED || state==Call.STATE_DISCONNECTING){disconnected();return;}
         try{
-            if(!plan.current(service)){abort("Call identity, account or endpoint changed");return;}
-            if(Calls.screen!=phone || !phone.ready()){abort("Call screen lost focus");return;}
-            if(!checks.unlocked()){abort("Phone locked");return;}
-            if(!checks.unplugged()){abort("Power reconnected");return;}
+            if(!(second?plan.stillConnected(service):plan.current(service))){abort("Call identity, account or endpoint changed");return;}
+            if(checks.test!=UsbTrial.live){abort("Android session connection was lost");return;}
             String missing=checks.missing(session.choice().replies);
             if(!missing.isEmpty()){abort(missing);return;}
             long now=SystemClock.elapsedRealtime();
@@ -78,7 +83,7 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
             if(!working && now-stableSince>=500){
                 verified=access();
                 if(!verified.available(session.choice().replies) || !verified.muted){abort("Audio is unavailable");return;}
-                checks.test.permit.greeting(plan.call,now,session.choice().durationMs);
+                permit.greeting(plan.call,now,session.choice().durationMs);
                 trial=AndroidTrial.ready(service,this,plan.call,plan.route,path,plan.sim,plan.endpoint,
                     session.choice(),now+sessionDuration());
                 working=true;
@@ -92,22 +97,21 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
         return session.choice().durationMs+30000;
     }
     @Override public boolean progress(long now){
-        return !cancelled && !takingOver && checks.test==UsbTrial.live && checks.test.permit.progress(plan.call,now);
+        return !cancelled && !takingOver && checks.test==UsbTrial.live && permit.progress(plan.call,now);
     }
     private void schedule(){
         if(!cancelled && !remote && !finishing)control.main.postDelayed(poll,100);
     }
     @Override public AutoCloseable permission(boolean input)throws Exception{
-        if(cancelled || !checks.unplugged() || checks.test!=UsbTrial.live || checks.test==null)
-            throw new IllegalStateException();
-        return checks.test.permit.scope(plan.call,input,SystemClock.elapsedRealtime());
+        if(cancelled || checks.test==null || checks.test!=UsbTrial.live)throw new IllegalStateException();
+        return permit.scope(plan.call,input,SystemClock.elapsedRealtime());
     }
-    @Override public boolean foreground(){return visible && !cancelled;}
-    @Override public boolean unplugged(){return checks.unplugged();}
+    @Override public boolean live(){return visible && !cancelled && checks.test==UsbTrial.live;}
+    @Override public boolean secondCall(Object call){return call==plan.call && second && !cancelled;}
     @Override public boolean consent(){return !cancelled && session.choice().replies;}
     @Override public boolean cleanRemoteEnd(Object call){return call==plan.call && remote && !cancelled;}
     @Override public Session.Access access(){
-        if(cancelled || (!remote && (Calls.current!=plan.call || plan.call.getState()!=Call.STATE_ACTIVE ||
+        if(cancelled || (!remote && ((!second && Calls.current!=plan.call) || plan.call.getState()!=Call.STATE_ACTIVE ||
             !plan.account.equals(plan.call.getDetails().getAccountHandle()) || !plan.number.equals(Calls.number(plan.call)) ||
             !CallPlan.eligible(plan.call))))return null;
         return checks.access(session.choice().replies,false,muted);
@@ -134,7 +138,7 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
             if(id!=null){step(STORED,verified);notifySaved();}
             else if(!session.choice().replies)step(GREETED,verified);
             else if(session.state()==RECORDING_REPLY)step(EMPTY,verified);
-            String outcome=id!=null?(trial.limited()?"Partial voicemail saved · check storage":"Voicemail saved"):trial.limited()?"Storage too slow or full":session.choice().replies?"No verified speech to save":"Greeting finished";
+            String outcome=id!=null?(trial.incomplete()?"Incomplete voicemail saved":trial.limited()?"Partial voicemail saved · check storage":"Voicemail saved"):trial.limited()?"Storage too slow or full":session.choice().replies?"No verified speech to save":"Greeting finished";
             control.main.post(()->workerFinished(outcome,true));
         }catch(Exception failure){
             String issue=AndroidTrial.problem(failure);
@@ -156,7 +160,7 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
         }catch(RuntimeException denied){checks.test.event("Notification unavailable. Reply remains saved");}
     }
     @Override public void takeOver(){
-        if(finishing || cancelled || takingOver || remote || trial==null || !phone.ready() ||
+        if(finishing || cancelled || takingOver || remote || trial==null ||
             !plan.current(service) || plan.call.getState()!=Call.STATE_ACTIVE)return;
         if(!session.send(token,plan.session,TAKE_OVER,verified) || session.state()!=TAKING_OVER)return;
         takingOver=true;visible=false;trial.stop();
@@ -172,11 +176,10 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
         if(!takingOver){finish(outcome,complete);return;}
         // The worker has exited both audio scopes and their finally blocks. Only now may the
         // ordinary conversation resume. An in-flight reply is discarded on takeover.
-        TrialPermit p=checks.test.permit;
+        CallPermit p=permit;
         try{
             if(!trial.audioReleased() || p.cleanupFailed || p.held(false) || p.held(true) ||
-                !p.valid(plan.call,UsbTrial.now()) || Calls.screen!=phone || !phone.ready() ||
-                !checks.unlocked() || !checks.unplugged() || !plan.current(service) ||
+                !p.valid(plan.call,UsbTrial.now()) || !plan.stillConnected(service) ||
                 plan.call.getState()!=Call.STATE_ACTIVE || !path.equals(checks.path(plan.endpoint)) ||
                 !service.outputs.muted || !checks.audio.isMicrophoneMute()){
                 abort("Takeover could not verify audio release or route");return;
@@ -185,7 +188,7 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
             session.send(token,plan.session,EMPTY,verified);
             service.setMuted(priorMute);
             finishing=true;
-            phone.keepOn(false);
+            awake.release();
             control.complete(this);
         }catch(RuntimeException denied){abort("Takeover could not restore call audio");}
     }
@@ -205,6 +208,14 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
     }
     @Override public long total(){return session.state()==RECORDING_REPLY?0:session.choice().durationMs;}
     @Override public void saveNow(){if(canSave())trial.saveNow();}
+    /** A second call is ringing. Keep the verified part of a reply, then end this call. */
+    void anotherCall(){
+        if(cancelled || finishing || remote || takingOver || second)return;
+        Session.State now=session.state();
+        if(trial==null || now!=RECORDING_REPLY && now!=SAVING_REPLY){abort("Another call arrived");return;}
+        second=true;
+        control.main.postDelayed(()->{if(!finishing)abort("Another call arrived");},3000);
+    }
     void disconnected(){
         if(finishing){control.complete(this);return;}
         if(cancelled || remote)return;
@@ -226,16 +237,16 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
     private void finish(String outcome,boolean complete){
         if(finishing)return;
         finishing=true;control.main.removeCallbacks(poll);
-        phone.keepOn(false);
+        if(awake!=null && awake.isHeld())awake.release();
         if(service.active.contains(plan.call) && Calls.top(plan.call) && !remote){
             title="Ending call…";
             try{plan.call.disconnect();}catch(RuntimeException failure){phone.toast("End the call manually");}
         }
         if(complete){
             checks.test.step(TrialReport.Step.COMPLETED);
-            checks.test.permit.complete(outcome);
+            permit.complete(outcome);
         }else{
-            checks.test.permit.end(outcome);
+            permit.end(outcome);
             checks.test.step("Voicemail stopped".equals(outcome)?TrialReport.Step.CANCELLED:TrialReport.Step.FAILED);
         }
         control.complete(this);

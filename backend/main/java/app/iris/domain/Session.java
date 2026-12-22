@@ -17,11 +17,11 @@ public final class Session {
     }
     public static final class Access {
         public boolean dialer,tx,rx,route,authorized,muted,privateOutput,ringing,deadline;
-        public boolean blocked,emergency,voip,conference,otherCall,locked,micBusy,lowBattery,lowStorage;
+        public boolean blocked,emergency,voip,conference,otherCall,micBusy,lowBattery,lowStorage;
         public boolean available(boolean replies) {
             return dialer && tx && route && authorized && (!replies || rx)
                 && !blocked && !emergency && !voip && !conference && !otherCall
-                && !locked && !micBusy && !lowBattery && !lowStorage;
+                && !micBusy && !lowBattery && !lowStorage;
         }
     }
     public static final class Choice {

@@ -37,8 +37,9 @@ public final class RunnerTest implements Runner.Evidence {
         return ()->{check(held==(input?2:1));held=0;};
     }
     public Session.Access access(){return access;}
-    public boolean foreground(){return !fault.equals("background");}
-    public boolean unplugged(){return !fault.equals("powered");}
+    public boolean live(){return !fault.equals("released");}
+    public boolean secondCall(Object owner){return waiting && gate.owner==owner;}
+    private boolean waiting;
     public boolean consent(){return !fault.equals("consent");}
     public boolean cleanRemoteEnd(Object owner){return end && gate.owner==owner;}
     private class Output extends Rehearsal.SilentPort {
@@ -70,11 +71,13 @@ public final class RunnerTest implements Runner.Evidence {
                     case "takeRecording":case "stop":run.stop();break;
                     case "manual":run.saveRequested=true;break;
                     case "mute":access.muted=false;break;
-                    case "second":access.otherCall=true;break;
+                    case "second":waiting=true;break;
+                    case "conflict":access.otherCall=true;break;
+                    case "secondMute":waiting=true;access.muted=false;break;
                     case "expired":access.authorized=false;break;
                     case "endpoint":gate.block("endpoint");break;
                     case "clock":sleep(900);break;
-                    case "unsafeRemote":end=true;access.locked=true;break;
+                    case "unsafeRemote":end=true;access.otherCall=true;break;
                 }
             }
             int level=fault.equals("noise")?55:fault.equals("full")||fault.equals("long")||reads<=12?200:reads<=20?145:0;
@@ -112,6 +115,8 @@ public final class RunnerTest implements Runner.Evidence {
         switch(fault){
             case "normal":duration=900;check(run.frames==8400*16 && run.quietMs==8000);break;
             case "manual":duration=280;break;
+            // The block that was in flight when the second call arrived is not kept.
+            case "second":duration=260;break;
             case "remote":duration=260;break;
             case "long":duration=1800000;check(run.frames==1800L*Reply.RATE && run.recordedMillis==duration);break;
             case "full":duration=120000;check(run.frames==120L*Reply.RATE);break;
@@ -128,7 +133,7 @@ public final class RunnerTest implements Runner.Evidence {
             case "consent":check(failure.equals("consentMissing"));break;
             case "endpoint":check(failure.equals("sessionChanged"));break;
             case "unsafeRemote":check(failure.equals("unsafeEnd"));break;
-            case "background":case "powered":check(failure.equals("sessionChanged"));break;
+            case "released":check(failure.equals("sessionChanged"));break;
             default:check(failure.equals("accessLost"));
         }
         if(duration==0){check(id==null && saved.messages.isEmpty());return;}
@@ -139,14 +144,15 @@ public final class RunnerTest implements Runner.Evidence {
         Catalog.Message msg=saved.messages.get(id);
         try(app.iris.data.PcmFile.Source src=vault.source(msg.audio)){
             byte[] first=new byte[2];
+            check(msg.label.equals(fault.equals("second")?"Voicemail · Incomplete":"Voicemail"));
             check(msg.contact.equals("fixture") && msg.duration==duration && src.millis()==duration && src.verify());
             check(src.read(0,first,0,2)==2 && (first[0]&255)==200 && first[1]==0);
         }
     }
     public static void test(Path base)throws Exception{
         for(String fault:new String[]{"normal","manual","remote","full","long","noise","greeting","unsafeRemote","stop",
-            "noRX","expired","consent","unverified","second","mute","endpoint","deadline","route","badRead",
-            "clock","stall","background","powered","takeGreeting","takeRecording"})new RunnerTest(fault).exercise(base);
-        System.out.println("PASS  "+checks+" developer runner assertions in 25 synthetic sessions");
+            "noRX","expired","consent","unverified","second","secondMute","conflict","mute","endpoint","deadline","route","badRead",
+            "clock","stall","released","takeGreeting","takeRecording"})new RunnerTest(fault).exercise(base);
+        System.out.println("PASS  "+checks+" developer runner assertions in 26 synthetic sessions");
     }
 }

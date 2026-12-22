@@ -25,7 +25,6 @@ abstract class MailControl {
     void changed(){}
     void removed(Call call){}
     void normal(Call call){}
-    void interrupted(){}
     void cancel(){}
     void shutdown(){cancel();}
     boolean owns(Call call){return false;}

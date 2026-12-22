@@ -19,8 +19,10 @@ final class Runner {
         default void timing(String event){}
         default boolean progress(long now){return true;}
         AutoCloseable permission(boolean input)throws Exception;
-        boolean foreground();
-        boolean unplugged();
+        /** The owner still holds this call for voicemail. */
+        boolean live();
+        /** Another call is waiting. Keep what was verified, then end this one. */
+        default boolean secondCall(Object owner){return false;}
         boolean consent();
         // Positive confirmation from the original Telecom owner. Never infer this from read errors.
         boolean cleanRemoteEnd(Object owner);
@@ -32,7 +34,7 @@ final class Runner {
     private long expires;
     private final Object owner;
     private volatile boolean stopped;
-    volatile boolean saveRequested,heard,limited;
+    volatile boolean saveRequested,heard,limited,incomplete;
     volatile long frames,quietMs,recordedMillis;
     private long lastProgress;
     void progress(long now,long samples,int rate)throws Trial.Stop{
@@ -55,10 +57,11 @@ final class Runner {
     void timing(String event){evidence.timing(event);}
     void recording(){evidence.phase("recording");}
     boolean cleanEnd(){return evidence.cleanRemoteEnd(owner);}
+    boolean secondCall(){return evidence.secondCall(owner);}
     private void common()throws Trial.Stop{
         Trial.require(!stopped && !Thread.currentThread().isInterrupted(),"stopped");
         Trial.require(output.now()<expires,"expired");
-        Trial.require(evidence.foreground() && evidence.unplugged(),"sessionChanged");
+        Trial.require(evidence.live(),"sessionChanged");
         Trial.require(!choice.replies || evidence.consent(),"consentMissing");
     }
     void guard()throws Trial.Stop{
@@ -76,7 +79,7 @@ final class Runner {
         if(!cleanEnd()){guard();return;}
         common();
         Session.Access a=evidence.access();
-        Trial.require(a!=null && a.authorized && a.dialer && !a.locked && !a.otherCall && !a.lowStorage
+        Trial.require(a!=null && a.authorized && a.dialer && !a.otherCall && !a.lowStorage
             && !a.emergency && !a.conference && !a.blocked && !a.voip,"unsafeEnd");
         synchronized(gate){
             Trial.require(gate.checking && gate.owner==owner && gate.revision==revision && gate.barrier==null,"unsafeEnd");
@@ -115,7 +118,7 @@ final class Runner {
             saveGuard();evidence.phase("saving");
             PcmFile.Item saved=writer.finish(retained);
             Catalog.Message msg=new Catalog.Message();
-            msg.contact=choice.contact;msg.label="Voicemail";
+            msg.contact=choice.contact;msg.label=incomplete?"Voicemail · Incomplete":"Voicemail";
             msg.duration=saved.millis;msg.audio=saved.id;
             try{saveGuard();}catch(Exception failure){vault.discard(msg.audio);throw failure;}
             vault.publish(library,msg);

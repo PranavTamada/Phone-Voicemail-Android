@@ -49,8 +49,16 @@ final class CallPlan {
     boolean sameCaller(Calls service){
         return Calls.service==service && service.active.size()==1 && service.active.contains(call)
             && Calls.current==call && session.equals(Calls.session) && eligible(call)
-            && account.equals(call.getDetails().getAccountHandle()) && number.equals(Calls.number(call))
-            && Objects.equals(contact,service.callerId==null?"":service.callerId);
+            && sameIdentity(service);
+    }
+    /** The same call with the same verified identity, even while another call is waiting. */
+    boolean stillConnected(Calls service){
+        return Calls.service==service && service.active.contains(call) && eligible(call) && sameIdentity(service)
+            && endpoint!=0 && endpoint==DeviceChecks.endpoint(service.outputs) && route.equals(service.outputs.active.id);
+    }
+    private boolean sameIdentity(Calls service){
+        return account.equals(call.getDetails().getAccountHandle()) && number.equals(Calls.number(call))
+            && (Calls.current!=call || Objects.equals(contact,service.callerId==null?"":service.callerId));
     }
     boolean current(Calls service){
         return sameCaller(service) && endpoint!=0 && endpoint==DeviceChecks.endpoint(service.outputs) && route.equals(service.outputs.active.id);
@@ -92,8 +100,6 @@ final class CallPlan {
         }
         if(g.accepts() && !library.recordReplies)throw new Unavailable("Reply recording is off");
         if(g.replies && !g.disclosed)throw new Unavailable("Confirm the recording notice or select greeting only.");
-        if(checks.test==null || checks.test.permit.replies!=g.accepts())
-            throw new Unavailable("Trial mode differs from the selected greeting. Check reply settings.");
         Providers.Choice provider=Providers.choose(g.accepts(),true,validate,checks);
         if(provider.provider!=checks)throw new Unavailable(provider.reason);
         if(g.accepts() && !vault.roomForReply())throw new Unavailable("Storage is too low for a reply.");

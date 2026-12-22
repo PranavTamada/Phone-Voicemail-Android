@@ -28,7 +28,8 @@ final class Readiness {
                 g.duration<=app.iris.core.audio.PcmRates.GREETING_SECONDS*1000 && s.verify();
         }catch(Exception unavailable){return false;}
     }
-    static Readiness inspect(Context app,boolean replies){
+    /** Checks the reply mode that the default greeting uses. */
+    static Readiness inspect(Context app){
         Readiness result=new Readiness();
         try{
             result.free=app.getNoBackupFilesDir().getUsableSpace();
@@ -40,7 +41,8 @@ final class Readiness {
             catch(RuntimeException unavailable){result.failure="Calendar rules could not be checked";return result;}
             boolean busy=false;
             for(long[] span:who.busy)if(span[0]<=now.toInstant().toEpochMilli() && span[1]>now.toInstant().toEpochMilli())busy=true;
-            result.check(vault,c,now,busy,replies);
+            Catalog.Greeting usual=c.greetings.get(c.fallback);
+            result.check(vault,c,now,busy,usual!=null && usual.accepts());
         }catch(Exception unavailable){result.failure="Encrypted library could not be opened";}
         return result;
     }

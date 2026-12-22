@@ -1,6 +1,5 @@
 package app.iris.core.audio.trial;
 
-import android.app.KeyguardManager;
 import android.app.role.RoleManager;
 import android.content.Context;
 import android.content.pm.PackageManager;
@@ -58,11 +57,10 @@ public final class AndroidTrial implements Runner.Evidence {
             default:return false;
         }
     }
-    public boolean foreground(){
-        return host.foreground() && context.getSystemService(PowerManager.class).isInteractive()
-            && !context.getSystemService(KeyguardManager.class).isDeviceLocked();
-    }
-    public boolean unplugged(){return host.unplugged();}
+    // The screen may be off and the phone locked. The call, mute, route and source are checked instead.
+    public boolean live(){return host.live();}
+    public boolean secondCall(Object owner){return host.secondCall(owner);}
+    public boolean incomplete(){return runner.incomplete;}
     public boolean consent(){return host.consent();}
     public boolean cleanRemoteEnd(Object owner){return host.cleanRemoteEnd(owner);}
     public Session.Access access(){

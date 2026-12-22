@@ -15,9 +15,10 @@ final class TrialReport {
     static final ExecutorService IO=Executors.newSingleThreadExecutor();
     private static final DateTimeFormatter CLOCK=DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss.SSS",Locale.ROOT).withZone(ZoneOffset.UTC);
     private final Context context;
-    private final TrialPermit permit;
+    private final UsbTrial test;
     private final ArrayDeque<String> rows=new ArrayDeque<>();
     private String lastStage="APPROVAL";
+    private static final java.util.List<String> STAGES=Arrays.asList("APPROVAL","UNPLUG","CHECKING","READY","ARMED","BOUND","RUNNING","DONE","ENDED");
     volatile Step step=Step.IDLE;
     volatile String lastFailure="";
     private long beep=-1;
@@ -30,7 +31,10 @@ final class TrialReport {
         if(parts.length==3 && parts[0].matches("[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3} UTC")){
             String[] phases=parts[1].split("/",-1);
             try{
-                if(phases.length==2){TrialPermit.Stage.valueOf(phases[0]);Step.valueOf(phases[1]);}
+                if(phases.length==2){
+                    if(!STAGES.contains(phases[0]))return "Stage unavailable";
+                    Step.valueOf(phases[1]);
+                }
                 else if(!parts[1].equals("RINGING"))return "Stage unavailable";
                 return parts[0]+" · "+parts[1]+" · "+SafeReasons.filter(parts[2]);
             }catch(IllegalArgumentException unknown){return "Stage unavailable";}
@@ -43,9 +47,9 @@ final class TrialReport {
         if(test!=null && test.report!=null && !test.report.lastFailure.isEmpty())last=test.report.lastFailure;
         snapshot.trialFailure=failure(last);
         if(test!=null){
-            TrialPermit permit=test.permit;
-            snapshot.cleanup=permit.stage==TrialPermit.Stage.DONE?SafeReasons.filter(permit.cleanup):
-                "Session unfinished · "+SafeReasons.filter(permit.cleanup);
+            SessionPermit session=test.session;
+            snapshot.cleanup=session.stage==SessionPermit.Stage.ENDED?SafeReasons.filter(session.cleanup):
+                "Session unfinished · "+SafeReasons.filter(session.cleanup);
             return;
         }
         String history=saved.getString("history","");
@@ -60,14 +64,17 @@ final class TrialReport {
         Context app=c.getApplicationContext();
         IO.execute(()->store(app).edit().putString("failure",line).apply());
     }
-    TrialReport(Context c,TrialPermit p){context=c.getApplicationContext();permit=p;}
+    TrialReport(Context c,UsbTrial owner){context=c.getApplicationContext();test=owner;}
     synchronized void step(Step next){
         step=next;append(next.name(),false);
     }
     synchronized void event(String text){
         String value=SafeReasons.filter(text);
-        boolean failed=permit.stage==TrialPermit.Stage.DONE && !permit.completed && !permit.diagnosticPassed &&
-            !text.equals("Takeover complete") && !text.equals("Ordinary answer or decline selected");
+        CallPermit call=test.permit();
+        boolean ended=test.session.stage==SessionPermit.Stage.ENDED || call!=null && call.stage==CallPermit.Stage.DONE && !call.completed;
+        boolean chosen=text.equals("Takeover complete") || text.equals("Ordinary answer or decline selected") ||
+            text.equals("Stopped from the PC") || text.equals("Stopped by owner") || text.startsWith("Greeting probe") || text.startsWith("Reply probe");
+        boolean failed=ended && !chosen;
         append(value,failed);
     }
     synchronized void mark(String timing){
@@ -78,15 +85,17 @@ final class TrialReport {
         else append(SafeReasons.filter(timing),false);
     }
     private void append(String message,boolean failed){
-        String stage=permit.stage.name();
-        if(!stage.equals("DONE"))lastStage=stage;
+        CallPermit call=test.permit();
+        String stage=call!=null && call.stage!=CallPermit.Stage.DONE?call.stage.name():test.session.stage.name();
+        if(!stage.equals("ENDED"))lastStage=stage;
         String line=now()+" · "+lastStage+"/"+step+" · "+message;
         if(failed)lastFailure=line;
         rows.add(line);
         while(rows.size()>35)rows.removeFirst();
         // Serialize disk writes independently of the audio queue. No session data is restored.
-        boolean ended=permit.stage==TrialPermit.Stage.DONE;
-        String history=lines()+(ended?"\nCleanup · "+permit.cleanup:""),failure=lastFailure;
+        // Between calls nothing is held, so the report is complete whenever no call permit is open.
+        boolean ended=test.session.stage==SessionPermit.Stage.ENDED || call==null || call.stage==CallPermit.Stage.DONE;
+        String history=lines()+(ended?"\nCleanup · "+test.session.cleanup:""),failure=lastFailure;
         IO.execute(()->{
             SharedPreferences.Editor e=store(context).edit().putString("history",history).putBoolean("ended",ended);
             if(!failure.isEmpty())e.putString("failure",failure);

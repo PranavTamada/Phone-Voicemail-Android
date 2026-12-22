@@ -64,11 +64,9 @@ public class Phone extends Base implements CallScreen {
     }
     public void onWindowFocusChanged(boolean hasFocus){
         super.onWindowFocusChanged(hasFocus);focused=hasFocus;
-        if(!hasFocus && Calls.screen==this && Calls.service!=null)Calls.service.mail.interrupted();
-    }
+            }
     public void onPause(){
         focused=false;
-        if(Calls.screen==this && Calls.service!=null)Calls.service.mail.interrupted();
         super.onPause();
     }
     void handleAction(Intent i){
@@ -84,7 +82,7 @@ public class Phone extends Base implements CallScreen {
     }
     public void onDestroy(){closeOutputs();closeSims();if(Calls.screen==this)Calls.screen=null;timer.removeCallbacksAndMessages(null);super.onDestroy();}
     TextView lastTitle;boolean wasRing,previousMute;
-    boolean mailGesture(){return Voicemail.device() && prefs.getBoolean("declineToMail",false);}
+    boolean mailGesture(){return Voicemail.ready() && prefs.getBoolean("declineToMail",false);}
     void voicemail(boolean explicitTap){
         if(Calls.service!=null && shown!=null && shown==Calls.current && shown.getState()==Call.STATE_RINGING)
             Calls.service.mail.request(this,shown,explicitTap);
@@ -298,7 +296,7 @@ public class Phone extends Base implements CallScreen {
                 note.setSingleLine(false);put(body,note,-2);
             }
             TextView mail=button(flow.label(shown),()->{if(shown==ringingCall)voicemail(true);});
-            mail.setSingleLine(false);mail.setMaxLines(3);mail.setMinimumHeight(dp(48));put(body,mail,-2);
+            mail.setSingleLine(false);mail.setMaxLines(3);mail.setMinimumHeight(dp(48));if(mail.getText().length()>0)put(body,mail,-2);
             CallGuide hint=new CallGuide(this,compact);instructions=hint;
             hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             hint.setFocusable(true);

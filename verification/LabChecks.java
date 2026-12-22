@@ -26,7 +26,7 @@ public class LabChecks {
                   "Landroid/accessibilityservice/AccessibilityService;","Landroid/provider/Settings$Secure;",
                    "android.settings.APPLICATION_DEVELOPMENT_SETTINGS"})
                   assertFalse(forbidden,dex.contains(forbidden));
-              for(String symbol:new String[]{"Lapp/iris/UsbTrial;","Lapp/iris/TestPanel;","Lapp/iris/TrialPermit;",
+              for(String symbol:new String[]{"Lapp/iris/UsbTrial;","Lapp/iris/TestPanel;","Lapp/iris/SessionPermit;","Lapp/iris/CallPermit;",
                       "Landroid/app/UiAutomation;","Lapp/iris/TrialStatus;","Lapp/iris/TrialReport;","adoptShellPermissionIdentity","dropShellPermissionIdentity","getUiAutomation"})
                   assertEquals(symbol,device,dex.contains(symbol));
               for(String type:new String[]{"AndroidTrial","Trial","Handset","Downlink","Runner","Capture"})

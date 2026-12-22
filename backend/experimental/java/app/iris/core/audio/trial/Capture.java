@@ -54,6 +54,7 @@ final class Capture {
                     long now=input.now();
                     Trial.require(now>=last && now-last<900,"rxStalled");
                     if(run.saveRequested){cause=Reply.Stop.SAVE;break;}
+                    if(run.secondCall()){run.incomplete=true;cause=Reply.Stop.SAVE;break;}
                     if(silence>0 && !data.speech() && now-start>=wait*1000L){cause=Reply.Stop.EMPTY;break;}
                     int limit=frame.length;
                     int count=input.read(frame,limit);
@@ -62,6 +63,8 @@ final class Capture {
                     if(run.cleanEnd()){cause=Reply.Stop.REMOTE;break;}
                     run.guard();
                     Trial.require(input.route()==original,"rxRouteLost");
+                    // The block that raced a second call is dropped with it.
+                    if(run.secondCall()){run.incomplete=true;cause=Reply.Stop.SAVE;break;}
                     long after=input.now();
                     Trial.require(after>=now && after-last<900,"rxStalled");
                     if(count==0){input.sleep(12);continue;}

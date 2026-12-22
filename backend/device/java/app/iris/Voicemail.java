@@ -7,7 +7,7 @@ import app.iris.data.Vault;
 import app.iris.domain.*;
 import static app.iris.domain.Session.Event.*;
 
-/** Main-thread owner of one fresh, manually requested incoming call. */
+/** Main-thread owner of the incoming call that was sent to voicemail. One call at a time, many per session. */
 final class Voicemail extends MailControl {
     final Handler main=new Handler(Looper.getMainLooper());
     private Call fresh;
@@ -22,8 +22,8 @@ final class Voicemail extends MailControl {
         @Override public void run(){
             if(pending==null)return;
             try{
-                if(!pending.current(calls) || !new DeviceChecks(calls).unlocked()){
-                    clearRequest("Ringing screen, route or identity changed");return;
+                if(!pending.current(calls)){
+                    clearRequest("Call changed");return;
                 }
                 main.postDelayed(this,300);
             }catch(RuntimeException denied){clearRequest("Could not verify phone access");}
@@ -32,60 +32,74 @@ final class Voicemail extends MailControl {
     private final Runnable timeout=()->clearRequest("Voicemail request expired");
     Voicemail(Calls service){super(service);}
 
-    static boolean testing(){return UsbTrial.live!=null;}
+    /** A session is being set up. Ordinary checks that use audio wait for it. */
+    static boolean testing(){
+        UsbTrial running=UsbTrial.live;
+        return running!=null && running.session.stage!=SessionPermit.Stage.READY;
+    }
     static boolean device(){return true;}
+    static boolean ready(){
+        UsbTrial running=UsbTrial.live;
+        return running!=null && running.ready();
+    }
     static void inspect(android.content.Context context,Capabilities c){
         DeviceChecks now=new DeviceChecks(context);
-        UsbTrial test=now.test;
-        TrialReport.describe(context,c,test);
+        UsbTrial running=now.test;
+        TrialReport.describe(context,c,running);
         c.permissions+=" · phone numbers "+now.granted(android.Manifest.permission.READ_PHONE_NUMBERS);
-        TrialPermit p=test==null?null:test.permit;
-        boolean live=p!=null && p.stage!=TrialPermit.Stage.DONE && UsbTrial.now()<p.until && !p.cleanupFailed;
+        boolean live=ready();
         boolean tx=now.granted(DeviceChecks.TX),rx=now.granted(DeviceChecks.RX);
         c.authorization="Current protected access · greeting "+(tx?"yes":"no")+" / reply "+(rx?"yes":"no")+
-            "\nDeveloper session · "+(live?p.stage.name():p!=null && UsbTrial.now()>=p.until?"expired":"inactive");
+            "\nVoicemail session · "+(running==null?"inactive":live?"ready":running.session.stage.name());
         c.provider=now.kind();
-        c.session=live && !p.diagnostic && (p.stage==TrialPermit.Stage.ARMED || p.stage==TrialPermit.Stage.BOUND ||
-            p.stage==TrialPermit.Stage.RUNNING);
+        c.session=live;
         c.ordinary=now.ordinary(c.wantsReply).isEmpty();
         c.problem=now.ordinary(c.wantsReply);
         if(c.problem.isEmpty())c.problem=now.ports(c.wantsReply);
-        if(c.problem.isEmpty() && c.session && p.replies!=c.wantsReply)c.problem="Session recording mode differs from default greeting";
+        CallPermit permit=running==null?null:running.permit();
         if(tx)c.tx=Capabilities.State.ACTIVE_CALL_REQUIRED;
-        else if(live && p.capable(false))c.tx=Capabilities.State.DEVELOPER_TEST;
+        else if(live && permit!=null && permit.capable(false))c.tx=Capabilities.State.DEVELOPER_TEST;
         if(rx)c.rx=Capabilities.State.ACTIVE_CALL_REQUIRED;
-        else if(live && p.capable(true))c.rx=Capabilities.State.DEVELOPER_TEST;
+        else if(live && permit!=null && permit.capable(true))c.rx=Capabilities.State.DEVELOPER_TEST;
         if(!now.granted(Manifest.permission.RECORD_AUDIO))c.rx=Capabilities.State.ORDINARY_PERMISSION;
     }
-    private UsbTrial session;
-    private void closeTrial(String reason){
-        if(session!=null && session.permit.stage!=TrialPermit.Stage.DONE){
-            session.permit.end(reason);
-            session.step(TrialReport.Step.CANCELLED);
+    private void note(TrialReport.Step step){
+        UsbTrial running=UsbTrial.live;
+        if(running!=null)running.step(step);
+    }
+    private void reason(String reason){
+        UsbTrial running=UsbTrial.live;
+        if(running!=null)running.event(reason);
+        else TrialReport.noSession(calls,reason);
+    }
+    /** Ends the permit of a call that will not reach voicemail. The session stays. */
+    private void closeCall(String why){
+        UsbTrial running=UsbTrial.live;
+        CallPermit permit=running==null?null:running.permit();
+        if(active==null && permit!=null && permit.stage!=CallPermit.Stage.DONE){
+            permit.end(why);
+            running.step(TrialReport.Step.CANCELLED);
         }
     }
     @Override void added(Call c){
         if(c==fresh && calls.active.size()==1)return;
         fresh=null;preview=null;resolving=false;
-        session=UsbTrial.live;
-        if(session!=null){
-            // Reserve exactly the first ring. Telecom may populate the account and presentation
-            // after onCallAdded. No audio or answer until the complete identity is verified.
-            if(calls.active.size()!=1)closeTrial("Another call arrived");
-            else if(c.getState()!=Call.STATE_RINGING || Calls.group(c))closeTrial("First call was not a single ring");
-            else if(session.permit.bind(c,SystemClock.elapsedRealtime())){
-                session.step(TrialReport.Step.RINGING);
-                main.post(()->preview(c));
-            }
+        // A second call saves what was verified, ends the first and is left to ring.
+        if(active!=null){active.anotherCall();return;}
+        if(pending!=null)clearRequest("Another call arrived");
+        else closeCall("Another call arrived");
+        if(calls.active.size()!=1 || c.getState()!=Call.STATE_RINGING || Calls.group(c))return;
+        fresh=c;
+        if(ready()){
+            note(TrialReport.Step.RINGING);
+            main.post(()->preview(c));
+        }else if(calls.getSharedPreferences("iris",0).getBoolean("voicemailSessionUsed",false)){
+            SessionNotice.off(calls);
         }
-        if(active!=null){active.abort("Another call arrived");return;}
-        if(calls.active.size()==1 && c.getState()==Call.STATE_RINGING)fresh=c;
-        if(pending!=null)clearRequest("");
     }
     private void preview(Call c){
-        if(session==null || c!=fresh || pending!=null || resolving || preview!=null || Calls.current!=c ||
-            !session.permit.valid(c,UsbTrial.now()) || !CallPlan.eligible(c) ||
-            calls.getSharedPreferences("iris",0).getBoolean("privateLock",false))return;
+        if(!ready() || c!=fresh || pending!=null || resolving || preview!=null || Calls.current!=c ||
+            !CallPlan.eligible(c) || calls.getSharedPreferences("iris",0).getBoolean("privateLock",false))return;
         CallPlan plan=new CallPlan(calls,c);
         resolving=true;
         MailStore.IO.execute(()->{
@@ -103,30 +117,30 @@ final class Voicemail extends MailControl {
         });
     }
     @Override void normal(Call c){
-        closeTrial("Ordinary answer or decline selected");
+        // Answering the second call must not disturb the first one while it is being saved.
+        if(active!=null && active.plan.call!=c)return;
         fresh=null;
         if(pending!=null)clearRequest("");
+        closeCall("Ordinary answer or decline selected");
     }
     @Override void removed(Call c){
         if(c==fresh)fresh=null;
+        if(owns(c)){active.disconnected();return;}
         if(pending!=null && pending.call==c)clearRequest("");
-        if(owns(c))active.disconnected();else if(active==null)closeTrial("Call ended before pickup");
+        if(pending==null)closeCall("Call ended before pickup");
     }
     @Override void changed(){
         if(fresh!=null && (fresh.getState()!=Call.STATE_RINGING || calls.active.size()!=1 || Calls.group(fresh))){
             fresh=null;
-            if(active==null)closeTrial("Ringing call changed");
+            if(pending==null)closeCall("Ringing call changed");
         }
         if(active!=null){active.check();return;}
         if(pending!=null && (pending.call!=fresh || !pending.current(calls)))clearRequest("Call changed");
     }
-    @Override void interrupted(){
-        if(active!=null && !active.remote)active.abort("Call screen closed");
-        if(pending!=null && unlock==null){closeTrial("Call screen closed");clearRequest("");}
-    }
     @Override void shutdown(){
         fresh=null;clearRequest("");
-        if(active!=null && !active.remote)active.abort("Phone service closed");else if(active==null)closeTrial("Phone service closed");
+        if(active!=null){if(!active.remote)active.abort("Phone service closed");}
+        else closeCall("Phone service closed");
     }
     @Override void cancel(){if(active!=null)active.abort("Voicemail stopped");}
     @Override boolean owns(Call call){return active!=null && active.plan.call==call;}
@@ -134,53 +148,49 @@ final class Voicemail extends MailControl {
     @Override String label(Call call){
         if(owns(call))return "Connecting · Cancel";
         if(busy)return "Checking call · Cancel";
-        return "Send to voicemail";
+        // No button without a live session that could honor it.
+        return call==fresh && ready() && CallPlan.eligible(call)?"Send to voicemail":"";
     }
     @Override String note(){
-        if(session==null || session.permit.stage!=TrialPermit.Stage.BOUND || busy)return "";
-        String text=session.permit.replies?"Send plays your greeting and records a reply with consent.":
-            "Greeting only · no reply recording";
-        return preview==null?text:text+"\n"+preview.reason;
+        if(fresh==null || busy || !ready())return "";
+        if(preview==null)return "Send plays your greeting.";
+        return preview.replies?"Send plays your greeting and records a reply with consent.":"Greeting only · no reply recording";
     }
-    private void clearRequest(String reason){
+    private void clearRequest(String why){
         main.removeCallbacks(timeout);main.removeCallbacks(watchOffer);
         if(unlock!=null){unlock.cancel();unlock=null;}
         pending=null;busy=false;render();
-        if(!reason.isEmpty() && active==null)closeTrial(reason);
-        if(!reason.isEmpty() && Calls.screen!=null && Calls.current!=null)Calls.screen.toast(reason);
+        if(!why.isEmpty()){
+            reason(why);
+            closeCall(why);
+            if(Calls.screen!=null && Calls.current!=null)Calls.screen.toast(why);
+        }
     }
     @Override void request(CallScreen phone,Call target,boolean explicitTap){
         if(owns(target)){cancel();return;}
-        if(target==fresh && !CallPlan.eligible(target)){
-            closeTrial("Caller identity, SIM or call type is not eligible");
-            phone.toast("Caller identity, SIM or call type is not eligible");return;
-        }
         if(active!=null || target!=fresh){
             phone.toast("Only a new, single incoming SIM call is eligible");return;
         }
-        if(busy){closeTrial("Cancelled during checks");clearRequest("");return;}
-        if(!phone.ready() || Calls.screen!=phone){closeTrial("Call screen closed");return;}
+        if(busy){clearRequest("Cancelled during checks");return;}
+        if(!CallPlan.eligible(target)){
+            reason("Caller identity, SIM or call type is not eligible");
+            phone.toast("Caller identity, SIM or call type is not eligible");return;
+        }
         try{
             DeviceChecks checks=new DeviceChecks(calls,target);
             String missing=Providers.choose(false,true,false,checks).reason;
             if(!missing.isEmpty()){
-                if(session==null)TrialReport.noSession(calls,missing);
-                else if(session.permit.stage!=TrialPermit.Stage.DONE)closeTrial(missing);
+                reason(missing);
                 phone.toast(missing);return;
             }
-            if(!checks.unlocked()){phone.toast("Unlock first. The call is still ringing.");return;}
             if(!explicitTap && !calls.getSharedPreferences("iris",0).getBoolean("declineToMail",false))return;
             if(pending!=null)return;
             if(DeviceChecks.endpoint(calls.outputs)==0){
-                session.event("Waiting for a confirmed earpiece or headset");
+                reason("A confirmed earpiece or headset is required");
                 phone.toast("A confirmed earpiece or headset is required");return;
             }
-            if(session==null || session!=checks.test || DeviceChecks.endpoint(calls.outputs)!=session.permit.endpoint){
-                closeTrial("Call endpoint differs from the requested test route");
-                phone.toast("Call route does not match the trial. Call keeps ringing.");return;
-            }
             CallPlan plan=new CallPlan(calls,target);
-            session.step(TrialReport.Step.VALIDATING);
+            note(TrialReport.Step.VALIDATING);
             pending=plan;busy=true;expires=SystemClock.elapsedRealtime()+20000;
             main.postDelayed(timeout,20000);main.postDelayed(watchOffer,300);render();
             if(calls.getSharedPreferences("iris",0).getBoolean("privateLock",false))authenticate(phone,plan);
@@ -194,20 +204,16 @@ final class Voicemail extends MailControl {
             main.postDelayed(()->{if(pending==plan)prepare(phone,plan);},350);
         },()->{if(pending==plan)clearRequest("Voicemail locked");});
     }
+    // The tap already happened. The screen may now switch off without changing anything.
     private void prepare(CallScreen phone,CallPlan plan){
-        if(!phone.ready() || phone!=Calls.screen || !plan.current(calls)){clearRequest("Ringing screen, route or identity changed");return;}
+        if(!plan.current(calls)){clearRequest("Call changed");return;}
         busy=true;render();
         MailStore.IO.execute(()->{
             try{
                 DeviceChecks checks=new DeviceChecks(calls,plan.call);
                 Vault vault=MailStore.storage(calls);
                 Session.Choice choice=plan.resolve(calls,vault,checks,true);
-                boolean authorized=false;
-                try{
-                    authorized=checks.test!=null && checks.test==UsbTrial.live && checks.unplugged() &&
-                        checks.test.permit.recheck(plan.call,SystemClock.elapsedRealtime());
-                }catch(Exception denied){/* retain the specific reason on the diagnostics screen */}
-                if(!authorized)throw new CallPlan.Unavailable("Test access changed. Call keeps ringing.");
+                if(!authorize(checks,plan,choice))throw new CallPlan.Unavailable("Session access changed. Call keeps ringing.");
                 main.post(()->{
                     if(pending!=plan)return;
                     try{validated(phone,plan,choice,vault,checks);}
@@ -222,11 +228,25 @@ final class Voicemail extends MailControl {
             }
         });
     }
+    /** A fresh permit for this call, with both permissions borrowed once and given back. */
+    boolean authorize(DeviceChecks checks,CallPlan plan,Session.Choice choice){
+        UsbTrial running=checks.test;
+        if(running==null || running!=UsbTrial.live)return false;
+        long now=SystemClock.elapsedRealtime();
+        CallPermit permit=running.session.call(now,plan.endpoint,choice.replies);
+        if(permit==null)return false;
+        if(running.report!=null)permit.observe(running.report::event);
+        try{
+            return permit.bind(plan.call,now) && permit.recheck(plan.call,SystemClock.elapsedRealtime());
+        }catch(Exception denied){
+            /* The specific reason stays on the status sheet. */
+            return false;
+        }
+    }
     void validated(CallScreen phone,CallPlan plan,Session.Choice choice,Vault vault,DeviceChecks checks){
         if(plan!=pending || !busy || plan==null)return;
         Call call=plan.call;
-        if(fresh!=call || !plan.current(calls) || Calls.screen!=phone || !phone.ready() ||
-            SystemClock.elapsedRealtime()>=expires || !checks.unlocked()){clearRequest("Call changed");return;}
+        if(fresh!=call || !plan.current(calls) || SystemClock.elapsedRealtime()>=expires){clearRequest("Call changed");return;}
         if(preview!=null && (!choice.greetingId.equals(preview.greetingId) ||
             !choice.audio.equals(preview.audio) || choice.replies!=preview.replies)){
             clearRequest("Greeting changed before pickup");return;
@@ -237,13 +257,16 @@ final class Voicemail extends MailControl {
         ActiveMail flow=new ActiveMail(this,plan,choice,vault,checks,phone);
         flow.step(EVALUATE,a);flow.step(READY,a);flow.step(SEND,a);flow.step(CONNECT,a);
         if(flow.session.state()!=Session.State.ANSWERING){clearRequest("Unable to connect voicemail");return;}
-        if(session==null || session!=checks.test || session!=UsbTrial.live ||
-            !session.permit.begin(call,plan.endpoint,choice.replies,SystemClock.elapsedRealtime())){
-            closeTrial("Session expired or greeting mode changed");clearRequest("Session unavailable");return;
+        CallPermit permit=checks.test==UsbTrial.live?checks.test.permit():null;
+        if(permit==null || !permit.begin(call,plan.endpoint,choice.replies,SystemClock.elapsedRealtime())){
+            clearRequest("Session unavailable");return;
         }
-        session.step(TrialReport.Step.ANSWERING_FOR_VOICEMAIL);
+        note(TrialReport.Step.ANSWERING_FOR_VOICEMAIL);
         active=flow;fresh=null;clearRequest("");
-        if(!calls.answerForMail(call)){closeTrial("Call could not be answered");active=null;render();phone.toast("Call is no longer available");return;}
+        if(!calls.answerForMail(call)){
+            permit.end("Call could not be answered");
+            active=null;render();phone.toast("Call is no longer available");return;
+        }
         flow.start();
     }
     void complete(ActiveMail flow){

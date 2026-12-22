@@ -1,5 +1,6 @@
 package app.iris;
 
+import app.iris.domain.Session;
 import android.app.*;
 import android.telecom.Call;
 import android.telecom.PhoneAccountHandle;
@@ -445,7 +446,7 @@ public class IrisViews {
         Line line=incoming();
         try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
             Phone p=host.get();
-            for(String label:new String[]{"Answer","Decline","Send to voicemail"}){
+            for(String label:new String[]{"Answer","Decline"}){
                 View button=find(p.stage,label);assertNotNull(button);
                 assertTrue(label,button.getHeight()>=p.dp(48));
                 android.graphics.Rect box=new android.graphics.Rect();
@@ -524,15 +525,22 @@ public class IrisViews {
         assertTrue(dark());
         app.iris.domain.Catalog.Greeting greeting=new app.iris.domain.Catalog.Greeting();
         greeting.audio="fixture";
-        ActiveMail flow=new ActiveMail((Voicemail)service.mail,new CallPlan(service,Calls.current),
-            new app.iris.domain.Session.Choice(greeting,""),null,null,null);
+        greeting.disclosed=true;
+        ready(new Lender());
+        Voicemail owner=(Voicemail)service.mail;
+        CallPlan plan=new CallPlan(service,Calls.current);
+        app.iris.domain.Session.Choice choice=new app.iris.domain.Session.Choice(greeting,"");
+        DeviceChecks checks=new DeviceChecks(service,Calls.current);
+        assertTrue(owner.authorize(checks,plan,choice));
+        ActiveMail flow=new ActiveMail(owner,plan,choice,null,checks,null);
         ReflectionHelpers.setField(service.mail,"active",flow);
         service.mail.render();
         assertTrue(service.mail.owns(Calls.current));assertFalse(dark());
         service.outputs.changed();assertFalse(dark());
         // Takeover ends ownership without a Telecom callback.
-        ((Voicemail)service.mail).complete(flow);
+        owner.complete(flow);
         assertTrue(dark());
+        UsbTrial.live=null;
     }
     static PhoneAccountHandle sim(String id){
         return new PhoneAccountHandle(new ComponentName(RuntimeEnvironment.getApplication(),Calls.class),id);
@@ -652,62 +660,103 @@ public class IrisViews {
             ClipData data=m.getSystemService(ClipboardManager.class).getPrimaryClip();
             assertNotNull(data);assertTrue(data.getDescription().getExtras().getBoolean(ClipDescription.EXTRA_IS_SENSITIVE));
             String value=data.getItemAt(0).getText().toString();
-            for(String field:new String[]{"Default dialer","MODIFY_PHONE_STATE","CAPTURE_AUDIO_OUTPUT","No instrumentation session"})
+            for(String field:new String[]{"Default dialer","MODIFY_PHONE_STATE","CAPTURE_AUDIO_OUTPUT","Voicemail off"})
                 assertTrue(field,value.contains(field));
             dialog.dismiss();
-            UsbTrial test=new UsbTrial();test.ticket="123456";
-            test.permit=new TrialPermit(0,2,true);
-            test.permit.end("private fixture 987654");
+            UsbTrial test=new UsbTrial();test.ticket="123456";test.attach(m);
+            test.session=new SessionPermit(0);
+            test.session.end("private fixture 987654");
             value=TestPanel.diagnostics(new DeviceChecks(m),test);
             assertFalse(value.contains("123456"));assertFalse(value.contains("fixture"));assertFalse(value.contains("987654"));
-            test.permit=new TrialPermit(0,2,true);test.permit.end("MODIFY_PHONE_STATE denied by Android");
-            assertTrue(TestPanel.diagnostics(new DeviceChecks(m),test).contains("denied by Android"));
+            test.session=new SessionPermit(0);test.session.end("Android session connection was lost");
+            assertTrue(TestPanel.diagnostics(new DeviceChecks(m),test).contains("connection was lost"));
         }
     }
-    @Test public void endTestWithoutAnswer()throws Exception{
+    @Test public void stopSessionBeforeApproval()throws Exception{
         try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
             flush();
             Main m=host.get();m.mail.ready=true;m.mail.failed=false;
-            UsbTrial test=new UsbTrial();test.ticket="123456";
-            test.permit=new TrialPermit(UsbTrial.now(),2,true);
+            UsbTrial test=new UsbTrial();test.ticket="123456";test.attach(m);
+            test.session=new SessionPermit(UsbTrial.now());
             UsbTrial.live=test;
             VoicemailScreens.opened(m);
             AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();
             assertTrue(dialog.isShowing() && test.visible);
-            assertNotNull(find(dialog.getWindow().getDecorView(),"Authorize one trial"));
+            assertNotNull(find(dialog.getWindow().getDecorView(),"Start voicemail"));
+            assertEquals(2801,TrialStatus.status(m));
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
             Shadows.shadowOf(Looper.getMainLooper()).idle();
-            assertSame(TrialPermit.Stage.DONE,test.permit.stage);
-            assertFalse(test.permit.completed);assertTrue(test.close);assertFalse(test.visible);
+            assertSame(SessionPermit.Stage.ENDED,test.session.stage);
+            assertTrue(test.close);assertFalse(test.visible);
+            assertEquals(2805,TrialStatus.status(m));
             assertNull(Calls.current);
         }finally{UsbTrial.live=null;}
     }
-    private UsbTrial armed()throws Exception{
+    /** Android access that behaves: one permission at a time, returned when dropped. */
+    static final class Lender implements CallPermit.Platform {
+        int held,opened,closed;
+        public boolean available(boolean input){return true;}
+        public boolean granted(boolean input){return held==(input?2:1);}
+        public void open(boolean input){assertEquals(0,held);held=input?2:1;opened++;}
+        public void close(){held=0;closed++;}
+    }
+    private static Application phone(){
+        Application app=RuntimeEnvironment.getApplication();
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_PHONE_STATE,
+            android.Manifest.permission.READ_PHONE_NUMBERS,android.Manifest.permission.RECORD_AUDIO);
+        Shadows.shadowOf(app.getSystemService(android.app.role.RoleManager.class)).addHeldRole("android.app.role.DIALER");
+        Shadows.shadowOf(app.getSystemService(android.os.BatteryManager.class)).setIntProperty(
+            android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY,80);
+        return app;
+    }
+    private static UsbTrial ready(Lender lender){
+        Application app=phone();
         UsbTrial test=new UsbTrial();
-        test.ticket="123456";test.offPower=true;
-        ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(5));
-        long now=UsbTrial.now();
-        test.permit=new TrialPermit(now-4000,2,true);
-        test.permit.approve(now-3900);test.permit.unplug(now-3800,true);test.permit.unplug(now-100,true);
-        test.permit.verify(new TrialPermit.Platform(){
-            int held;
-            public boolean available(boolean input){return true;}
-            public boolean granted(boolean input){return held==(input?2:1);}
-            public void open(boolean input){held=input?2:1;}
-            public void close(){held=0;}
-        },now);
+        test.ticket="123456";test.attach(app);
+        test.session=new SessionPermit(UsbTrial.now());
+        assertTrue(test.session.approve(UsbTrial.now()));
+        assertTrue(test.session.check(lender,UsbTrial.now()));
+        test.link=()->true;
         UsbTrial.live=test;
         return test;
     }
-    @Test public void phoneReportRejectsExpiredSessionAndUnconfirmedCleanup()throws Exception{
-        Application app=RuntimeEnvironment.getApplication();
+    private static void headset(Calls service){
+        android.telecom.CallEndpoint endpoint=new android.telecom.CallEndpoint("Headset",
+            android.telecom.CallEndpoint.TYPE_BLUETOOTH,new android.os.ParcelUuid(java.util.UUID.randomUUID()));
+        CallOutputs.Option item=CallOutputs.Modern.option(endpoint);
+        service.outputs.active=item;service.outputs.options.add(item);service.outputs.modern=true;
+    }
+    private static Session.Choice greeting(){
+        app.iris.domain.Catalog.Greeting g=new app.iris.domain.Catalog.Greeting();
+        g.audio="fixture";g.disclosed=true;
+        return new Session.Choice(g,"");
+    }
+    /** Taps Send and delivers a controlled worker result without opening real audio. */
+    private static Voicemail send(Phone p){
+        Calls service=Calls.service;
+        Call call=Calls.current;
+        click(p.root,"Send to voicemail");
+        Voicemail owner=(Voicemail)service.mail;
+        CallPlan plan=ReflectionHelpers.getField(owner,"pending");
+        assertNotNull(plan);
+        DeviceChecks checks=new DeviceChecks(service,call);
+        Session.Choice choice=greeting();
+        assertTrue(owner.authorize(checks,plan,choice));
+        owner.validated(p,plan,choice,null,checks);
+        // A repeated worker result answers nothing twice.
+        owner.validated(p,plan,choice,null,checks);
+        return owner;
+    }
+    @Test public void phoneReportRejectsLostSessionAndUnconfirmedCleanup()throws Exception{
+        Application app=phone();
         try{
-            UsbTrial test=armed();
-            ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(4));
-            Capabilities expired=Capabilities.inspect(app);
-            assertFalse(expired.session);assertTrue(expired.authorization.contains("expired"));
-            assertFalse(expired.report().contains(test.ticket));
-            test.permit.end("Waiting for incoming call expired");
+            UsbTrial test=ready(new Lender());
+            assertTrue(Capabilities.inspect(app).session);
+            test.link=()->false;
+            Capabilities lost=Capabilities.inspect(app);
+            assertFalse(lost.session);
+            assertEquals(2807,TrialStatus.status(app));
+            assertFalse(lost.report().contains(test.ticket));
             UsbTrial.live=null;
             String utc="2026-12-22 10:00:00.000 UTC";
             TrialReport.store(app).edit().putString("history","private-fixture")
@@ -726,27 +775,24 @@ public class IrisViews {
             assertFalse(failed.session);assertFalse(failed.report().contains("private-fixture"));
         }finally{UsbTrial.live=null;TrialReport.store(app).edit().clear().commit();}
     }
-    @Test public void restartCannotReuseArmedAuthority()throws Exception{
-        Application app=RuntimeEnvironment.getApplication();
-        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_PHONE_STATE,
-            android.Manifest.permission.READ_PHONE_NUMBERS,android.Manifest.permission.RECORD_AUDIO);
-        Shadows.shadowOf(app.getSystemService(android.app.role.RoleManager.class)).addHeldRole("android.app.role.DIALER");
+    @Test public void lostSessionOffersNothingAndCallsRing()throws Exception{
         try{
-            UsbTrial old=armed();
-            Line line=incoming();
+            Application app=phone();
+            UsbTrial old=ready(new Lender());
+            Line line=incoming();headset(Calls.service);
             DeviceChecks previous=new DeviceChecks(Calls.service,Calls.current);
             assertEquals("",previous.missing(true));
-            assertTrue(Capabilities.inspect(app).session);
-            // Model the loss of instrumentation on process exit or reboot. A retained reference
-            // must fail even if the old clock, role and permit still look favorable.
+            assertEquals("Send to voicemail",Calls.service.mail.label(Calls.current));
+            // Loss of the process or a reboot. A retained reference must fail.
             UsbTrial.live=null;
-            assertFalse(Capabilities.inspect(app).session);
-            assertTrue(previous.missing(true).contains("No USB"));
-            assertTrue(new DeviceChecks(Calls.service,Calls.current).missing(true).contains("No USB"));
+            assertFalse(Voicemail.ready());
+            assertTrue(previous.missing(true).contains("No voicemail session"));
+            assertEquals("",Calls.service.mail.label(Calls.current));
             assertFalse(Calls.service.answerForMail(Calls.current));
-            assertEquals(0,line.answered);
-            assertNotSame(old,armed());
-            assertTrue(previous.missing(true).contains("No USB"));
+            assertEquals(0,line.answered);assertEquals(0,line.rejected);
+            assertEquals(Call.STATE_RINGING,line.state);
+            assertNotSame(old,ready(new Lender()));
+            assertTrue(previous.missing(true).contains("No voicemail session"));
         }finally{UsbTrial.live=null;}
     }
     @Test public void newBluetoothEndpointCannotInheritCallPlan(){
@@ -768,85 +814,108 @@ public class IrisViews {
         assertEquals(0,DeviceChecks.endpoint(out));
         assertEquals(0,line.answered);
     }
-    @Test public void oneTapAndValidatedWorkerResult()throws Exception{
-        Application app=RuntimeEnvironment.getApplication();
-        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_PHONE_STATE,
-            android.Manifest.permission.READ_PHONE_NUMBERS,android.Manifest.permission.RECORD_AUDIO);
-        Shadows.shadowOf(app.getSystemService(android.app.role.RoleManager.class)).addHeldRole("android.app.role.DIALER");
-        Shadows.shadowOf(app.getSystemService(android.os.BatteryManager.class)).setIntProperty(
-            android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY,80);
-        UsbTrial test=armed();
+    @Test public void twentyCallsInOneSession()throws Exception{
         try{
-            Line line=incoming();Calls service=Calls.service;
-            android.telecom.CallEndpoint endpoint=new android.telecom.CallEndpoint("Headset",
-                android.telecom.CallEndpoint.TYPE_BLUETOOTH,new android.os.ParcelUuid(java.util.UUID.randomUUID()));
-            CallOutputs.Option item=CallOutputs.Modern.option(endpoint);
-            service.outputs.active=item;service.outputs.options.add(item);service.outputs.modern=true;
-            try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
-                Phone p=host.get();p.onWindowFocusChanged(true);
+            Lender lender=new Lender();
+            UsbTrial test=ready(lender);
+            for(int i=0;i<20;i++){
+                Line line=incoming();Calls service=Calls.service;headset(service);
                 Call call=Calls.current;
-                assertEquals(2804,TrialStatus.status(app));
-                assertEquals("",new DeviceChecks(service,call).missing(true));
-                click(p.root,"Send to voicemail");
-                Voicemail owner=(Voicemail)service.mail;
-                CallPlan plan=ReflectionHelpers.getField(owner,"pending");assertNotNull(plan);
-                assertEquals(0,line.answered);
-                assertTrue(test.permit.recheck(call,UsbTrial.now()));
-                app.iris.domain.Catalog.Greeting g=new app.iris.domain.Catalog.Greeting();
-                g.audio="fixture";g.disclosed=true;
-                app.iris.domain.Session.Choice choice=new app.iris.domain.Session.Choice(g,"");
-                // Deliver a controlled worker result on the paused main queue without opening real audio.
-                owner.validated(p,plan,choice,null,new DeviceChecks(service,call));
-                assertEquals(1,line.answered);
-                assertNull(find(p.root,"Confirm and record reply"));
-                owner.validated(p,plan,choice,null,new DeviceChecks(service,call));
-                assertEquals(1,line.answered);
-                owner.cancel();assertSame(TrialPermit.Stage.DONE,test.permit.stage);
+                try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+                    Voicemail owner=send(host.get());
+                    assertEquals("call "+i,1,line.answered);
+                    CallPermit permit=test.permit();
+                    owner.cancel();
+                    assertSame(CallPermit.Stage.DONE,permit.stage);
+                    assertEquals(1,line.disconnected);
+                }
+                service.onCallRemoved(call);
+                assertTrue("still ready after call "+i,test.ready());
+                assertEquals(0,lender.held);
+            }
+            assertEquals(20,test.session.calls);
+            assertEquals(lender.opened,lender.closed);
+        }finally{UsbTrial.live=null;}
+    }
+    @Test public void secondCallEndsTheFirstAndKeepsRinging()throws Exception{
+        try{
+            UsbTrial test=ready(new Lender());
+            Line first=incoming();Calls service=Calls.service;headset(service);
+            try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+                send(host.get());
+                assertEquals(1,first.answered);
+                Call second=Shadow.newInstanceOf(Call.class);
+                Line waiting=Shadow.extract(second);
+                waiting.details=first.details;
+                service.onCallAdded(second);
+                assertEquals(1,first.disconnected);
+                assertEquals(0,waiting.answered);assertEquals(0,waiting.rejected);
+                assertEquals(Call.STATE_RINGING,waiting.state);
+                assertSame(CallPermit.Stage.DONE,test.permit().stage);
+                assertTrue(test.ready());
             }
         }finally{UsbTrial.live=null;}
     }
-    @Test public void resumeAndDelayedTelecomBinding()throws Exception{
+    @Test public void lockedScreenOffStillAnswersAndStays()throws Exception{
+        try{
+            UsbTrial test=ready(new Lender());
+            Application app=RuntimeEnvironment.getApplication();
+            Shadows.shadowOf(app.getSystemService(android.app.KeyguardManager.class)).setIsDeviceLocked(true);
+            Line line=incoming();headset(Calls.service);
+            try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+                Voicemail owner=send(host.get());
+                assertEquals(1,line.answered);
+                // The screen switching off no longer ends voicemail.
+                host.pause().stop();
+                assertTrue(owner.owns(Calls.current));
+                assertSame(CallPermit.Stage.RUNNING,test.permit().stage);
+                assertEquals(2804,TrialStatus.status(app));
+                owner.cancel();
+            }
+        }finally{UsbTrial.live=null;}
+    }
+    @Test public void answerAlwaysWinsAndTheSessionStays()throws Exception{
         try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
             flush();
             Main m=host.get();m.mail.ready=true;m.mail.failed=false;
-            UsbTrial test=armed();VoicemailScreens.opened(m);
+            UsbTrial test=ready(new Lender());
+            VoicemailScreens.opened(m);
             assertEquals(2803,TrialStatus.status(m));
             host.pause();advance(1600);
-            assertSame(TrialPermit.Stage.ARMED,test.permit.stage);
             Line line=incoming();
-            assertSame(TrialPermit.Stage.BOUND,test.permit.stage);
             Calls.service.onCallAdded(Calls.current);
             assertEquals(1,Calls.service.active.size());
             Calls.service.respond(Calls.current,true,null);
-            assertEquals(1,line.answered);assertSame(TrialPermit.Stage.DONE,test.permit.stage);
-            assertFalse(test.permit.completed);assertEquals(2805,TrialStatus.status(m));
+            assertEquals(1,line.answered);
+            assertFalse(Calls.service.answerForMail(Calls.current));
+            assertSame(SessionPermit.Stage.READY,test.session.stage);
+            assertNull(test.permit());
         }finally{UsbTrial.live=null;}
     }
-    @Test public void redactedTimelineAndReleasedPreflight()throws Exception{
-        UsbTrial test=armed();
+    @Test public void redactedTimeline()throws Exception{
+        Application app=RuntimeEnvironment.getApplication();
         try{
-            Application app=RuntimeEnvironment.getApplication();
-            test.report=new TrialReport(app,test.permit);
-            test.permit.observe(test.report::event);
-            test.event("One-call instrumentation started");
+            UsbTrial test=ready(new Lender());
+            test.report=new TrialReport(app,test);
+            test.session.observe(test.report::event);
+            test.event("Voicemail session started");
             test.event("private fixture 654321");
             test.report.mark("Beep completed");
             test.report.mark("First authorized frame");
-            test.permit.end("Waiting for incoming call expired");
+            test.session.end("Android session connection was lost");
             String detail=TestPanel.diagnostics(new DeviceChecks(app),test);
-            assertTrue(detail.contains("Active test session · No"));
-            assertTrue(detail.contains("Released · authorized at preflight only"));
-            assertTrue(detail.contains("Waiting for incoming call expired"));
+            assertTrue(detail.contains("Ready for the next call · No"));
+            assertTrue(detail.contains("Session · ENDED"));
             assertFalse(detail.contains("123456"));
             String history=test.report.lines();
-            assertTrue(history.contains("handoff") && history.contains("UTC") && history.contains("ARMED"));
-            assertTrue(test.report.lastFailure.contains("Waiting for incoming call expired"));
+            assertTrue(history.contains("handoff") && history.contains("UTC"));
+            assertTrue(test.report.lastFailure.contains("connection was lost"));
             assertFalse(history.contains("fixture"));assertFalse(history.contains("654321"));
             TrialReport.IO.submit(()->{}).get();
             assertTrue(TrialReport.store(app).getBoolean("ended",false));
             UsbTrial.live=null;
-            assertFalse(test.permit.bind(new Object(),UsbTrial.now()));
-        }finally{UsbTrial.live=null;}
+            assertNull(test.session.call(UsbTrial.now(),1,true));
+        }finally{UsbTrial.live=null;TrialReport.store(app).edit().clear().commit();}
     }
     @Test public void navigation() throws Exception {
         try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
@@ -870,11 +939,12 @@ public class IrisViews {
         Line line=incoming();
         try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
             Phone p=host.get();
-            assertNotNull(find(p.root,"Send to voicemail"));
+            // No session, so no button that could not work.
+            assertNull(find(p.root,"Send to voicemail"));
             snapshot(p.stage,"Iris-Incoming");
             p.onWindowFocusChanged(true);
             assertTrue(CallPlan.eligible(Calls.current));
-            click(p.root,"Send to voicemail");
+            Calls.service.mail.request(p,Calls.current,true);
             assertNotNull(ShadowToast.getTextOfLatestToast());
             assertEquals(0,line.answered);assertEquals(0,line.rejected);
             assertEquals(Call.STATE_RINGING,line.state);

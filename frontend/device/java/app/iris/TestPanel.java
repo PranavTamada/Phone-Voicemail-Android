@@ -7,9 +7,9 @@ import android.os.*;
 import android.view.View;
 import android.widget.*;
 import java.lang.ref.WeakReference;
-import static app.iris.TrialPermit.Stage.*;
+import static app.iris.SessionPermit.Stage.*;
 
-/** Secure developer status sheet. No test can be launched from the app. */
+/** The secure voicemail status sheet. A session can only be started from the PC. */
 final class TestPanel {
     private static WeakReference<AlertDialog> current=new WeakReference<>(null);
     private final Main main;
@@ -32,29 +32,19 @@ final class TestPanel {
     }
     static void pause(Main m){
         AlertDialog dialog=current.get();
-        if(dialog==null || !dialog.isShowing() || dialog.getOwnerActivity()!=m)return;
-        dialog.dismiss();
-        UsbTrial t=UsbTrial.live;
-        if(t==null)return;
-        // Waiting has no held permission or audio. A Telecom handoff is not a cancellation.
-        // The ringing UI must own focus and receive the deliberate Send action.
-        if(t.permit.stage==ARMED)t.event("Readiness paused while waiting for Telecom");
-        else if(t.permit.stage.ordinal()<ARMED.ordinal() && !m.isChangingConfigurations())
-            t.permit.end("Setup screen closed");
+        // Closing the sheet changes nothing about the session. An unapproved one simply expires.
+        if(dialog!=null && dialog.isShowing() && dialog.getOwnerActivity()==m)dialog.dismiss();
     }
     static String yes(boolean value){return value?"Yes":"No";}
     static String route(int endpoint){return endpoint==1?"Earpiece":endpoint==2?"Bluetooth":endpoint==3?"Wired":"Unverified";}
     static String status(UsbTrial t){
-        if(t==null)return "No instrumentation session. Use preflight on the PC for a no-call test.";
-        TrialPermit p=t.permit;
-        switch(p.stage){
-            case APPROVAL:return "Match the code and mode on your PC. Keep USB connected.";
-            case UNPLUG:return t.offPower?"Checking stable power loss…":"Unplug USB now. Keep Iris open.";
-            case CHECKING:return "Checking greetings and temporary access…";
-            case ARMED:return "Ready for one incoming test call. Stay unlocked and unplugged. Audio requires a call.";
-            case BOUND:return "Incoming call linked. Tap Send to voicemail only with consent.";
-            case RUNNING:return "One-call test in progress";
-            default:return "Test ended · "+SafeReasons.filter(p.result);
+        if(t==null)return "Voicemail off. Connect to the PC to start it.";
+        switch(t.session.stage){
+            case APPROVAL:return "Match the code with your PC, then start voicemail. Keep USB connected.";
+            case CHECKING:return "Checking temporary access… Keep the phone idle.";
+            case READY:return t.ready()?"Voicemail ready. You can unplug. It stays on until you stop it or the phone restarts.":
+                "Voicemail session is not responding. Stop it and start again from the PC.";
+            default:return "Session ended · "+SafeReasons.filter(t.session.result);
         }
     }
     static String diagnostics(DeviceChecks checks,UsbTrial test){
@@ -68,24 +58,23 @@ final class TestPanel {
             int power=checks.power();
             out.append("\nUSB power · ").append(power<0?"Unverified":power==0?"Disconnected":
                 (power&BatteryManager.BATTERY_PLUGGED_USB)!=0?"Connected":"Other external power");
-            out.append("\nInstrumentation · ").append(test==null?"Inactive":test.permit.stage.name());
-            TrialPermit p=test==null?null:test.permit;
-            boolean live=test!=null && test==UsbTrial.live && p.stage!=DONE && p.until>UsbTrial.now();
-            boolean armed=live && p.stage.ordinal()>=ARMED.ordinal() && !p.diagnostic;
-            out.append("\nActive test session · ").append(yes(live));
-            out.append("\nCall eligibility · ").append(armed?"Session valid · verify route and caller":"Unavailable");
+            SessionPermit s=test==null?null:test.session;
+            CallPermit p=test==null?null:test.permit();
+            boolean live=test!=null && test.ready();
+            out.append("\nSession · ").append(s==null?"Inactive":s.stage.name());
+            out.append("\nReady for the next call · ").append(yes(live));
+            if(s!=null)out.append("\nCalls handled this session · ").append(s.calls);
             if(p!=null){
-                out.append("\nRequested · ").append(route(p.endpoint)).append(p.replies?" with reply":" greeting only");
-                out.append("\nExpiry · ").append(live?((p.until-UsbTrial.now()+999)/1000)+" s":
-                    p.result.contains("expired")||p.result.contains("timed out")?"Expired":"Ended");
+                out.append("\nLast call · ").append(route(p.endpoint)).append(p.replies?" with reply":" greeting only");
+                out.append(" · ").append(p.stage.name());
             }
             out.append("\nMODIFY_PHONE_STATE · ").append(access(checks.granted(DeviceChecks.TX),live,p,false));
             out.append("\nCAPTURE_AUDIO_OUTPUT · ").append(access(checks.granted(DeviceChecks.RX),live,p,true));
             if(p!=null){
-                out.append("\nLast permission probes only · greeting ").append(yes(p.verifiedTX));
+                out.append("\nLast permission probes · greeting ").append(yes(p.verifiedTX));
                 out.append(" / reply ").append(p.replies?yes(p.verifiedRX):"Not requested");
-                out.append("\nCleanup · ").append(p.cleanup);
             }
+            if(s!=null)out.append("\nCleanup · ").append(s.cleanup);
             int count=Readiness.candidates(checks,2);
             out.append("\nBluetooth call devices · ").append(count<0?"Unverified":String.valueOf(count));
             Calls service=Calls.service;
@@ -93,12 +82,12 @@ final class TestPanel {
                 route(DeviceChecks.endpoint(service.outputs)));
             out.append("\nDelivery and caller downlink · Unverified until physical test");
             out.append("\n").append(status(test));
-            String missing=checks.ordinary(p==null || p.replies);
+            String missing=checks.ordinary(true);
             if(!missing.isEmpty())out.append("\n").append(missing);
         }catch(RuntimeException denied){out.append("\nAndroid status query denied");}
         return out.toString();
     }
-    private static String access(boolean granted,boolean live,TrialPermit p,boolean input){
+    private static String access(boolean granted,boolean live,CallPermit p,boolean input){
         if(p!=null && p.cleanupFailed)return "Cleanup unverified · current grant "+yes(granted);
         if(granted)return live && p.held(input)?"Currently authorized · live scope":"Granted to process";
         if(p!=null && (input?p.verifiedRX:p.verifiedTX))return "Released · authorized at preflight only";
@@ -127,7 +116,7 @@ final class TestPanel {
         scanning=true;
         run.setText("Checking…");
         MailStore.IO.execute(()->{
-            Readiness r=Readiness.inspect(main,test==null || test.permit.replies);
+            Readiness r=Readiness.inspect(main);
             SharedPreferences memory=TrialReport.store(main);
             String history=memory.getString("history",""),last=memory.getString("failure","");
             boolean interrupted=!history.isEmpty() && !memory.getBoolean("ended",false) && test==null;
@@ -165,20 +154,18 @@ final class TestPanel {
         if(!dialog.isShowing() || main.isFinishing())return;
         if(test!=UsbTrial.live){dialog.dismiss();return;}
         state.setText(status(test));report.setText(detail());
-        if(test!=null && test.permit.stage==DONE)dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText("Close test");
-        if(approve!=null)approve.setVisibility(test.permit.stage==APPROVAL?View.VISIBLE:View.GONE);
+        if(test!=null && test.session.stage==ENDED)dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText("Close");
+        if(approve!=null)approve.setVisibility(test.session.stage==APPROVAL?View.VISIBLE:View.GONE);
         handler.removeCallbacks(tick);handler.postDelayed(tick,1000);
     }
     private void open(){
         if(test!=null){
-            text("USB "+test.ticket+"  ·  "+route(test.permit.endpoint),19,main.V);
-            text(test.permit.diagnostic?"No-call preflight. No call will be armed.":test.permit.replies?
-                "Authorize only with both parties’ consent. Send to voicemail will play the reviewed greeting and record one reply.":
-                "One greeting-only call. No reply recording.",15,main.SUB);
+            text("USB "+test.ticket,19,main.V);
+            text("After you start it, Send to voicemail answers a call with your greeting. A reply is recorded only when the greeting says so.",15,main.SUB);
         }
         state=text("",16,main.INK);
         if(test!=null){
-            approve=main.button(test.permit.diagnostic?"Authorize no-call check":"Authorize one trial",()->{
+            approve=main.button("Start voicemail",()->{
                 if(main.mail.lock.open && main.mail.resumed)test.approve();
                 refresh();
             });
@@ -188,12 +175,12 @@ final class TestPanel {
         main.put(body,main.button("Copy Diagnostics",()->copy(false)),52);
         main.put(body,main.button("Copy last voicemail failure",()->copy(true)),52);
         report=text("",14,main.SUB);
-        AlertDialog.Builder builder=main.sheet().setTitle("Device readiness").setView(main.scroll(body));
+        AlertDialog.Builder builder=main.sheet().setTitle("Voicemail").setView(main.scroll(body));
         if(test!=null){
-            if(main.mail.failed)test.permit.end("Private library unavailable");
+            if(main.mail.failed)test.session.end("Private library unavailable");
             test.visible=true;
-            builder.setNegativeButton("Cancel test session",(dialog,which)->test.cancel());
-            builder.setCancelable(false);
+            builder.setNegativeButton("Stop voicemail",(dialog,which)->test.stop("Stopped by owner"));
+            builder.setPositiveButton("Close",null);
         }else{
             builder.setNegativeButton("Close",null);
             if(!checks.dialer())builder.setPositiveButton("Phone settings",(dialog,which)->main.setup());
@@ -202,7 +189,7 @@ final class TestPanel {
                     Manifest.permission.READ_PHONE_STATE,Manifest.permission.READ_PHONE_NUMBERS,Manifest.permission.RECORD_AUDIO},87));
         }
         dialog=builder.show();dialog.setOwnerActivity(main);current=new WeakReference<>(dialog);
-        if(test!=null)dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if(test!=null && test.session.stage!=READY)dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         dialog.setOnDismissListener(d->{
             handler.removeCallbacksAndMessages(null);
             if(test!=null)test.visible=false;

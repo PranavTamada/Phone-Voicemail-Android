@@ -1,8 +1,8 @@
 package app.iris;
 
-/** One foreground approval, one deadline, one incoming identity. Never serialized. */
-final class TrialPermit {
-    enum Stage { APPROVAL, UNPLUG, CHECKING, ARMED, BOUND, RUNNING, DONE }
+/** Temporary access for one incoming call inside a checked session. Never reused or serialized. */
+final class CallPermit {
+    enum Stage { ARMED, BOUND, RUNNING, DONE }
     interface Platform {
         boolean granted(boolean input);
         boolean available(boolean input);
@@ -10,64 +10,35 @@ final class TrialPermit {
         void close();
     }
     final int endpoint;
-    final boolean replies,diagnostic;
-    volatile boolean diagnosticPassed;
+    final boolean replies;
     private java.util.function.Consumer<String> observer=ignored->{};
     synchronized void observe(java.util.function.Consumer<String> output){observer=output;}
     private void event(String message){observer.accept(message);}
-    volatile Stage stage=Stage.APPROVAL;
+    volatile Stage stage=Stage.ARMED;
     volatile String result="",cleanup="No temporary access used";
     volatile long until;
     volatile boolean verifiedTX,verifiedRX,cleanupFailed,completed;
-    private long off=-1,rechecked=-1;
+    private long rechecked=-1;
     private Object owner;
-    private Platform platform;
+    private final Platform platform;
     private int held;
     private boolean temporary,transmitted,receiving;
 
-    TrialPermit(long now,int endpoint,boolean replies){
-        this(now,endpoint,replies,false);
-    }
-    TrialPermit(long now,int endpoint,boolean replies,boolean diagnostic){
-        this.diagnostic=diagnostic;this.endpoint=endpoint;this.replies=replies;until=now+120000;
-    }
-    synchronized boolean approve(long now){
-        if(stage!=Stage.APPROVAL || expired(now))return false;
-        until=now+90000;stage=Stage.UNPLUG;event("Owner authorized setup");return true;
-    }
-    synchronized boolean unplug(long now,boolean unpowered){
-        if(stage!=Stage.UNPLUG || expired(now))return false;
-        if(!unpowered){off=-1;return false;}
-        if(off<0)off=now;
-        if(now-off<3000)return false;
-        stage=Stage.CHECKING;event("Power disconnected for three seconds");return true;
+    CallPermit(long now,int endpoint,boolean replies,Platform platform){
+        this.endpoint=endpoint;
+        this.replies=replies;
+        this.platform=platform;
+        until=now+60000;
     }
     private boolean expired(long now){
         if(stage!=Stage.DONE && now>=until){
-            switch(stage){
-                case APPROVAL:end("Owner approval timed out");break;
-                case UNPLUG:case CHECKING:end("Unplug or setup check timed out");break;
-                case ARMED:end("Waiting for incoming call expired");break;
-                case BOUND:end("Bound ringing call expired");break;
-                default:end("Call audio deadline expired");
-            }
+            end(stage==Stage.RUNNING?"Call audio deadline expired":"Bound ringing call expired");
         }
         return stage==Stage.DONE;
     }
-    synchronized void poll(long now,boolean unpowered){
-        if(expired(now))return;
-        if(stage.ordinal()>=Stage.CHECKING.ordinal() && !unpowered)end("Power reconnected");
-    }
-    synchronized void verify(Platform driver,long now)throws Exception{
-        if(stage!=Stage.CHECKING || expired(now))throw new IllegalStateException();
-        platform=driver;
-        probe();
-        if(diagnostic){
-            diagnosticPassed=true;end("No-call checks passed. No call was armed.");return;
-        }
-        if(stage==Stage.CHECKING){until=now+180000;stage=Stage.ARMED;event("Waiting for one incoming call");}
-    }
-    private void probe()throws Exception{
+    synchronized void poll(long now){expired(now);}
+    /** Borrows each needed permission once and gives it back before anything else happens. */
+    synchronized void probe()throws Exception{
         verifiedTX=verifiedRX=false;
         try(AutoCloseable ignored=acquire(false)){}
         verifiedTX=true;event("Greeting probe passed and closed");
@@ -76,7 +47,7 @@ final class TrialPermit {
             verifiedRX=true;event("Reply probe passed and closed");
         }
     }
-    // A previous unplug check cannot by itself authorize pickup. Revalidate on the worker.
+    // Nothing checked earlier can by itself authorize pickup. Check again on the worker.
     synchronized boolean recheck(Object call,long now)throws Exception{
         if(stage!=Stage.BOUND || rechecked>=0 || !valid(call,now))return false;
         probe();rechecked=now;
