@@ -9,12 +9,12 @@ import java.util.function.Consumer;
 
 /** Synthesize to a private scratch file. Never invoke speak() for a greeting. */
 final class OfflineVoice {
-    private final Main m;
+    private final MailStore store;
     private TextToSpeech engine;
     private int sequence;
     private File scratch;
     final Handler timer=new Handler(Looper.getMainLooper());
-    OfflineVoice(Main m){this.m=m;}
+    OfflineVoice(MailStore store){this.store=store;}
     static boolean select(TextToSpeech engine){
         try{
             Voice best=null;
@@ -29,27 +29,27 @@ final class OfflineVoice {
     void stop(){
         sequence++;timer.removeCallbacksAndMessages(null);
         if(engine!=null){engine.shutdown();engine=null;}
-        File tmp=scratch;scratch=null;if(tmp!=null)LocalMail.IO.execute(tmp::delete);
+        File tmp=scratch;scratch=null;if(tmp!=null)MailStore.IO.execute(tmp::delete);
     }
     void fail(int request){
-        if(request==sequence){stop();m.toast("Install an offline voice for your device language and retry.");}
+        if(request==sequence){stop();store.notice("Install an offline voice for your device language and retry.");}
     }
     void generate(String text,Consumer<app.iris.data.PcmFile.Item> done){
         stop();int request=sequence;
-        m.toast("Preparing offline voice…");
+        store.notice("Preparing offline voice…");
         timer.postDelayed(()->fail(request),30000);
-        engine=new TextToSpeech(m,status->m.runOnUiThread(()->{
+        engine=new TextToSpeech(store.context,status->timer.post(()->{
             if(sequence!=request)return;
             if(status!=TextToSpeech.SUCCESS || !select(engine)){fail(request);return;}
-            m.mail.run(()->File.createTempFile("iris-tts-",".wav",m.getCacheDir()),file->{
-                if(request!=sequence){LocalMail.IO.execute(file::delete);return;}
+            store.run(()->File.createTempFile("iris-tts-",".wav",store.context.getCacheDir()),file->{
+                if(request!=sequence){MailStore.IO.execute(file::delete);return;}
                 scratch=file;
                 engine.setOnUtteranceProgressListener(new UtteranceProgressListener(){
                     public void onStart(String id){}
-                    public void onError(String id){m.runOnUiThread(()->fail(request));}
+                    public void onError(String id){timer.post(()->fail(request));}
                     public void onDone(String id){
-                        m.mail.run(()->new GreetingAudio().convert(m,Uri.fromFile(file)),audio->{
-                            if(request==sequence){stop();done.accept(audio);}else m.mail.discard(audio);
+                        store.run(()->new GreetingAudio().convert(store.context,store.vault,Uri.fromFile(file)),audio->{
+                            if(request==sequence){stop();done.accept(audio);}else store.discard(audio);
                         },()->fail(request));
                     }
                 });

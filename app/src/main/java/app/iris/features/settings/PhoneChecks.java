@@ -63,7 +63,7 @@ final class PhoneChecks {
         button(body,"Review authorization requirements",()->requirements(m));
         button(body,"Voicemail availability",()->run(Action.AVAILABILITY));
         button(body,"Review last failure",()->run(Action.HISTORY));
-        button(body,"Advanced audio diagnostics",()->Capabilities.show(m));
+        button(body,"Advanced audio diagnostics",()->Diagnostics.show(m));
         button(body,"Copy Diagnostics",()->run(Action.COPY));
         m.gap(body,10);m.wrap(body,"The copy includes the phone model, software version and check results. It excludes personal content.",14,m.SUB);
         dialog=m.sheet().setTitle("Phone diagnostics").setView(m.scroll(body)).setPositiveButton("Done",null).create();
@@ -75,7 +75,7 @@ final class PhoneChecks {
         int request=++generation;
         busy=true;check.setText("Checking…");
         if(action==Action.CHECK)status.setText("Reading this phone…");
-        m.mail.run(()->Capabilities.inspect(m),c->{
+        m.mail.run(()->Capabilities.inspect(m,m.mail),c->{
             if(request!=generation || !visible())return;
             busy=false;check.setText("Check compatibility");
             status.setText(c.summary());
@@ -96,7 +96,7 @@ final class PhoneChecks {
                 case ROUTES:detail("Audio routes",c.routes());break;
                 case HISTORY:detail("Failure and cleanup",c.failures()+"\n\nPast results cannot authorize a call.");break;
                 case AVAILABILITY:availability(c);break;
-                case COPY:Capabilities.copy(m,c.report());break;
+                case COPY:Diagnostics.copy(m,c.report());break;
                 default:break;
             }
         },()->{

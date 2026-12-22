@@ -16,12 +16,13 @@ final class PcmPlayer {
         void stopped(boolean completed,String error);
     }
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
-    final Main m;
-    AudioManager manager(){return m.getSystemService(AudioManager.class);}
+    final MailStore store;
+    final PrivatePlayback gate;
+    AudioManager manager(){return store.context.getSystemService(AudioManager.class);}
     final Handler main=new Handler(Looper.getMainLooper());
     private volatile Job active;
     static volatile String last="No local playback yet";
-    PcmPlayer(Main m){this.m=m;}
+    PcmPlayer(MailStore store,PrivatePlayback gate){this.store=store;this.gate=gate;}
     boolean playing(){return active!=null;}
     void stop(){if(active!=null)active.end(false,"");}
     static boolean allowed(AudioDeviceInfo d,boolean greeting){
@@ -30,7 +31,7 @@ final class PcmPlayer {
             d.getType()==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER;
     }
     void start(String id,AudioDeviceInfo selected,boolean greeting,long startMs,float speed,Listener listener){
-        m.mail.playback.stop();
+        gate.stop();
         Job job=new Job(id,selected,greeting,startMs,speed,listener);
         active=job;
         IO.execute(job);
@@ -65,7 +66,7 @@ final class PcmPlayer {
             }
             if(!error.isEmpty()){
                 last=error;
-                if(greeting)LocalFailures.save(m,app.iris.domain.Setup.Failure.PLAYBACK);
+                if(greeting)LocalFailures.save(store.context,app.iris.domain.Setup.Failure.PLAYBACK);
             }
             listener.stopped(completed,error);
         }
@@ -74,16 +75,16 @@ final class PcmPlayer {
                 allowed(actual,greeting) && actual.isSink();
         }
         boolean safe(){
-            return active==this && m.mail.playback.safe() && (greeting || PrivatePlayback.earpiece(selected) ||
+            return active==this && gate.safe() && (greeting || PrivatePlayback.earpiece(selected) ||
                 PrivatePlayback.uniquePrivateId(manager)==selected.getId());
         }
         public void run(){
             byte[] buffer=new byte[8192];
             boolean complete=false;
-            try(PcmFile.Source src=m.mail.vault.source(id)){
+            try(PcmFile.Source src=store.vault.source(id)){
                 problem="Unlock Iris and finish calls before playing audio.";
                 if(active!=this)return;
-                if(!m.mail.playback.safe())throw new IllegalStateException();
+                if(!gate.safe())throw new IllegalStateException();
                 problem=greeting?"Choose an available output and try again.":"Connect one private headset or choose the earpiece.";
                 if(!allowed(selected,greeting) || selected.getId()<=0 || !safe())throw new IllegalStateException();
                 problem="Pause other media and open Iris to grant playback focus.";

@@ -68,7 +68,7 @@ final class GreetingLibrary {
         if(pendingName==null)return;
         String id=pendingId,name=pendingName;pendingName=pendingId=null;
         m.toast("Decoding greeting…");
-        mail.run(()->new GreetingAudio().convert(m,uri),wav->store(name,id,"",wav),
+        mail.run(()->new GreetingAudio().convert(m,mail.vault,uri),wav->store(name,id,"",wav),
             ()->m.toast("Check free space and choose a local audio file supported by Android."));
     }
     void store(String name,String id,String legacy,PcmFile.Item wav){

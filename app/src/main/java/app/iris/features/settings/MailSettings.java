@@ -59,7 +59,7 @@ final class MailSettings {
                     catch(RuntimeException missing){m.toast("Open Android settings for Iris notifications");}
                     break;
                 case 12:compatibility();break;
-                case 13:Capabilities.show(m);break;
+                case 13:Diagnostics.show(m);break;
                 case 14:diagnostics();break;
                 case 15:mail.confirm("Change downward swipe?",c.declineToMail?"Swipe down to decline calls.":"Swipe down to request voicemail. If unavailable, the call keeps ringing. Decline still rejects it.","Change",
                     ()->mail.update(x->x.declineToMail=!x.declineToMail,this::show));break;

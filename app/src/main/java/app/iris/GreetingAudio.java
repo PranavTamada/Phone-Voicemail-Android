@@ -1,6 +1,7 @@
 package app.iris;
 
-import app.iris.data.PcmFile;
+import android.content.Context;
+import app.iris.data.*;
 import android.media.*;
 import android.net.Uri;
 import java.io.*;
@@ -11,7 +12,7 @@ final class GreetingAudio {
     final short[] buffer=new short[4096];
     int used;
     PcmFile.Writer output;
-    Main m;
+    Vault vault;
     int target,rate,channels,phase,count;
     long sum;
     void format(MediaFormat format)throws Exception{
@@ -25,7 +26,7 @@ final class GreetingAudio {
             throw new IOException();
     }
     void add(ByteBuffer data)throws Exception{
-        if(output==null)output=m.mail.vault.create(target);
+        if(output==null)output=vault.create(target);
         data.order(ByteOrder.LITTLE_ENDIAN);
         while(data.remaining()>=2*channels){
             for(int i=0;i<channels;i++)sum+=data.getShort();
@@ -37,8 +38,8 @@ final class GreetingAudio {
             }
         }
     }
-    PcmFile.Item convert(Main ctx,Uri uri)throws Exception{
-        m=ctx;
+    PcmFile.Item convert(Context ctx,Vault store,Uri uri)throws Exception{
+        vault=store;
         MediaExtractor src=new MediaExtractor();MediaCodec codec=null;
         try{
             src.setDataSource(ctx,uri,null);

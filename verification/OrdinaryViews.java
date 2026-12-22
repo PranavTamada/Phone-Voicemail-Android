@@ -23,7 +23,7 @@ public class OrdinaryViews {
     static Intent launch(){return Intent.makeMainActivity(new ComponentName(RuntimeEnvironment.getApplication(),Main.class));}
     static void settle()throws Exception{
         for(int i=0;i<3;i++){
-            LocalMail.IO.submit(()->{}).get(10,java.util.concurrent.TimeUnit.SECONDS);
+            MailStore.IO.submit(()->{}).get(10,java.util.concurrent.TimeUnit.SECONDS);
             Shadows.shadowOf(Looper.getMainLooper()).idle();
         }
     }
@@ -99,7 +99,7 @@ public class OrdinaryViews {
             Shadows.shadowOf(roles).removeHeldRole(android.app.role.RoleManager.ROLE_DIALER);
             activity.resume();settle();
             page(dialog,"Bluetooth call outputs · 0");
-            assertFalse(Capabilities.inspect(m).dialer);assertFalse(Voicemail.testing());
+            assertFalse(Capabilities.inspect(m,m.mail).dialer);assertFalse(Voicemail.testing());
         }
     }
     @After public void clean(){Calls.current=null;Calls.service=null;}
@@ -155,12 +155,12 @@ public class OrdinaryViews {
             try(PcmFile.Writer w=v.create(16000)){w.append(samples,samples.length);g.replace(w.finish(w.frames()).id,1000);}
             c.greetings.put(g.id,g);c.fallback=g.id;v.commit(c);
             m.mail.ready=true;m.mail.failed=false;m.mail.publish(c,true);
-            Capabilities snapshot=Capabilities.inspect(m);
+            Capabilities snapshot=Capabilities.inspect(m,m.mail);
             assertNull(snapshot.provider);assertTrue(snapshot.greetingOK);
             assertFalse(snapshot.report().contains(g.name));
             assertEquals(Capabilities.State.SYSTEM_AUTHORIZATION,snapshot.tx);
             assertEquals(Capabilities.State.SYSTEM_AUTHORIZATION,snapshot.rx);
-            Capabilities.show(m);settle();
+            Diagnostics.show(m);settle();
             AlertDialog report=ShadowAlertDialog.getLatestAlertDialog();
             report.getButton(AlertDialog.BUTTON_NEUTRAL).performClick();settle();
             ClipData clip=m.getSystemService(ClipboardManager.class).getPrimaryClip();

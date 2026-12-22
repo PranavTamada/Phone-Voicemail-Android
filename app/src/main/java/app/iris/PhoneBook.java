@@ -15,6 +15,19 @@ final class PhoneBook {
         String indian=Rules.number(number);
         return indian.isEmpty()?number:indian;
     }
+    /** Numbers of the saved Iris cards. */
+    static Set<String> saved(SharedPreferences prefs){
+        return new HashSet<>(prefs.getStringSet("people",Collections.emptySet()));
+    }
+    /** The saved card for a number, or the number itself when none or several match. */
+    static String lookup(SharedPreferences prefs,String number){
+        String candidate=null;
+        for(String id:saved(prefs))if(id.equals(number)||PhoneNumberUtils.compare(id,number)){
+            if(candidate!=null)return number;
+            candidate=id;
+        }
+        return candidate==null?number:candidate;
+    }
     static Set<String> known(Set<String> ids){
         Set<String> result=new HashSet<>();
         for(String id:ids)result.add(identity(id));

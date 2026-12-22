@@ -2,21 +2,15 @@ package app.iris;
 
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
-import android.database.ContentObserver;
-import android.provider.ContactsContract.Contacts;
 
-import android.os.Handler;
-import android.os.Looper;
-import android.database.Cursor;
-import android.provider.ContactsContract.CommonDataKinds.Phone;
-import android.telephony.PhoneNumberUtils;
 import android.widget.ListView;
 import java.util.*;
 
-final class ContactImport {
+/** The import and name-link sheets. ContactSync reads the phone. */
+final class ContactImport extends ContactSync {
     final Main m;
     boolean busy;
-    ContactImport(Main owner){m=owner;}
+    ContactImport(Main owner){super(owner);m=owner;}
 
     void open(){
         if(busy)return;
@@ -30,33 +24,26 @@ final class ContactImport {
     void read(){
         if(busy)return;
         busy=true;android.view.View loader=m.page.findViewWithTag("importer");if(loader!=null)m.fx.loading(loader);
-        Set<String> existing=PhoneBook.known(m.ids());
+        Set<String> cards=m.ids();
         new Thread(()->{
-            ArrayList<String> names=new ArrayList<>(),numbers=new ArrayList<>(),keys=new ArrayList<>();
-            boolean any=false;
-            try(Cursor c=m.getContentResolver().query(Phone.CONTENT_URI,
-                new String[]{Phone.DISPLAY_NAME,Phone.NUMBER,Phone.CONTACT_ID},null,null,Phone.DISPLAY_NAME+" COLLATE NOCASE ASC")){
-                if(c==null)throw new IllegalStateException();
-                while(c.moveToNext()){
-                    if(c.isNull(1))continue;
-                    String raw=c.getString(1);
-                    if(raw.contains(",")||raw.contains(";"))continue;
-                    String number=PhoneNumberUtils.normalizeNumber(raw);
-                    if(!number.matches("\\+?[0-9]{2,15}"))continue;
-                    any=true;
-                    if(!existing.add(PhoneBook.identity(number)))continue;
-                    String name=c.isNull(0)?"":c.getString(0).trim();
-                    names.add(name.isEmpty()?number:name);numbers.add(number);keys.add(c.getString(2));
-                }
-            }catch(Exception e){
+            List<ContactSync.Row> found;
+            try{found=ContactSync.unsaved(m,cards);}
+            catch(Exception e){
                 m.runOnUiThread(()->{busy=false;if(!m.isDestroyed())m.toast("Could not read contacts. Check Contacts permission in Settings.");});
                 return;
             }
-            final boolean found=any;
+            List<ContactSync.Row> rows=found;
             m.runOnUiThread(()->{
                 busy=false;
                 if(m.isDestroyed()||m.isFinishing()||m.tab!=1)return;
-                if(numbers.isEmpty()){m.toast(found?"All phone numbers are already in Iris.":"No phone numbers found. Check Google Contacts sync.");return;}
+                if(rows==null){m.toast("No phone numbers found. Check Google Contacts sync.");return;}
+                if(rows.isEmpty()){m.toast("All phone numbers are already in Iris.");return;}
+                ArrayList<String> names=new ArrayList<>(),numbers=new ArrayList<>(),keys=new ArrayList<>();
+                for(ContactSync.Row row:rows){
+                    names.add(row.name);
+                    numbers.add(row.number);
+                    keys.add(row.contact);
+                }
                 choose(names,numbers,keys);
             });
         },"IrisContacts").start();
@@ -98,59 +85,14 @@ final class ContactImport {
     }
 
     static final int UPDATE=73;
-    final Handler handler=new Handler(Looper.getMainLooper());
-    boolean watching,scanning,again,manualPending,visible;
-    final Runnable refresh=()->scan(false);
-    final ContentObserver observer=new ContentObserver(handler){
-        public void onChange(boolean self){schedule();}
-    };
-    boolean allowed(){return m.checkSelfPermission(android.Manifest.permission.READ_CONTACTS)==0;}
-    void schedule(){
-        handler.removeCallbacks(refresh);
-        if(visible&&watching)handler.postDelayed(refresh,450);
-    }
-    void start(){
-        visible=true;
-        if(!allowed())return;
-        if(!watching){
-            boolean linked=false;
-            for(String id:m.ids())if(m.prefs.contains(PhoneBook.link(id))){linked=true;break;}
-            if(!linked)return;
-            try{
-                m.getContentResolver().registerContentObserver(Contacts.CONTENT_URI,true,observer);
-                watching=true;
-            }catch(SecurityException ignored){return;}
-        }
-        schedule();
-    }
-    void stop(){
-        visible=false;handler.removeCallbacks(refresh);
-        if(watching){m.getContentResolver().unregisterContentObserver(observer);watching=false;}
-    }
     void updateNames(){
         if(allowed())scan(true);
         else m.requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS},UPDATE);
     }
-    void scan(boolean manual){
-        if(!allowed())return;
-        handler.removeCallbacks(refresh);
-        if(scanning){again=true;manualPending|=manual;return;}
-        Set<String> ids=m.ids();
-        if(!manual)ids.removeIf(id->!m.prefs.contains(PhoneBook.link(id)));
-        if(ids.isEmpty())return;
-        scanning=true;
-        new Thread(()->{
-            ContactNames result=null;
-            try{result=PhoneBook.query(m,PhoneBook.known(ids),null);}catch(RuntimeException ignored){}
-            ContactNames book=result;
-            handler.post(()->{
-                scanning=false;
-                if(m.isDestroyed()||m.isFinishing()||!visible)return;
-                if(book!=null&&allowed())apply(ids,book,manual);
-                else if(manual)m.toast("Could not read phone contacts. Check Contacts permission.");
-                if(again){boolean next=manualPending;again=manualPending=false;scan(next);}
-            });
-        },"IrisNameRefresh").start();
+    @Override void scanned(Set<String> ids,ContactNames book,boolean manual){
+        if(m.isDestroyed()||m.isFinishing())return;
+        if(book!=null)apply(ids,book,manual);
+        else if(manual)m.toast("Could not read phone contacts. Check Contacts permission.");
     }
     void apply(Set<String> ids,ContactNames book,boolean manual){
         SharedPreferences.Editor edit=m.prefs.edit();
@@ -172,7 +114,7 @@ final class ContactImport {
     }
     void redraw(){
         if(m.tab==1&&m.detail==null&&m.contactList!=null)m.drawContacts();
-        else if(m.tab!=2&&m.tab!=5&&m.player==null)m.render();
+        else if(m.tab!=2&&m.tab!=5&&m.mail.playback.player==null)m.render();
     }
     void review(List<String> ids,ContactNames book){
         ids.sort(Comparator.comparing(m::name,String.CASE_INSENSITIVE_ORDER));

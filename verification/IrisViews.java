@@ -57,7 +57,7 @@ public class IrisViews {
         Calls.service=null;Calls.current=null;Calls.screen=null;Calls.session="";
     }
     static void flush() throws Exception {
-        LocalMail.IO.submit(()->{}).get(8,java.util.concurrent.TimeUnit.SECONDS);
+        MailStore.IO.submit(()->{}).get(8,java.util.concurrent.TimeUnit.SECONDS);
         Shadows.shadowOf(Looper.getMainLooper()).idle();
     }
     static void advance(long ms) throws Exception {
@@ -146,7 +146,7 @@ public class IrisViews {
             assertNotNull(find(local.getWindow().getDecorView(),"Play"));
             local.dismiss();
             click(m.page,"Play voicemail");flush();
-            assertNull("No private endpoint in this test",m.player);
+            assertNull("No private endpoint in this test",m.mail.playback.player);
             assertFalse(m.read(m.selected));
             String id=m.selected.local.id;
             m.tab=1;m.detail=caller;m.render();
@@ -265,7 +265,7 @@ public class IrisViews {
             java.util.Arrays.fill(wav,44,wav.length,(byte)5);
             String id=app.iris.domain.Catalog.id();
             mail.message("","Voicemail",wav,id,()->mail.inbox.open("l"+id),()->fail("storage"));flush();
-            PrivatePlayback playback=mail.playback;
+            ListenChoice playback=mail.playback;
 
             // The loudspeaker alone is never offered.
             outputs(m,speaker);click(m.page,"Play voicemail");

@@ -20,10 +20,10 @@ final class InboxTools {
         });
     }
     void sort(){
-        m.messages.sort(Comparator.comparing((Main.Message row)->row.local==null || !row.local.pinned)
+        m.messages.sort(Comparator.comparing((InboxItem row)->row.local==null || !row.local.pinned)
             .thenComparing(row->row.date,Comparator.reverseOrder()));
     }
-    boolean matches(Main.Message row){
+    boolean matches(InboxItem row){
         if(search.isEmpty())return true;
         String fields=m.name(row.id)+" "+row.id+" "+m.source(row)+" "+android.text.format.DateFormat.format("yyyy-MM-dd MMM d",row.date);
         return fields.toLowerCase(Locale.ROOT).contains(search.toLowerCase(Locale.ROOT));
@@ -67,7 +67,7 @@ final class InboxTools {
         String id=msg.contact.isEmpty()?"Unknown":msg.contact;
         return m.name(id)+" · "+android.text.format.DateFormat.format("MMM d, h:mm a",msg.date)+" · "+m.time((msg.duration+999)/1000);
     }
-    void flag(Main.Message row,boolean played,boolean value){
+    void flag(InboxItem row,boolean played,boolean value){
         mail.update(c->{
             Message msg=c.messages.get(row.local.id);
             if(played)msg.read=value;else msg.favorite=value;
@@ -78,7 +78,7 @@ final class InboxTools {
     }
     void open(String key){
         search="";m.filter=0;
-        for(Main.Message row:m.messages)if(row.key.equals(key)){
+        for(InboxItem row:m.messages)if(row.key.equals(key)){
             m.selected=row;m.open(0);
             m.page.post(()->{
                 android.view.View panel=m.page.findViewWithTag("player");
@@ -168,7 +168,7 @@ final class InboxTools {
         for(Message msg:mail.data.inbox(id,false)){
             count++;m.item((msg.read?"":"Unread · ")+msg.label,title(msg),()->options(msg));
         }
-        for(Main.Message row:m.messages)if(row.local==null && id.equals(row.id)){
+        for(InboxItem row:m.messages)if(row.local==null && id.equals(row.id)){
             count++;m.item("Device voicemail",m.stamp(row),()->open(row.key));
         }
         if(count==0)m.wrap(m.page,"No messages from this contact yet.",14,m.SUB);

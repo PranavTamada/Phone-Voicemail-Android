@@ -30,28 +30,20 @@ public class Main extends Pages {
         mail.resumed=true;mail.lock.resume();checks.resume();
         if(!carrier.registered)carrier.opened();
     }
-    static class Message {
-        app.iris.domain.Catalog.Message local;
-        String key,id,body;long date; Uri audio;long duration;
-        Message(String key,String id,String body,long date,Uri audio,long duration){
-            this.key=key;this.id=id;this.body=body;this.date=date;this.audio=audio;this.duration=duration;
-        }
-    }
-    ArrayList<Message> messages=new ArrayList<>();
-    Message selected;
-    MediaPlayer player;
+    ArrayList<InboxItem> messages=new ArrayList<>();
+    InboxItem selected;
     int tab,filter;
     String editing,dial="";
     LinearLayout page;
     TextView unreadLabel;
     View selectedDot;
-    void markPlayed(Message m){
+    void markPlayed(InboxItem m){
         if(m.local!=null)mail.inbox.flag(m,true,true);else prefs.edit().putBoolean("read"+m.key,true).apply();
         if(selectedDot!=null){
             View dot=selectedDot;fx.run(dot,220,IrisMotion.OUT,t->{dot.setAlpha(1-t);dot.setScaleX(1-t);dot.setScaleY(1-t);},()->dot.setVisibility(View.INVISIBLE));
         }
         int count=0;
-        for(Message item:messages)if(!item.key.equals(m.key)&&!read(item)&&mail.inbox.matches(item))count++;
+        for(InboxItem item:messages)if(!item.key.equals(m.key)&&!read(item)&&mail.inbox.matches(item))count++;
         unreadLabel.setText(count==0?"Unread":"Unread  "+count);
     }
     Handler handler=new Handler(Looper.getMainLooper());
@@ -91,13 +83,13 @@ public class Main extends Pages {
         String key=selected==null?"":selected.key;
         messages.removeIf(msg->!msg.key.startsWith("v"));
         for(app.iris.domain.Catalog.Message row:mail.data.inbox(null,false)){
-            Message item=new Message("l"+row.id,row.contact.isEmpty()?"Unknown":row.contact,row.label,row.date,null,(row.duration+999)/1000);
+            InboxItem item=new InboxItem("l"+row.id,row.contact.isEmpty()?"Unknown":row.contact,row.label,row.date,null,(row.duration+999)/1000);
             item.local=row;messages.add(item);if(key.equals(item.key))selected=item;
         }
         mail.inbox.sort();
     }
-    boolean read(Message m){return m.local!=null?mail.data.messages.getOrDefault(m.local.id,m.local).read:prefs.getBoolean("read"+m.key,false);}
-    boolean saved(Message m){return m.local!=null?m.local.favorite:prefs.getBoolean("saved"+m.key,false);}
+    boolean read(InboxItem m){return m.local!=null?mail.data.messages.getOrDefault(m.local.id,m.local).read:prefs.getBoolean("read"+m.key,false);}
+    boolean saved(InboxItem m){return m.local!=null?m.local.favorite:prefs.getBoolean("saved"+m.key,false);}
     void stop(){handler.removeCallbacksAndMessages(null);mail.playback.stop();}
     public void onPause(){checks.pause();guide.pause();VoicemailScreens.paused(this);mail.onPause();super.onPause();}
     public void onDestroy(){stop();mail.lock.destroy();super.onDestroy();}
@@ -113,8 +105,8 @@ public class Main extends Pages {
     void inbox(){
         mail.inbox.header();
         LinearLayout seg=box(true);seg.setGravity(Gravity.START);
-        ArrayList<Message> show=new ArrayList<>();int count=0;
-        for(Message m:messages){
+        ArrayList<InboxItem> show=new ArrayList<>();int count=0;
+        for(InboxItem m:messages){
             if(!mail.inbox.matches(m))continue;
             if(!read(m))count++;
             if(filter==0||(filter==1?!read(m):saved(m)))show.add(m);
@@ -151,7 +143,7 @@ public class Main extends Pages {
         if(!show.contains(selected))selected=show.get(0);
         selectedDot=null;
         put(page,caption("Messages   /   "+show.size()),40);
-        for(Message m:show){
+        for(InboxItem m:show){
             if(m==selected){gap(page,6);panel(m);gap(page,8);continue;}
             LinearLayout row=box(true);pad(row,6,0);
             View dot=new View(this);dot.setBackground(bg(1,read(m)?0:V));add(row,dot,7,7,0);gap(row,8);
@@ -192,14 +184,14 @@ public class Main extends Pages {
         if(count>0)item("Missed call drafts",count+" recent numbers",()->new Replies(this).show());
         item("Mailbox options",null,this::settings);
     }
-    String stamp(Message m){
+    String stamp(InboxItem m){
         return android.text.format.DateFormat.format(android.text.format.DateUtils.isToday(m.date)?"h:mm a":"MMM d",m.date).toString();
     }
-    boolean summaryAvailable(Message m){
+    boolean summaryAvailable(InboxItem m){
         return m.local==null&&!m.body.isEmpty()&&!m.body.equals("Imported audio")&&!m.body.equals("Carrier voicemail")&&!m.body.equals("Voice message · Test");
     }
-    boolean callable(Message m){return m.id!=null&&m.id.replaceAll("[ ()-]","").matches("[+]?[0-9]{3,15}");}
-    String source(Message m){
+    boolean callable(InboxItem m){return m.id!=null&&m.id.replaceAll("[ ()-]","").matches("[+]?[0-9]{3,15}");}
+    String source(InboxItem m){
         if(m.key.startsWith("v"))return "Device voicemail";
         return (m.local.pinned?"Pinned · ":"")+m.local.label;
     }
@@ -219,7 +211,7 @@ public class Main extends Pages {
             if(done!=null)done.run();
         });
     }
-    void panel(Message m){
+    void panel(InboxItem m){
         LinearLayout card=box(false);card.setBackground(surface(Aurora.PANEL));pad(card,18,16);
         LinearLayout top=box(true);
         View face=avatar(m.id,18,26);if(callable(m)){face.setContentDescription("Edit "+name(m.id));click(face,()->edit(m.id));}
@@ -228,7 +220,7 @@ public class Main extends Pages {
         String number=callable(m)&&!name(m.id).equals(m.id)?m.id+"\n":"";
         String when=android.text.format.DateFormat.format(android.text.format.DateFormat.is24HourFormat(this)?"MMM d, HH:mm":"MMM d, h:mm a",m.date).toString();
         TextView meta=text(number+source(m)+"\n"+when,13,SUB,false);meta.setSingleLine(false);put(info,meta,-2);
-        add(top,info,0,-2,1);View more=icon("More",INK);more.setContentDescription("Message options");click(more,()->options(m));add(top,more,48,48,0);
+        add(top,info,0,-2,1);View more=icon("More",INK);more.setContentDescription("InboxItem options");click(more,()->options(m));add(top,more,48,48,0);
         put(card,top,-2);gap(card,12);
         TextView body=text(m.body,15,INK,false);body.setSingleLine(false);body.setMaxLines(3);body.setLineSpacing(dp(2),1);
         if(m.body.length()>42)click(body,()->{
@@ -272,25 +264,25 @@ public class Main extends Pages {
         card.setTag("player");put(page,card,-2);enter(card);fx.sweep(card,ui.hue);
         AudioGlyph glyph=new AudioGlyph(this);toggle.addView(glyph);
         if(m.local!=null){localPlayer(m,toggle,glyph,(VoiceTrack)seek,elapsed,total);return;}
-        Runnable icons=()->{((VoiceTrack)seek).playing=player!=null&&player.isPlaying();seek.invalidate();toggle.setContentDescription(player!=null&&player.isPlaying()?"Pause voicemail":"Play voicemail");glyph.setPlaying(player!=null&&player.isPlaying());};
+        Runnable icons=()->{((VoiceTrack)seek).playing=mail.playback.player!=null&&mail.playback.player.isPlaying();seek.invalidate();toggle.setContentDescription(mail.playback.player!=null&&mail.playback.player.isPlaying()?"Pause voicemail":"Play voicemail");glyph.setPlaying(mail.playback.player!=null&&mail.playback.player.isPlaying());};
         icons.run();
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar s,int n,boolean user){if(user)elapsed.setText(time((int)((long)n*m.duration/1000)));if(user&&player!=null&&!s.isPressed())player.seekTo((int)((long)n*player.getDuration()/1000));}
+            public void onProgressChanged(SeekBar s,int n,boolean user){if(user)elapsed.setText(time((int)((long)n*m.duration/1000)));if(user&&mail.playback.player!=null&&!s.isPressed())mail.playback.player.seekTo((int)((long)n*mail.playback.player.getDuration()/1000));}
             public void onStartTrackingTouch(SeekBar s){}
-            public void onStopTrackingTouch(SeekBar s){if(player!=null)player.seekTo((int)((long)s.getProgress()*player.getDuration()/1000));}
+            public void onStopTrackingTouch(SeekBar s){if(mail.playback.player!=null)mail.playback.player.seekTo((int)((long)s.getProgress()*mail.playback.player.getDuration()/1000));}
         });
         click(toggle,()->{
-            if(player!=null){stop();return;}
+            if(mail.playback.player!=null){stop();return;}
             mail.playback.output(m.key,output->mail.playback.play(m.audio,output,mail.inbox.speed(),seek.getProgress(),current->{
                 current.setOnCompletionListener(completed->{
-                    if(completed!=player)return;
+                    if(completed!=mail.playback.player)return;
                     seek.setProgress(0);elapsed.setText(time(0));stop();
                 });
                 markPlayed(m);icons.run();
                 seek.postOnAnimation(new Runnable(){
                     int second=-1;
                     public void run(){
-                        if(player!=current||!seek.isAttachedToWindow())return;
+                        if(mail.playback.player!=current||!seek.isAttachedToWindow())return;
                         int pos=current.getCurrentPosition(),duration=Math.max(1,current.getDuration());
                         if(!seek.isPressed()){
                             if(pos/1000!=second){second=pos/1000;fx.timeChange(elapsed,time(second));}
@@ -302,7 +294,7 @@ public class Main extends Pages {
             },icons));
         });
     }
-    void localPlayer(Message m,View toggle,AudioGlyph glyph,VoiceTrack seek,TextView elapsed,TextView remaining){
+    void localPlayer(InboxItem m,View toggle,AudioGlyph glyph,VoiceTrack seek,TextView elapsed,TextView remaining){
         PcmPlayer pcm=mail.playback.pcm;
         class Controls implements PcmPlayer.Listener,SeekBar.OnSeekBarChangeListener {
             long at;
@@ -340,7 +332,7 @@ public class Main extends Pages {
         Controls controls=new Controls();controls.icons(false);seek.setOnSeekBarChangeListener(controls);
         click(toggle,()->{if(controls.running)pcm.stop();else controls.play();});
     }
-    void options(Message m){
+    void options(InboxItem m){
         if(m.local!=null){mail.inbox.options(mail.data.messages.get(m.local.id));return;}
         String[] choices={saved(m)?"Remove from saved":"Save message",read(m)?"Mark unread":"Mark as read","Contact card","Call back","Remove from Iris"};
         LinearLayout menu=form();
@@ -358,7 +350,7 @@ public class Main extends Pages {
         }
         dlg.show();
     }
-    void removeMessage(Message m){
+    void removeMessage(InboxItem m){
         if(m.local!=null){mail.inbox.trash(Collections.singleton(m.local.id));return;}
         mail.confirm("Hide device voicemail?","The original stays with the provider.","Hide",()->{
             prefs.edit().putBoolean("hide"+m.key,true).apply();messages.remove(m);selected=null;render();

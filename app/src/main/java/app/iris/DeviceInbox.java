@@ -1,23 +1,16 @@
 package app.iris;
 
 import android.app.AlertDialog;
-import android.content.*;
-import android.database.*;
-import android.net.Uri;
-import android.os.*;
-
-import android.provider.VoicemailContract.Voicemails;
 import android.widget.*;
-import java.util.*;
-import java.io.IOException;
+import java.util.List;
 
-/** Read-only access to audio already deposited in Android's voicemail provider. */
-final class DeviceInbox {
+/** The Device voicemail sheet. CarrierInbox reads the provider. */
+final class DeviceInbox extends CarrierInbox {
     final Main m;
-    final Handler main=new Handler(Looper.getMainLooper());
-    boolean visible,registered,checking,deferred;
-    static final String ACCESS="com.android.voicemail.permission.ADD_VOICEMAIL";
-    boolean permitted(){return m.checkSelfPermission(ACCESS)==0;}
+    boolean deferred;
+    AlertDialog dialog;
+    TextView report,checkButton;
+    DeviceInbox(Main owner){super(owner);m=owner;}
     void checkNow(){
         if(!permitted()){
             m.sheet().setTitle("Voicemail access")
@@ -25,55 +18,13 @@ final class DeviceInbox {
                 .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,i)->m.requestPermissions(new String[]{ACCESS},41)).show();
         }else{observe();scan(true);}
     }
-    int generation;
-    String lastResult="";
-    AlertDialog dialog;
-    TextView report,checkButton;
-    final Runnable refresh=()->scan(false);
-    final ContentObserver changes=new ContentObserver(main){
-        public void onChange(boolean self){
-            if(!visible||!enabled())return;
-            main.removeCallbacks(refresh);main.postDelayed(refresh,600);
-        }
-    };
-    DeviceInbox(Main owner){m=owner;}
-    boolean enabled(){return m.prefs.getBoolean("sync",false);}
-    String summary(){
-        if(!m.isDialer())return "Phone role required";
-        if(!permitted())return "Tap Check now to allow voicemail access.";
-        if(checking)return "Checking Android’s inbox…";
-        if(!lastResult.isEmpty())return lastResult;
-        return enabled()?"Refresh while Iris is open":"Check for existing recordings";
-    }
-    void opened(){
-        if(visible&&enabled()&&m.isDialer()&&permitted()){
-            observe();scan(false);
-        }
-    }
-    void start(){
-        visible=true;
-        if(!m.isDialer()||!permitted()){clear();update();return;}
-        if(enabled()){observe();scan(false);}
-    }
-    void observe(){
-        if(!visible||registered||!m.isDialer()||!enabled()||!permitted())return;
-        try{
-            m.getContentResolver().registerContentObserver(Voicemails.CONTENT_URI,true,changes);
-            registered=true;
-        }catch(SecurityException ignored){}
-    }
-    void stop(){
-        visible=false;generation++;checking=false;
-        main.removeCallbacks(refresh);
-        if(registered){m.getContentResolver().unregisterContentObserver(changes);registered=false;}
-    }
-    void clear(){
+    @Override void clear(){
         if(m.messages.removeIf(a->a.key.startsWith("v"))){
             if(m.selected!=null&&m.selected.key.startsWith("v")){m.selected=null;m.stop();}
             if(m.tab==0||m.tab==4)m.render();
         }
     }
-    void update(){
+    @Override void update(){
         if(report!=null)report.setText(summary());
         if(checkButton!=null){checkButton.setEnabled(!checking);checkButton.setAlpha(checking?.5f:1f);}
     }
@@ -107,55 +58,27 @@ final class DeviceInbox {
         dialog=m.sheet().setTitle("Device voicemail").setView(sc).setPositiveButton("Done",null).show();
         dialog.setOnDismissListener(d->{report=null;checkButton=null;if(m.tab==5)m.render();});
     }
+    @Override void listed(List<InboxItem> rows){
+        if(m.isDestroyed())return;
+        String key=m.selected==null?"":m.selected.key;
+        m.messages.removeIf(a->a.key.startsWith("v"));
+        for(InboxItem row:rows){
+            m.messages.add(row);
+            if(key.equals(row.key))m.selected=row;
+        }
+        m.mail.inbox.sort();
+        displayChanges();
+    }
+    @Override void answer(String outcome){
+        if(report==null && !m.isDestroyed())m.toast(outcome);
+    }
     // Never tear down active playback when a new carrier item arrives.
     void displayChanges(){
         if(m.isDestroyed()||m.isFinishing()||!visible)return;
-        if(m.player!=null&&m.player.isPlaying()){
+        if(m.mail.playback.player!=null&&m.mail.playback.player.isPlaying()){
             if(!deferred){deferred=true;main.postDelayed(()->{deferred=false;displayChanges();},900);}
             return;
         }
         if(m.tab==0||m.tab==4||m.tab==5)m.render();
     }
-    void scan(boolean manual){
-        if(!visible||checking||!m.isDialer()||!permitted())return;
-        checking=true;update();
-        final int seq=++generation;
-        new Thread(()->{
-            List<Main.Message> list=new ArrayList<>();
-            String result;boolean ok=false;
-            try(Cursor c=m.getContentResolver().query(Voicemails.CONTENT_URI,
-                new String[]{Voicemails._ID,Voicemails.NUMBER,Voicemails.DATE,Voicemails.DURATION,Voicemails.TRANSCRIPTION,Voicemails.HAS_CONTENT},null,null,null)){
-                if(c==null)throw new IOException();
-                int pending=0;
-                while(c.moveToNext()){
-                    String k="v"+c.getLong(0);if(m.prefs.getBoolean("hide"+k,false))continue;
-                    if(c.getInt(5)==0){pending++;continue;}
-                    Uri u=ContentUris.withAppendedId(Voicemails.CONTENT_URI,c.getLong(0));
-                    String n=c.getString(1),s=c.getString(4);
-                    list.add(new Main.Message(k,n==null||n.isEmpty()?"Private":m.lookup(n),
-                            s==null||s.isEmpty()?"Carrier voicemail":s,c.getLong(2),u,c.getInt(3)));
-                }
-                ok=true;
-                if(list.isEmpty())result=pending>0?"Messages listed, but no audio is available.":"No voicemail audio available to Iris.";
-                else result=list.size()==1?"1 recording listed in Android":"Android lists "+list.size()+" recordings";
-            }catch(SecurityException e){result="Android denied access to device voicemail.";}
-            catch(Exception e){result="The device voicemail provider is unavailable.";}
-            final String outcome=result;final boolean success=ok;
-            main.post(()->{
-                if(!visible||seq!=generation||m.isDestroyed())return;
-                checking=false;lastResult=outcome;update();
-                if(success){
-                    String key=m.selected==null?"":m.selected.key;
-                    m.messages.removeIf(a->a.key.startsWith("v"));
-                    for(Main.Message v:list)if(!m.prefs.getBoolean("hide"+v.key,false)){
-                        m.messages.add(v);if(key.equals(v.key))m.selected=v;
-                    }
-                    m.mail.inbox.sort();
-                    displayChanges();
-                }else clear();
-                if(manual&&report==null)m.toast(outcome);
-            });
-        },"IrisDeviceInbox").start();
-    }
 }
-

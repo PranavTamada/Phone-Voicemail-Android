@@ -82,7 +82,7 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
                 trial=AndroidTrial.ready(service,this,plan.call,plan.route,path,plan.sim,plan.endpoint,
                     session.choice(),now+sessionDuration());
                 working=true;
-                LocalMail.IO.execute(this::perform);
+                MailStore.IO.execute(this::perform);
             }
             schedule();
         }catch(Exception failure){abort("Voicemail access was interrupted");}

@@ -9,7 +9,7 @@ final class LocalFailures {
     static void save(Context context,Failure failure){
         Context app=context.getApplicationContext();
         long when=System.currentTimeMillis();
-        LocalMail.IO.execute(()->app.getSharedPreferences("iris-local-check",0).edit()
+        MailStore.IO.execute(()->app.getSharedPreferences("iris-local-check",0).edit()
             .putString("stage",failure.name()).putLong("utc",when).apply());
     }
     static String last(Context context){

@@ -145,7 +145,7 @@ final class PhoneSetup {
         TextView result=m.text("Checking this phone…",15,m.INK,false);result.setSingleLine(false);
         result.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         m.gap(body,12);m.put(body,result,-2);
-        m.mail.run(()->Capabilities.inspect(m),snapshot->{
+        m.mail.run(()->Capabilities.inspect(m,m.mail),snapshot->{
             if(!safe() || request!=generation || !showing())return;
             String lead=step==6?(m.mail.ready?"Your offline library is ready.":"The private library needs attention.")+"\n\n":"";
             result.setText(lead+snapshot.summary());

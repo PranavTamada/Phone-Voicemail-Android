@@ -14,7 +14,6 @@ import java.nio.file.*;
 final class PhoneTools {
     final Main m;
     PhoneTools(Main owner){m=owner;}
-    static final String PUBLIC="__iris_public_announcement__";
     void settings(){
         String[] keys={"chooseSim","announce","quiet","bypass","silenceSpam","autoDnd","autoCar"};
         String[] labels={"Choose SIM before calling","Announce caller names aloud","Silence calls when status is busy","Let trusted repeat calls ring","Silence numbers marked as spam","Follow Android Do Not Disturb","Use Driving in Android car mode"};

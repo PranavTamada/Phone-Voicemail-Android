@@ -88,9 +88,9 @@ final class Voicemail extends MailControl {
             calls.getSharedPreferences("iris",0).getBoolean("privateLock",false))return;
         CallPlan plan=new CallPlan(calls,c);
         resolving=true;
-        LocalMail.IO.execute(()->{
+        MailStore.IO.execute(()->{
             Session.Choice choice=null;
-            try{choice=plan.resolve(calls,LocalMail.storage(calls),new DeviceChecks(calls,c),false);}
+            try{choice=plan.resolve(calls,MailStore.storage(calls),new DeviceChecks(calls,c),false);}
             catch(Exception ignored){/* A tap rechecks the actual caller, permissions and audio. */}
             Session.Choice result=choice;
             main.post(()->{
@@ -197,10 +197,10 @@ final class Voicemail extends MailControl {
     private void prepare(CallScreen phone,CallPlan plan){
         if(!phone.ready() || phone!=Calls.screen || !plan.current(calls)){clearRequest("Ringing screen, route or identity changed");return;}
         busy=true;render();
-        LocalMail.IO.execute(()->{
+        MailStore.IO.execute(()->{
             try{
                 DeviceChecks checks=new DeviceChecks(calls,plan.call);
-                Vault vault=LocalMail.storage(calls);
+                Vault vault=MailStore.storage(calls);
                 Session.Choice choice=plan.resolve(calls,vault,checks,true);
                 boolean authorized=false;
                 try{

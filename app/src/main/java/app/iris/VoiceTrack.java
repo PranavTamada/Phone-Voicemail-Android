@@ -30,7 +30,7 @@ final class VoiceTrack extends SeekBar {
     }
     VoiceTrack(Main m,String audio){
         super(m);base=m;setContentDescription("Seek voicemail");
-        task=LocalMail.IO.submit(()->{
+        task=MailStore.IO.submit(()->{
             try{
                 float[] bars=m.mail.vault.levels(audio,BARS);
                 post(()->{levels=bars;showBars();invalidate();});

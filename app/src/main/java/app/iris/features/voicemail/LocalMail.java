@@ -1,135 +1,46 @@
 package app.iris;
 
-import android.app.*;
-import android.content.*;
 import android.net.Uri;
-import android.os.*;
-import app.iris.core.audio.Wave;
-import app.iris.data.*;
-import app.iris.domain.Catalog;
-import app.iris.domain.Catalog.Message;
-import java.io.*;
 import java.util.*;
-import java.util.concurrent.*;
 import java.util.function.*;
 
-/** Serial transactions reload the latest committed snapshot, including across Activity recreation. */
-final class LocalMail {
-    interface Change {void apply(Catalog c) throws Exception;}
-    static final ExecutorService IO=Executors.newSingleThreadExecutor(r->new Thread(r,"IrisStore"));
+/** The voicemail pages and their sheets. MailStore owns the data. */
+final class LocalMail extends MailStore {
     final Main m;
     final GreetingLibrary greetings;
     final RuleEditor rules;
     final InboxTools inbox;
     final MailSettings settings;
-    final PrivatePlayback playback;
+    final ListenChoice playback;
     final OfflineVoice voice;
     final AppLock lock;
-    Vault vault;
-    Catalog data=new Catalog();
-    boolean ready,failed,opening;
-    volatile boolean resumed;
-    long used,free;
-    /** Damaged pending messages that were set aside. */
-    int held;
-    String warning="";
     LocalMail(Main owner) {
+        super(owner);
         m=owner;greetings=new GreetingLibrary(this);rules=new RuleEditor(this);
         inbox=new InboxTools(this);settings=new MailSettings(this);
-        playback=new PrivatePlayback(m);voice=new OfflineVoice(m);lock=new AppLock(m);
+        playback=new ListenChoice(this);voice=new OfflineVoice(this);lock=new AppLock(m);
     }
-    static Vault storage(Context context)throws Exception{
-        File dir=new File(context.getNoBackupFilesDir(),"mail");
-        File[] encrypted=dir.listFiles((parent,name)->name.endsWith(".iris") || name.endsWith(".pcm"));
-        return new Vault(dir,DeviceKey.get(encrypted!=null && encrypted.length>0));
+    @Override boolean unlocked(){return lock.open;}
+    @Override boolean gone(){return m.isDestroyed() || m.isFinishing();}
+    @Override void notice(String message){m.toast(message);}
+    @Override void opened(){lock.deliver();}
+    @Override void openFailed(){
+        m.render();
+        if(lock.open && resumed)lock.deliver();
     }
-    void open(){
-        if(ready||opening)return;
-        opening=true;failed=false;
-        run(()->{
-            vault=storage(m);vault.recover();
-            Catalog c=vault.load();vault.clean(c);
-            File[] scratch=m.getCacheDir().listFiles();
-            if(scratch!=null)for(File file:scratch)
-                if(file.getName().matches("iris-tts-.*[.]wav") && file.lastModified()<System.currentTimeMillis()-60000)file.delete();
-            warning=LegacyMail.migrate(m,c,vault);
-            if(c.expire(System.currentTimeMillis()))vault.commit(c);
-            return snapshot(c);
-        },c->{
-            opening=false;ready=true;publish(c,true);
-            lock.deliver();
-        },()->{opening=false;failed=true;m.render();if(lock.open && resumed)lock.deliver();});
-    }
-    void reload(){
-        run(()->{
-            Catalog c=vault.load();
-            if(c.expire(System.currentTimeMillis()))vault.commit(c);
-            return snapshot(c);
-        },c->publish(c,true),()->{failed=true;ready=false;m.render();});
-    }
-    Catalog snapshot(Catalog c){
-        held=vault.quarantined();
-        used=vault.bytes();free=m.getNoBackupFilesDir().getUsableSpace();return c;
-    }
-    void publish(Catalog c,boolean redraw){
-        data=c;
-        m.prefs.edit().putBoolean("declineToMail",Voicemail.device() && c.voicemailEnabled && c.declineToMail).apply();
+    @Override void reloadFailed(){m.render();}
+    @Override void published(boolean redraw){
         m.load();
         if(redraw && m.tab!=2)m.render();
         m.guide.changed();
     }
-    boolean available(){
-        if(ready && lock.open)return true;
+    @Override void unavailable(){
         if(failed)m.sheet().setTitle("Private library unavailable").setMessage("Unlock the device and check available storage. Existing files have been kept.")
             .setNegativeButton("Close",null).setPositiveButton("Retry",(d,i)->open()).show();
         else m.toast("Opening private library…");
-        return false;
-    }
-    <T> void run(Callable<T> job,Consumer<T> done,Runnable error){
-        IO.execute(()->{
-            try{
-                T result=job.call();
-                m.runOnUiThread(()->{
-                    if(!m.isDestroyed()&&!m.isFinishing())done.accept(result);
-                    else if(result instanceof PcmFile.Item)discard((PcmFile.Item)result);
-                    else if(result instanceof Closeable)IO.execute(()->{
-                        try{((Closeable)result).close();}catch(IOException ignored){}
-                    });
-                });
-            }catch(Exception e){
-                m.runOnUiThread(()->{if(!m.isDestroyed()&&!m.isFinishing())error.run();});
-            }
-        });
-    }
-    void update(Change edit,Runnable done){update(edit,true,done,()->m.toast("Could not save. Check storage and permissions."));}
-    void update(Change edit,boolean redraw,Runnable done,Runnable error){
-        if(!available())return;
-        run(()->{
-            Catalog c=vault.load();
-            try{edit.apply(c);vault.commit(c);return snapshot(c);}
-            catch(Exception e){vault.clean(vault.load());throw e;}
-        },c->{publish(c,redraw);if(done!=null && resumed && lock.open)done.run();},error);
-    }
-    void message(String contact,String label,byte[] bytes,String id,Runnable done,Runnable error) {
-        update(c->{
-            if(c.messages.containsKey(id))throw new IOException();
-            Message msg=new Message();msg.id=id;msg.contact=contact;msg.label=label;
-            msg.duration=Wave.millis(bytes);msg.audio=vault.store(bytes);c.messages.put(id,msg);
-        },true,done,error);
-    }
-    void discard(PcmFile.Item item){
-        if(item!=null)IO.execute(()->{try{vault.discard(item.id);}catch(IOException ignored){}});
     }
     void importAudio(String contact,Uri uri){
-        if(!available())return;
-        m.toast("Reading audio…");
-        run(()->new GreetingAudio().convert(m,uri),audio->{
-            if(!resumed||!lock.open){discard(audio);return;}
-            update(c->{
-                Message msg=new Message();msg.contact="Unknown".equals(contact)?"":contact;msg.label="Imported audio";
-                msg.duration=audio.millis;msg.audio=audio.id;c.messages.put(msg.id,msg);
-            },true,()->{m.filter=0;inbox.search="";m.open(0);},()->{discard(audio);m.toast("Unable to store this recording");});
-        },()->m.toast("Choose a supported local audio clip and check free space."));
+        importAudio(contact,uri,()->{m.filter=0;inbox.search="";m.open(0);});
     }
     void choose(String title,List<String> labels,IntConsumer selected){
         if(labels.isEmpty()){m.toast("No choices available yet");return;}

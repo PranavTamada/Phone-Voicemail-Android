@@ -67,7 +67,7 @@ final class Directory {
                 Uri uri=Uri.withAppendedPath(Contacts.CONTENT_URI,linked);
                 labels.add("Edit numbers, email and details");actions.add(()->launch(new Intent(Intent.ACTION_EDIT,uri).putExtra("finishActivityOnSaveCompleted",true)));
                 labels.add("Open in system contacts");actions.add(()->launch(new Intent(Intent.ACTION_VIEW,uri)));
-                labels.add("Share all numbers and emails");actions.add(()->ShareCard.show(m,id,fields.toString()));
+                labels.add("Share all numbers and emails");actions.add(()->ShareSheet.show(m,id,fields.toString()));
                 show(m.name(id),labels.toArray(new String[0]),i->actions.get(i).run());
             });
         },"IrisProfile").start();

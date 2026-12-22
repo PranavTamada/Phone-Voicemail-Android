@@ -32,7 +32,7 @@ final class Readiness {
         Readiness result=new Readiness();
         try{
             result.free=app.getNoBackupFilesDir().getUsableSpace();
-            Vault vault=LocalMail.storage(app);
+            Vault vault=MailStore.storage(app);
             Catalog c=vault.load();
             Resolver.Context who=new Resolver.Context();
             ZonedDateTime now=ZonedDateTime.now();

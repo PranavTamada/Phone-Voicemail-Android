@@ -75,10 +75,8 @@ final class Capabilities {
             }catch(RuntimeException unavailable){return -1;}
         }
     }
-    private void library(Context context){
-        if(!(context instanceof Main))return;
-        LocalMail mail=((Main)context).mail;
-        if(!mail.ready || !mail.lock.open || mail.vault==null)return;
+    private void library(MailStore mail){
+        if(mail==null || !mail.ready || !mail.unlocked() || mail.vault==null)return;
         try{
             Catalog c=mail.vault.load();
             enabled=c.voicemailEnabled;wantsReply=c.recordReplies;
@@ -102,9 +100,11 @@ final class Capabilities {
     int endpoints,headsets,telephonyIn,telephonyOut,activeType=-1;
     long free,heap;
     String rates="",authorization="No standalone call audio provider";
-    static Capabilities inspect(Context context){
+    static Capabilities inspect(Context context){return inspect(context,null);}
+    /** The library is read only when an unlocked screen supplies it. */
+    static Capabilities inspect(Context context,MailStore mail){
         Capabilities c=new Capabilities();
-        c.platform(context);c.library(context);
+        c.platform(context);c.library(mail);
         Runtime vm=Runtime.getRuntime();
         c.heap=vm.maxMemory()-vm.totalMemory()+vm.freeMemory();
         c.free=context.getNoBackupFilesDir().getUsableSpace();
@@ -223,23 +223,5 @@ final class Capabilities {
             "\nTelephony inputs/outputs "+telephonyIn+"/"+telephonyOut+
             "\nGreeting TX · "+tx+"\nCaller RX · "+rx+"\n"+authorization+(problem.isEmpty()?"":"\n"+problem)+
             "\nMono minimum bytes in/out · PCM16 then float. A dash means unavailable. Minima cannot verify a live route."+rates;
-    }
-    static void copy(Main m,String report){
-        if(!m.mail.resumed || !m.mail.lock.open || m.getSystemService(android.app.KeyguardManager.class).isDeviceLocked())return;
-        try{
-            ClipData item=ClipData.newPlainText("Iris audio",report);
-            PersistableBundle privacy=new PersistableBundle();
-            privacy.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE,true);
-            item.getDescription().setExtras(privacy);
-            m.getSystemService(ClipboardManager.class).setPrimaryClip(item);
-            m.toast("Diagnostics copied");
-        }catch(RuntimeException unavailable){m.toast("Could not copy diagnostics");}
-    }
-    static void show(Main m){
-        m.mail.run(()->inspect(m).report(),report->{
-            if(!m.mail.resumed || !m.mail.lock.open)return;
-            m.sheet().setTitle("Advanced audio diagnostics").setMessage(report)
-                .setNegativeButton("Refresh",(d,i)->show(m)).setNeutralButton("Copy Diagnostics",(d,i)->copy(m,report)).setPositiveButton("Done",null).show();
-        },()->m.toast("Audio capabilities unavailable. Unlock Iris and try again."));
     }
 }

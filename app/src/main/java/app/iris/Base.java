@@ -295,15 +295,8 @@ class Base extends Activity {
     }
     public void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     String name(String id){return prefs.getString("name"+id,id);}
-    Set<String> ids(){return new HashSet<>(prefs.getStringSet("people",Collections.emptySet()));}
-    String lookup(String n){
-        String candidate=null;
-        for(String id:ids())if(id.equals(n)||android.telephony.PhoneNumberUtils.compare(id,n)){
-            if(candidate!=null)return n;
-            candidate=id;
-        }
-        return candidate==null?n:candidate;
-    }
+    Set<String> ids(){return PhoneBook.saved(prefs);}
+    String lookup(String n){return PhoneBook.lookup(prefs,n);}
     final Set<String> photos=new HashSet<>();
     String photoName(String id){return "p"+android.net.Uri.encode(id);}
     File photo(String id){return new File(getFilesDir(),photoName(id));}
@@ -314,7 +307,7 @@ class Base extends Activity {
         Bitmap b=cache.get(id);
         if(b!=null || hasPhoto(id)){
             ImageView v=new Facet.Photo(this);v.setScaleType(ImageView.ScaleType.CENTER_CROP);v.setImageBitmap(b);
-            if(b==null)LocalMail.IO.execute(()->{
+            if(b==null)MailStore.IO.execute(()->{
                 Bitmap image=BitmapFactory.decodeFile(photo(id).getPath());
                 if(image!=null)runOnUiThread(()->{
                     if(!isDestroyed() && hasPhoto(id)){cache.put(id,image);v.setImageBitmap(image);}

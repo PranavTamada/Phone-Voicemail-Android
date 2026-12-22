@@ -24,7 +24,7 @@ class StatusPage extends Base {
         super.onResume();
         if(m.tab==3||m.tab==5)m.render();
         clock.postDelayed(new Runnable(){public void run(){
-            if(m.tab==3||m.player==null){
+            if(m.tab==3||m.mail.playback.player==null){
                 String old=r.active+" "+r.end;r.resolve();
                 if(!old.equals(r.active+" "+r.end))m.render();
             }

@@ -95,7 +95,7 @@ public final class UsbTrial extends Instrumentation {
     }
     private void verify()throws Exception{
         if(permit.stage!=CHECKING)return;
-        readiness=LocalMail.IO.submit(()->Readiness.inspect(app,permit.replies)).get(12,java.util.concurrent.TimeUnit.SECONDS);
+        readiness=MailStore.IO.submit(()->Readiness.inspect(app,permit.replies)).get(12,java.util.concurrent.TimeUnit.SECONDS);
         if(permit.stage!=CHECKING)return;
         if(!readiness.failure.isEmpty()){permit.end(readiness.failure);return;}
         int count=Readiness.candidates(checks,permit.endpoint);

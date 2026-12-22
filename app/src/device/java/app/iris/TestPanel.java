@@ -126,7 +126,7 @@ final class TestPanel {
         if(scanning || !main.mail.lock.open || !main.mail.resumed)return;
         scanning=true;
         run.setText("Checking…");
-        LocalMail.IO.execute(()->{
+        MailStore.IO.execute(()->{
             Readiness r=Readiness.inspect(main,test==null || test.permit.replies);
             SharedPreferences memory=TrialReport.store(main);
             String history=memory.getString("history",""),last=memory.getString("failure","");

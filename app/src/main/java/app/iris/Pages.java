@@ -50,7 +50,7 @@ class Pages extends StatusPage {
             int pos=GlassDock.index(m.tab);
             if(a==2&&!sliding&&!pulling&&Math.hypot(dx,dy)>dp(15)){
                 sliding=Math.abs(dx)>1.65f*Math.abs(dy)&&((m.tab==5||detail!=null)?dx>0:pos>=0);
-                pulling=m.tab==0&&dy>Math.abs(dx)*1.6f&&!((View)m.page.getParent()).canScrollVertically(-1)&&m.player==null;
+                pulling=m.tab==0&&dy>Math.abs(dx)*1.6f&&!((View)m.page.getParent()).canScrollVertically(-1)&&m.mail.playback.player==null;
                 if(!sliding&&!pulling){possible=false;return super.dispatchTouchEvent(e);}
                 MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(3);super.dispatchTouchEvent(cancel);cancel.recycle();
             }
@@ -476,7 +476,7 @@ class Pages extends StatusPage {
         fav.setSelected(prefs.getBoolean("fav"+id,false));if(prefs.getBoolean("fav"+id,false))fav.setBackground(disc(8,ui.gleam,true));
         add(row,fav,54,54,0);put(m.page,row,54);
         item("Phone profile","Numbers, email, notes and account edits",()->m.directory.profile(id));
-        item("Share QR or vCard",null,()->ShareCard.show(m,id,"TEL:"+ShareCard.escape(id)+"\r\n"));
+        item("Share QR or vCard",null,()->ShareSheet.show(m,id,"TEL:"+ShareCard.escape(id)+"\r\n"));
         m.directory.reputation(id);
         m.mail.inbox.profile(id);
         item("Status text",r.people.optString(Rules.number(id),"Private reply"),()->caller(id));
@@ -486,7 +486,7 @@ class Pages extends StatusPage {
         put(m.page,button("Android call history",m.tools::history),48);
         renderedLog=prefs.getLong("lastEvent",0);ArrayList<JSONObject> events=new ArrayList<>();
         try{JSONArray a=new JSONArray(prefs.getString("events","[]"));for(int i=0;i<a.length();i++)events.add(a.getJSONObject(i));}catch(Exception ignored){}
-        for(Main.Message msg:m.messages)if(msg.local!=null||msg.key.startsWith("v")){
+        for(InboxItem msg:m.messages)if(msg.local!=null||msg.key.startsWith("v")){
             JSONObject e=new JSONObject();Rules.put(e,"kind","Voicemail");Rules.put(e,"date",msg.date);Rules.put(e,"id",msg.id);Rules.put(e,"sec",msg.duration);Rules.put(e,"key",msg.key);events.add(e);
         }
         events.sort((a,b)->Long.compare(b.optLong("date"),a.optLong("date")));
@@ -506,7 +506,7 @@ class Pages extends StatusPage {
             int color=kind.equals("Missed")?danger():kind.equals("Voicemail")?V:SUB;
             put(info,text(glyph+kind+(event.optInt("sec")>0?"   "+time(event.optInt("sec")):""),13,color,false),23);add(row,info,0,-2,1);
             add(row,mono(android.text.format.DateFormat.format("h:mm a",ms).toString(),12,SUB),-2,40,0);
-            if(event.has("key"))click(row,()->{for(Main.Message msg:m.messages)if(event.optString("key").equals(msg.key))m.selected=msg;m.filter=0;m.mail.inbox.search="";open(0);});
+            if(event.has("key"))click(row,()->{for(InboxItem msg:m.messages)if(event.optString("key").equals(msg.key))m.selected=msg;m.filter=0;m.mail.inbox.search="";open(0);});
             else if(id.matches("[+0-9 ]+")&&id.length()>1){View phone=icon("Phone",V);click(phone,()->m.call(Uri.fromParts("tel",id,null)));add(row,phone,48,48,0);click(row,()->{m.tab=1;detail=id;m.render();});}
             put(m.page,row,76);
         }
