@@ -17,7 +17,7 @@ New-Item -ItemType Directory -Force build/device-views/com/android/tools/test_co
     'android_merged_manifest=build/device-manifest.xml'
     'android_custom_package=app.iris'
 ) | Set-Content -LiteralPath build/device-views/com/android/tools/test_config.properties -Encoding ascii
-& javac -encoding UTF-8 -proc:none -classpath $cp -d build/device-views verification/IrisViews.java verification/LabChecks.java app/src/test/java/app/iris/domain/Simulation.java app/src/test/java/app/iris/domain/BufferedReply.java
+& javac -encoding UTF-8 -proc:none -classpath $cp -d build/device-views verification/IrisViews.java verification/LabChecks.java backend/test/java/app/iris/domain/Simulation.java backend/test/java/app/iris/domain/BufferedReply.java
 if($LASTEXITCODE){throw 'Could not compile UI tests'}
 & java '--add-opens=java.base/java.io=ALL-UNNAMED' '-Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2' -classpath $cp org.junit.runner.JUnitCore app.iris.IrisViews app.iris.core.audio.trial.LabChecks
 if($LASTEXITCODE){throw 'UI tests failed'}
@@ -26,7 +26,7 @@ $ordinary="build/ordinary-views;build/iris-classes.jar;build/zxing-core-3.5.3.ja
 New-Item -ItemType Directory -Force build/ordinary-views/com/android/tools/test_config | Out-Null
 @(
     'android_resource_apk=build/Iris.apk'
-    'android_merged_manifest=app/src/main/AndroidManifest.xml'
+    'android_merged_manifest=frontend/AndroidManifest.xml'
     'android_custom_package=app.iris'
 ) | Set-Content -LiteralPath build/ordinary-views/com/android/tools/test_config.properties -Encoding ascii
 & javac -encoding UTF-8 -proc:none -classpath $ordinary -d build/ordinary-views verification/OrdinaryViews.java

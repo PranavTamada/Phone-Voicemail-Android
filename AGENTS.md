@@ -6,7 +6,7 @@ Iris is a Java Views phone app with an offline voicemail library. Read README.md
 
 * In PowerShell set JAVA_HOME to JDK 21 and ANDROID_HOME to an SDK containing platforms/android-37.0 and build-tools/36.0.0.
 * Run `powershell -ExecutionPolicy Bypass -File .\test.ps1` for the host suites and `powershell -ExecutionPolicy Bypass -File .\build.ps1` for the signed debug APK. Run build.ps1 -Device before test-views.ps1 to check both variants in separate JVMs. See docs/development.md.
-* Use uv for Python, e.g. `uv run --python 3.12 --with-requirements server/requirements.txt server/test_iris.py -v` for historical server regression tests.
+* Use uv for Python, e.g. `uv run --python 3.12 --with-requirements legacy/server/requirements.txt legacy/server/test_iris.py -v` for historical server regression tests.
 * Review git status, diff and new files. Preserve unrelated work. Avoid device actions, call tests, publication or pushes without explicit authorization.
 
 ## Ownership

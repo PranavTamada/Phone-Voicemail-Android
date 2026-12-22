@@ -7,7 +7,8 @@ $jar="$sdk\platforms\android-37.0\android.jar"
 if(!$env:JAVA_HOME){$env:JAVA_HOME="C:\Program Files\Android\Android Studio1\jbr"}
 $env:Path="$env:JAVA_HOME\bin;$env:Path"
 function Invoke-Checked($exe){ & $exe @args; if($LASTEXITCODE){throw "$exe failed"} }
-$src="app/src/main"
+$ui="frontend"
+$engine="backend"
 $qr="build/zxing-core-3.5.3.jar"
 New-Item -ItemType Directory build -Force|Out-Null
 # Android only updates an installed app when the signing key matches. Never replace a key silently.
@@ -24,14 +25,14 @@ if((Get-FileHash $qr).Hash -ne '8D8064C1636FDAEF7189DD9055C7D59950A8940A12F22939
 function Build-IrisPackage([bool]$device) {
     $b="build/"+[guid]::NewGuid()
     New-Item -ItemType Directory "$b/classes" -Force | Out-Null
-    $manifest="$src/AndroidManifest.xml"
-    $dirs=@("$src/java",$b)
+    $manifest="$ui/AndroidManifest.xml"
+    $dirs=@("$engine/main/java","$ui/main/java",$b)
     $target="build/Iris.apk"
     $classes="build/iris-classes.jar"
     if($device){
         $target="build/Iris-Device.apk"
         $classes="build/iris-device-classes.jar"
-        $dirs+=@("app/src/device/java","app/src/experimental/java","app/src/experimental/android")
+        $dirs+=@("$engine/device/java","$engine/experimental/java","$engine/experimental/android","$ui/device/java")
         $xml=Get-Content -Raw -Encoding UTF8 -LiteralPath $manifest
         $xml=$xml.Replace('package="app.iris"','package="app.iris.device"').Replace('android:name=".','android:name="app.iris.')
         $xml=$xml.Replace('app.iris.vcards','app.iris.device.vcards').Replace('android:label="Iris"','android:label="Iris Device"')
@@ -43,9 +44,9 @@ function Build-IrisPackage([bool]$device) {
         $manifest="$b/AndroidManifest.xml"
         [IO.File]::WriteAllText((Join-Path $PSScriptRoot $manifest),$xml,[Text.UTF8Encoding]::new($false))
         Copy-Item -LiteralPath $manifest -Destination build/device-manifest.xml -Force
-    }else{$dirs+="app/src/ordinary/java"}
-    Invoke-Checked "$bt/aapt2.exe" compile --dir "$src/res" -o "$b/resources.zip"
-    Invoke-Checked "$bt/aapt2.exe" link -I $jar -A "$src/assets" --manifest $manifest --custom-package app.iris --java $b -o "$b/base.apk" "$b/resources.zip"
+    }else{$dirs+=@("$engine/ordinary/java","$ui/ordinary/java")}
+    Invoke-Checked "$bt/aapt2.exe" compile --dir "$ui/res" -o "$b/resources.zip"
+    Invoke-Checked "$bt/aapt2.exe" link -I $jar -A "$ui/assets" --manifest $manifest --custom-package app.iris --java $b -o "$b/base.apk" "$b/resources.zip"
     $files=(Get-ChildItem -Path $dirs -Recurse -Filter '*.java').FullName
     Invoke-Checked javac -encoding UTF-8 --release 8 "-Xlint:-options" -classpath "$jar;$qr" -d "$b/classes" @files
     Invoke-Checked jar cf "$b/code.jar" -C "$b/classes" .

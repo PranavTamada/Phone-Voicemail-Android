@@ -39,7 +39,7 @@ public class LabChecks {
   @Test public void instrumentationRegistration()throws Exception{
       for(boolean device:new boolean[]{false,true}){
           String xml=java.nio.file.Files.readString(java.nio.file.Path.of(device?
-              "build/device-manifest.xml":"app/src/main/AndroidManifest.xml"));
+              "build/device-manifest.xml":"frontend/AndroidManifest.xml"));
           assertEquals(device,xml.contains("android:name=\"app.iris.TrialStatus\" android:exported=\"true\" android:permission=\"android.permission.DUMP\""));
           assertFalse(xml.contains("<uses-permission android:name=\"android.permission.DUMP\""));
           for(String access:new String[]{"INTERNET","WRITE_SECURE_SETTINGS","WRITE_SETTINGS","QUERY_ALL_PACKAGES",
