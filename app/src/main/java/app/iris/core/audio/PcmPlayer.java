@@ -25,8 +25,9 @@ final class PcmPlayer {
     boolean playing(){return active!=null;}
     void stop(){if(active!=null)active.end(false,"");}
     static boolean allowed(AudioDeviceInfo d,boolean greeting){
-        return PrivatePlayback.privateDevice(d) || greeting && d!=null &&
-            (d.getType()==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER || d.getType()==AudioDeviceInfo.TYPE_BUILTIN_EARPIECE);
+        // Only a greeting may use the loudspeaker. An inbox message never can.
+        return PrivatePlayback.privateDevice(d) || PrivatePlayback.earpiece(d) || greeting && d!=null &&
+            d.getType()==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER;
     }
     void start(String id,AudioDeviceInfo selected,boolean greeting,long startMs,float speed,Listener listener){
         m.mail.playback.stop();
@@ -42,17 +43,19 @@ final class PcmPlayer {
         final long startMs;
         final float speed;
         final Listener listener;
-        final AudioAttributes attributes=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
-        final AudioFocusRequest focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-            .setAudioAttributes(attributes).setOnAudioFocusChangeListener(change->{
-                if(change<0)end(false,"Audio focus changed. Pause other media and resume.");
-            },main).build();
+        final AudioAttributes attributes;
+        final AudioFocusRequest focus;
         AudioTrack track;
         volatile boolean routed;
         String problem="Could not open the encrypted audio. Verify recordings in Storage.";
         Job(String id,AudioDeviceInfo selected,boolean greeting,long startMs,float speed,Listener listener){
             this.id=id;this.selected=selected;this.greeting=greeting;this.startMs=startMs;this.speed=speed;this.listener=listener;
+            // Greetings keep the media stream on every output.
+            attributes=PrivatePlayback.attributes(greeting?null:selected);
+            focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(attributes).setOnAudioFocusChangeListener(change->{
+                    if(change<0)end(false,"Audio focus changed. Pause other media and resume.");
+                },main).build();
         }
         void end(boolean completed,String error){
             if(active!=this)return;
@@ -71,7 +74,7 @@ final class PcmPlayer {
                 allowed(actual,greeting) && actual.isSink();
         }
         boolean safe(){
-            return active==this && m.mail.playback.safe() && (greeting ||
+            return active==this && m.mail.playback.safe() && (greeting || PrivatePlayback.earpiece(selected) ||
                 PrivatePlayback.uniquePrivateId(manager)==selected.getId());
         }
         public void run(){
@@ -81,7 +84,7 @@ final class PcmPlayer {
                 problem="Unlock Iris and finish calls before playing audio.";
                 if(active!=this)return;
                 if(!m.mail.playback.safe())throw new IllegalStateException();
-                problem=greeting?"Choose an available output and try again.":"Connect one private headset to listen.";
+                problem=greeting?"Choose an available output and try again.":"Connect one private headset or choose the earpiece.";
                 if(!allowed(selected,greeting) || selected.getId()<=0 || !safe())throw new IllegalStateException();
                 problem="Pause other media and open Iris to grant playback focus.";
                 if(manager.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED)throw new IllegalStateException();

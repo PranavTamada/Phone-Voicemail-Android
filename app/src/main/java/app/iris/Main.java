@@ -281,7 +281,7 @@ public class Main extends Pages {
         });
         click(toggle,()->{
             if(player!=null){stop();return;}
-            mail.playback.play(m.audio,mail.inbox.speed(),seek.getProgress(),current->{
+            mail.playback.output(m.key,output->mail.playback.play(m.audio,output,mail.inbox.speed(),seek.getProgress(),current->{
                 current.setOnCompletionListener(completed->{
                     if(completed!=player)return;
                     seek.setProgress(0);elapsed.setText(time(0));stop();
@@ -299,7 +299,7 @@ public class Main extends Pages {
                         seek.postOnAnimation(this);
                     }
                 });
-            },icons);
+            },icons));
         });
     }
     void localPlayer(Message m,View toggle,AudioGlyph glyph,VoiceTrack seek,TextView elapsed,TextView remaining){
@@ -313,12 +313,9 @@ public class Main extends Pages {
             }
             void play(){
                 pcm.stop();
-                android.media.AudioDeviceInfo chosen=null;
-                int route=PrivatePlayback.uniquePrivateId(pcm.manager());
-                for(android.media.AudioDeviceInfo d:pcm.manager().getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS))
-                    if(route>0 && route==d.getId())chosen=d;
-                if(chosen==null){toast("Connect one private headset to listen.");return;}
-                icons(true);pcm.start(m.local.audio,chosen,false,at,mail.inbox.speed(),this);
+                mail.playback.output(m.key,chosen->{
+                    icons(true);pcm.start(m.local.audio,chosen,false,at,mail.inbox.speed(),this);
+                });
             }
             public void started(){markPlayed(m);}
             public void position(long pos,long duration){

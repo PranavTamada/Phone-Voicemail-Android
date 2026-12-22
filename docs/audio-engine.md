@@ -8,7 +8,9 @@ The [5.2 patch](iris-5.2.md) supplied Trial, Tuning, the Clip cursor and Gate. O
 
 ## Playback and input
 
-The microphone belongs only to owner-initiated greetings outside calls. See the [duration analysis](greeting-duration.md) and [local playback analysis](greeting-preview.md). GreetingPreview and PcmPlayer use a selected local media output. Inbox playback requires a unique private sink.
+The microphone belongs only to owner-initiated greetings outside calls. See the [duration analysis](greeting-duration.md) and [local playback analysis](greeting-preview.md). GreetingPreview and PcmPlayer use a selected local media output. Inbox playback uses the only connected private headset. Without exactly one, PrivatePlayback offers the earpiece and waits for the owner to choose it. The choice covers one message and is forgotten when Iris leaves the screen.
+
+An inbox message never plays on the loudspeaker. The earpiece path requests the earpiece device and uses the voice communication usage, whose ordinary default is the earpiece, not the loudspeaker. The player still writes only silence until Android reports the exact earpiece as the actual route. It stops on any route change, lock, call or loss of focus. If a phone refuses to route local audio to its earpiece, playback fails with a message instead of moving to another output. Which phones refuse is unknown.
 
 The Device writer resamples the authenticated source to 48 kHz mono PCM16 in a bounded sliding window. It retains adaptive prefill, timing gaps, underrun checks, queue adjustments and zero-write handling. It checks a real telephony output before any speech. There is one 250 ms tone for reply-enabled clips. A completed counter does not prove receipt.
 

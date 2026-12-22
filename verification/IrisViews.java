@@ -223,6 +223,96 @@ public class IrisViews {
         assertTrue(PcmPlayer.allowed(buds,true));assertTrue(PcmPlayer.allowed(speaker,true));
         assertFalse(PcmPlayer.allowed(speaker,false));assertFalse(PcmPlayer.allowed(null,true));
     }
+    /** Robolectric devices have no ID or direction. Real devices have both, and playback checks them. */
+    @Implements(android.media.AudioDeviceInfo.class)
+    public static class Output {
+        @RealObject android.media.AudioDeviceInfo real;
+        int id,type;
+        @Implementation protected int getId(){return id;}
+        @Implementation protected int getType(){return type;}
+        @Implementation protected boolean isSink(){return true;}
+        @Implementation protected CharSequence getProductName(){return "Fixture";}
+    }
+    static android.media.AudioDeviceInfo device(int id,int type){
+        android.media.AudioDeviceInfo info=AudioDeviceInfoBuilder.newBuilder().setType(type).build();
+        Output shadow=Shadow.extract(info);shadow.id=id;shadow.type=type;
+        return info;
+    }
+    static void outputs(Main m,android.media.AudioDeviceInfo... devices){
+        Shadows.shadowOf(m.getSystemService(android.media.AudioManager.class)).setOutputDevices(java.util.Arrays.asList(devices));
+    }
+    /** Runs the player thread until it stops or real audio reaches the track. */
+    static void listen(Main m,java.util.concurrent.atomic.AtomicBoolean heard)throws Exception{
+        for(int i=0;i<400 && m.mail.playback.pcm.playing() && !heard.get();i++){
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20));Thread.sleep(5);
+        }
+    }
+    @Test @Config(shadows={Output.class}) public void inboxEarpieceIsExplicitAndNeverLoud()throws Exception{
+        android.media.AudioDeviceInfo speaker=device(2,android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
+        android.media.AudioDeviceInfo ear=device(3,android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE);
+        android.media.AudioDeviceInfo wired=device(4,android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET);
+        android.media.AudioDeviceInfo buds=device(5,android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP);
+        java.util.concurrent.atomic.AtomicBoolean heard=new java.util.concurrent.atomic.AtomicBoolean();
+        ShadowAudioTrack.OnAudioDataWrittenListener spy=(track,data,format)->{for(byte b:data)if(b!=0)heard.set(true);};
+        ShadowAudioTrack.addAudioDataListener(spy);
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            Main m=host.get();flush();
+            LocalMail mail=m.mail;
+            mail.vault=new app.iris.data.Vault(new java.io.File(m.getCacheDir(),"earpiece"),
+                javax.crypto.KeyGenerator.getInstance("AES").generateKey());
+            mail.ready=true;mail.failed=false;mail.publish(mail.vault.load(),true);
+            byte[] wav=app.iris.core.audio.Wave.finish(new byte[96044],96044,16000);
+            java.util.Arrays.fill(wav,44,wav.length,(byte)5);
+            String id=app.iris.domain.Catalog.id();
+            mail.message("","Voicemail",wav,id,()->mail.inbox.open("l"+id),()->fail("storage"));flush();
+            PrivatePlayback playback=mail.playback;
+
+            // The loudspeaker alone is never offered.
+            outputs(m,speaker);click(m.page,"Play voicemail");
+            assertNull(playback.listenDialog);assertFalse(playback.pcm.playing());
+
+            // The earpiece needs a choice. Cancel plays nothing.
+            outputs(m,speaker,ear);click(m.page,"Play voicemail");
+            assertTrue(playback.listenDialog.isShowing());assertFalse(playback.pcm.playing());
+            playback.listenDialog.getButton(-2).performClick();Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertFalse(playback.pcm.playing());
+
+            // Android routes to the loudspeaker anyway. Only silence may have been written.
+            ShadowAudioTrack.setRoutedDevice(speaker);
+            click(m.page,"Play voicemail");
+            playback.listenDialog.getButton(-1).performClick();Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(playback.pcm.playing());
+            listen(m,heard);
+            assertFalse("audio reached the loudspeaker",heard.get());assertFalse(playback.pcm.playing());
+            assertFalse(m.read(m.selected));
+
+            // The same message does not ask again, and plays once the earpiece is confirmed.
+            playback.listenDialog=null;
+            ShadowAudioTrack.setRoutedDevice(ear);
+            click(m.page,"Play voicemail");assertNull(playback.listenDialog);
+            listen(m,heard);assertTrue(heard.get());
+            playback.stop();
+
+            // A single headset wins without a question. Two are ambiguous, so the choice comes back.
+            android.media.AudioDeviceInfo[] picked=new android.media.AudioDeviceInfo[1];
+            outputs(m,speaker,ear,wired);playback.output("another",d->picked[0]=d);
+            assertSame(wired,picked[0]);assertNull(playback.listenDialog);
+            picked[0]=null;outputs(m,speaker,ear,wired,buds);playback.output("another",d->picked[0]=d);
+            assertNull(picked[0]);assertTrue(playback.listenDialog.isShowing());
+            // Leaving Iris closes the question and forgets the earlier choice.
+            host.pause();assertNull(playback.listenDialog);host.resume();flush();
+            outputs(m,speaker,ear);playback.output("l"+id,d->picked[0]=d);
+            assertNull(picked[0]);assertNotNull(playback.listenDialog);
+            // Lock and call checks stay in force for the earpiece.
+            m.mail.lock.open=false;assertFalse(playback.safe());m.mail.lock.open=true;
+            Shadows.shadowOf(m.getSystemService(android.app.KeyguardManager.class)).setIsDeviceLocked(true);
+            assertFalse(playback.safe());
+        }finally{ShadowAudioTrack.removeAudioDataListener(spy);ShadowAudioTrack.setRoutedDevice(null);}
+        for(android.media.AudioDeviceInfo other:new android.media.AudioDeviceInfo[]{speaker,
+            device(6,android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE),device(7,android.media.AudioDeviceInfo.TYPE_HDMI)}){
+            assertFalse(PcmPlayer.allowed(other,false));assertFalse(PrivatePlayback.earpiece(other));
+        }
+    }
     @Test public void damagedMessageNoticeCanBeHidden()throws Exception{
         try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
             Main m=host.get();flush();

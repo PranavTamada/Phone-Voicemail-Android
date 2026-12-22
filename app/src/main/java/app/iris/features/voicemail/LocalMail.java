@@ -158,5 +158,5 @@ final class LocalMail {
         ids.sort(Comparator.comparing(m::name,String.CASE_INSENSITIVE_ORDER));return ids;
     }
     String person(String id){return id.isEmpty()?"Hidden or unknown":m.name(id)+" · "+id;}
-    void onPause(){resumed=false;playback.stop();voice.stop();}
+    void onPause(){resumed=false;playback.stop();playback.forget();voice.stop();}
 }
