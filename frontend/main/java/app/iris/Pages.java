@@ -388,6 +388,7 @@ class Pages extends StatusPage {
             importPeople.setText("Import contacts");add(bar,importPeople,0,48,1);
             add(bar,button("Update names",m.importer::updateNames),0,48,1);put(m.page,bar,48);
         }
+        put(m.page,button("Phone accounts",()->PhoneContacts.open(m)),48);
         contactList=box(false);put(m.page,contactList,-2);drawContacts();
     }
     String lastFav;

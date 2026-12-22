@@ -1039,6 +1039,27 @@ public class IrisViews {
             assertEquals("",SpeedDial.number(m,2));
         }
     }
+    @Test public void phoneContactsMatchNamesAndIndianNumbers()throws Exception{
+        assertEquals("This phone",PhoneDirectory.account(null,null));
+        assertEquals("Google · friend@example.com",PhoneDirectory.account("friend@example.com","com.google"));
+        PhoneDirectory.Person person=new PhoneDirectory.Person();
+        person.name="Test Friend";person.numbers.put("9876543210","+91 98765-43210");person.accounts.add("This phone");
+        person.work="Engineer, Example";person.birthday="2000-01-02";person.note="Synthetic";
+        assertTrue(PhoneDirectory.matches(person,"friend"));
+        assertTrue(PhoneDirectory.matches(person,"98765 43210"));
+        assertTrue(PhoneDirectory.matches(person,"+91"));
+        assertFalse(PhoneDirectory.matches(person,"12345"));
+        assertFalse(PhoneDirectory.matches(person,"stranger"));
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            Main m=host.get();
+            AlertDialog list=PhoneContacts.show(m,java.util.Collections.singletonList(person));
+            assertNotNull(find(list.getWindow().getDecorView(),"Test Friend"));
+            PhoneContacts.details(m,person);
+            View details=ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView();
+            for(String label:new String[]{"Call","Text","Work · Engineer, Example","Birthday · 2000-01-02","Note · Synthetic","From This phone"})
+                assertNotNull(label,find(details,label));
+        }
+    }
     @Test public void navigation() throws Exception {
         try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
             Main m=host.get();
