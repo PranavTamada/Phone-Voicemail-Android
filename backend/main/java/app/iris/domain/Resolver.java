@@ -36,7 +36,7 @@ public final class Resolver {
                 if(usable(g,who)) result.add(new Match(g,p.label,"default"));
                 continue;
             }
-            // Hidden IDs and ambiguous or deleted contacts can only hear the approved neutral default.
+            // Hidden IDs and ambiguous or deleted contacts can only hear the default or unsaved-caller greeting.
             if(who.contact.isEmpty()) continue;
             int position=0;
             for(Rule r:c.rules) {
@@ -48,7 +48,7 @@ public final class Resolver {
                 if(!r.active(now,busy))continue;
                 if(result.isEmpty() && g!=null && g.enabled && who.broken.contains(g.audio)){
                     Greeting neutral=c.greetings.get(c.fallback);
-                    if(usable(neutral,who))result.add(new Match(neutral,"Neutral default · assignment audio unavailable","default"));
+                    if(usable(neutral,who))result.add(new Match(neutral,"Default greeting · assignment audio unavailable","default"));
                     return result;
                 }
                 if(usable(g,who))result.add(new Match(g,p.label+" · rule "+position,r.id));

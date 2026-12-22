@@ -28,7 +28,7 @@ final class MailSettings {
             "Default greeting · "+(g==null?"Choose":g.name),"Personal greetings","Schedules and assignments",
             "Silence detection · "+(c.silenceSeconds==0?"Until disconnect":c.silenceSeconds+" seconds"),
             "Reply recording · "+on(c.recordReplies),"Wait for speech · "+(c.silenceSeconds==0?"Disabled":c.waitSeconds+" seconds"),
-            "Unsaved callers · "+on(c.unknown),"Allow suspected spam · "+on(c.spam),
+            "Answer unsaved callers · "+on(c.unknown),"Allow suspected spam · "+on(c.spam),
             "Calendar busy times · "+on(c.calendar),"Storage and privacy","Notifications",
             "Device compatibility","Advanced audio diagnostics"));
         if(Voicemail.device()){

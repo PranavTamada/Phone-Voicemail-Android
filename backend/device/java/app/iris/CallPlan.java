@@ -81,13 +81,13 @@ final class CallPlan {
         List<Resolver.Match> matches=Resolver.resolve(library,who,now);
         if(who.spam && !library.spam)throw new Unavailable("Suspected spam is excluded by settings");
         if(matches.isEmpty())throw new Unavailable(who.contact.isEmpty() && !library.unknown?
-            "Unsaved caller voicemail is disabled":"No matching assignment. Set a neutral default in Greetings.");
+            "Unsaved caller voicemail is disabled":"No matching assignment. Set a default greeting.");
         Catalog.Greeting g=matches.get(0).greeting;
         String reason=matches.get(0).reason;
         if(!library.voicemailEnabled)throw new Unavailable("Voicemail is off");
         if(!Readiness.sound(vault,g)){
             g=library.greetings.get(library.fallback);
-            reason="Neutral default · assignment audio unavailable";
+            reason="Default greeting · assignment audio unavailable";
             if(!Readiness.sound(vault,g))throw new Unavailable("Greeting audio missing or authentication failed");
         }
         if(g.accepts() && !library.recordReplies)throw new Unavailable("Reply recording is off");

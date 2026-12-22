@@ -7,7 +7,7 @@ All items below are pending. Begin with the [phone-only guide](device-compatibil
 1. Keep Developer Options, USB and wireless debugging off. Use only a trusted copy of **build/Iris.apk** (version 0.32) for ordinary use. Compare its SHA-256 with the [verified release record](verification.md). Respect any Android installation block. Use an in-place update only for the matching package and signer. Do not remove the existing Device app to install ordinary Iris.
 2. Follow the [launcher guide](device-compatibility.md). Skip the role initially if testing the library only. No pairing, external device or developer command is involved. Avoid financial apps entirely during these tests.
 3. Open **Status → Settings → Phone diagnostics**. Select Check compatibility, then Review authorization requirements. Expect the SIM restriction and no active provider. Do not request a live call from a tester to check this.
-4. Create or import a neutral greeting, review disclosure and set the default. Run Check greeting. Select Test greeting playback, check the output and tap Play. Listen to the beginning and end. Check microphone denial still permits import and playback.
+4. Create or import a greeting safe for strangers, review disclosure and set the default. Run Check greeting. Select Test greeting playback, check the output and tap Play. Listen to the beginning and end. Check microphone denial still permits import and playback.
 5. Inspect audio routes with Bluetooth connected and disconnected when an accessory is already available. Check Voicemail availability. Confirm the role, alerts, reply settings and free space. No private call content should be displayed.
 6. Use Review last failure and Copy Diagnostics. Check the UTC time, app version, model, API and redaction. Ordinary Iris should report no temporary access. A missing Device cleanup result must stay unverified.
 7. Reopen Iris after normal closure and after the next owner-initiated reboot. Confirm saved greetings, contact assignments and replies survive. Refresh the screen and verify no test session is restored. Record only anonymous pass or failure observations.
@@ -41,7 +41,7 @@ Use ordinary Iris as the default phone app. Call a person who has agreed to help
 
 - [ ] Back up the encrypted library. Confirm an in-place update from 0.30 or 0.31 Device with existing messages and greetings intact.
 - [ ] Check APK digest, package app.iris.device, version code 32, registered instrumentation and idle handset report. Confirm ordinary dialer access and notifications. No setup command should grant permissions or change settings.
-- [ ] Set a safe neutral default. Preview a saved contact, an unsaved number, an unassigned time and the intended SIM. Confirm private assignments cannot win for a different caller.
+- [ ] Set a safe default greeting. Preview a saved contact, an unsaved number, an unassigned time and the intended SIM. Confirm private assignments cannot win for a different caller.
 - [ ] Run local readiness, then the PC preflight. Verify a matching six-digit code, owner approval, stable unplug, probes and release. Expect DONE after this no-call check. No call should be armed.
 - [ ] Copy the two protected reports. Check UTC stage and failure information. Confirm absence of numbers, codes, names, SIM identifiers, routes by name and audio.
 - [ ] In independent sessions verify cancellation, expiry and replugging before any call. Confirm previous results cannot grant access. A missing final event stays unverified.

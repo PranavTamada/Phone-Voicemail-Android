@@ -16,7 +16,7 @@ Use the ordinary Iris APK. Developer Options, USB, a second app and an Internet 
 2. **Set as default phone** offers Android's role chooser for ordinary calls. Skip this to keep the current phone app and use only local features.
 3. **Call permissions** offers missing outgoing-call and notification permissions when relevant. Recording a local greeting asks separately for microphone access. File import and preview work without that permission.
 4. **Device compatibility** checks this device without making a call. Choose Review authorization requirements for the reason pairing is unavailable. Open Phone diagnostics for a timestamped report. There is no additional supported pairing step to perform. Refresh after a system, network or accessory change. Review the model and build information before sharing a copy.
-5. **Personalized greeting** offers recording or import, preview, disclosure and a neutral default. A user can keep personal greetings for contacts without using them as the default.
+5. **Personalized greeting** offers recording or import, preview, disclosure and a default greeting. A user can keep personal greetings for contacts without using them as the default.
    Open **Voicemail preferences** on this page to review reply policy, silence, speech wait and privacy. Automatic answer is unavailable. Only Device offers supervised manual Send.
 6. **Your setup summary** distinguishes the library from call audio. Tap Done. Launching again will not repeat a completed or skipped guide. An unfinished guide continues at its stored page. Return via Status → Settings → Phone setup.
 
@@ -29,7 +29,7 @@ Open **Status → Settings → Phone diagnostics** while idle and unlocked. This
 | Action | Expected result |
 | --- | --- |
 | Check compatibility | Read current phone role, voice service where visible, greeting, storage, alerts, routes and SIM limitations. |
-| Check greeting | Verify the actual encrypted default file and review disclosure and recording settings. Choose Greetings to add, repair or select a neutral default. |
+| Check greeting | Verify the actual encrypted default file and review disclosure and recording settings. Choose Greetings to add, repair or select a default greeting. |
 | Test greeting playback | Open the default in the local preview. Confirm the chosen output and press Play. Pause, seek and close when finished. This is an outside-call playback test. |
 | Inspect audio routes | See output classes separately for media and communications. A headset may support media only. No route is changed. |
 | Review authorization requirements | Read why debugging is unnecessary for ordinary use and why pairing does not confer protected call audio. |
@@ -43,7 +43,7 @@ If the phone changes, see [recovery](reboot-recovery.md). Keep debugging off on 
 
 1. Back up the existing library. Install the matching package in place. Keep both app data and the signing identity. The ordinary and Device sandboxes are separate.
 2. Open **Voicemail → Greetings → New greeting**. Record outside calls or import local audio. Choose **Play greeting** on a saved clip, check Output, then tap Play. Verify pause, resume and seek. If Android does not select the requested route, choose the output in Android media controls and retry.
-3. Choose **Export greeting as WAV** for a separate, unencrypted local copy. Use **Set as default** on a neutral recording. For personal messages open **Assign or schedule**. The initial order is temporary override, scheduled contact, contact, group, schedule or calendar, then neutral default. Check **What will they hear?** with the intended contact, SIM and time. Confirm the recording notice and consent before enabling replies.
+3. Choose **Export greeting as WAV** for a separate, unencrypted local copy. Use **Set as default** on a recording safe for strangers. For personal messages open **Assign or schedule**. The initial order is temporary override, scheduled contact, contact, group, schedule or calendar, then default greeting. Check **What will they hear?** with the intended contact, SIM and time. Confirm the recording notice and consent before enabling replies.
 4. In **Status → Settings → Voicemail controls**, check reply policy, storage and privacy, notifications and device compatibility. Advanced audio diagnostics rechecks role, device routes, minimum input/output bytes, free heap, disk and permissions. Its copied text excludes caller data and media device names. The status describes a snapshot and must be checked again after reboot or hardware changes.
 5. On an ordinary installation, use normal Answer or Decline. Unanswered carrier handling stays unchanged. For the supervised Device build follow the [Windows guide](iris-5.2.md). Do not proceed from a completed no-call check directly to a call.
 

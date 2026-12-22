@@ -212,6 +212,8 @@ final class SafeReasons {
             case "No current assignment or usable default. Choose Set as default.":
             case "No earpiece available":
             case "No eligible reply greeting":
+            case "No matching assignment. Set a default greeting.":
+            // Written by 0.32. Kept so its saved report still reads.
             case "No matching assignment. Set a neutral default in Greetings.":
             case "No verified speech to save":
             case "No wired call headset available":

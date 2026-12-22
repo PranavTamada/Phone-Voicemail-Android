@@ -165,7 +165,7 @@ final class PhoneSetup {
     private void greetings(){
         if(!library())return;
         Catalog c=m.mail.data;Catalog.Greeting g=c.greetings.get(c.fallback);
-        note(g==null?"No default selected. Choose a neutral greeting suitable for any caller.":"Default · "+g.name);
+        note(g==null?"No default greeting. Choose one that strangers may hear.":"Default · "+g.name);
         note("Include a clear recording notice before accepting replies. Confirm the notice and consent in the greeting editor.");
         action("Record or import a greeting",()->m.field("Greeting name","","Only you see this label.",64,n->m.mail.greetings.source(n,null)));
         action("Voicemail preferences",m.mail.settings::show);

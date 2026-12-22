@@ -28,7 +28,7 @@ The first applicable setup problem takes precedence. The summary still states th
 | Level | Meaning |
 | --- | --- |
 | UNSUPPORTED | Voice calling or telephony calling hardware is reported absent. Local media can still work. |
-| REQUIRES_CONFIGURATION | Required evidence or setup is missing, e.g. role, active voice service, neutral default, disclosure, storage or Device requirements. Correcting it cannot create a provider. |
+| REQUIRES_CONFIGURATION | Required evidence or setup is missing, e.g. role, active voice service, default greeting, disclosure, storage or Device requirements. Correcting it cannot create a provider. |
 | PARTIALLY_SUPPORTED | Local calling and library setup can be usable, with no live qualifying integration. |
 | DEVELOPER_TEST_ONLY | Device adapter present without a current authorized call trial. |
 | REQUIRES_PHYSICAL_VALIDATION | Active trial or a future integration requiring hardware evidence. Session state still does not imply active media permission. |

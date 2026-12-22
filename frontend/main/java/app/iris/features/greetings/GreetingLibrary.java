@@ -35,14 +35,48 @@ final class GreetingLibrary {
     }
     void show(){
         if(!mail.available())return;
-        List<String> labels=new ArrayList<>(Arrays.asList("＋  New greeting","Schedules and assignments","What will they hear?"));
+        List<String> labels=new ArrayList<>();
+        labels.add("＋  New greeting");
         List<Greeting> rows=new ArrayList<>(mail.data.greetings.values());
         for(Greeting g:rows)labels.add(summary(g));
+        labels.add("Unsaved callers · "+unsaved());
+        labels.add("More");
         mail.choose("Personal greetings",labels,i->{
             if(i==0)m.field("Greeting name","","Choose a label only you will see.",64,n->source(n,null));
-            else if(i==1)mail.rules.show();
-            else if(i==2)mail.rules.preview("");
-            else edit(rows.get(i-3).id);
+            else if(i<=rows.size())edit(rows.get(i-1).id);
+            else if(i==rows.size()+1)chooseUnsaved();
+            else more();
+        });
+    }
+    private void more(){
+        mail.choose("Greetings",Arrays.asList("Schedules and assignments","What will they hear?"),i->{
+            if(i==0)mail.rules.show();
+            else mail.rules.preview("");
+        });
+    }
+    /** What callers without a saved card hear. */
+    private String unsaved(){
+        if(!mail.data.unknown)return "Voicemail off";
+        Greeting own=mail.data.greetings.get(mail.data.unknownGreeting);
+        return own==null?"Uses the default greeting":own.name;
+    }
+    private void chooseUnsaved(){
+        List<String> labels=new ArrayList<>();
+        labels.add("Use the default greeting");
+        List<Greeting> rows=new ArrayList<>(mail.data.greetings.values());
+        for(Greeting g:rows)labels.add(summary(g));
+        mail.choose("Unsaved callers",labels,i->{
+            if(i==0){
+                mail.update(c->c.unknownGreeting="",this::show);
+                return;
+            }
+            String key=rows.get(i-1).id;
+            mail.confirm("Use for unsaved callers?","Strangers will hear it. Avoid names and private details. Hidden numbers are excluded.",
+                "Use greeting",()->mail.update(c->{
+                    c.unknown=true;
+                    c.unknownGreeting=key;
+                    c.greetings.get(key).enabled=true;
+                },this::show));
         });
     }
     String summary(Greeting g){
@@ -93,7 +127,7 @@ final class GreetingLibrary {
         mail.update(c->{Greeting copy=c.greetings.get(g.id);change.accept(copy);copy.modified=System.currentTimeMillis();},()->edit(g.id));
     }
     void setDefault(String key){
-        mail.confirm("Neutral for every caller?","This greeting may play for any eligible caller, including unsaved numbers. Avoid names and private details.","Set default",
+        mail.confirm("Set as default greeting?","Strangers may hear it. Avoid names and private details.","Set default",
             ()->mail.update(c->{c.fallback=key;c.greetings.get(key).enabled=true;},this::show));
     }
     void edit(String key){
@@ -101,9 +135,7 @@ final class GreetingLibrary {
         int linked=0;for(Rule r:mail.data.rules)if(key.equals(r.greeting))linked++;
         final int count=linked;
         String mode=g.accepts()?"Replies on · switch to greeting only":g.replies?"Review disclosure · replies paused":"Greeting only · allow replies";
-        mail.choose(summary(g),Arrays.asList("Play greeting",mode,"Set as default","Assign or schedule","Activate temporarily",
-            g.enabled?"Disable":"Enable","Rename","Trim","Replace audio","Duplicate","Delete · "+count+" linked rules",
-            key.equals(mail.data.unknownGreeting)?"Use default for unsaved callers":"Set for unsaved callers","Export greeting as WAV"),i->{
+        mail.choose(summary(g),Arrays.asList("Play greeting",mode,"Set as default","Replace audio","Assign or schedule","More"),i->{
             switch(i){
                 case 0:mail.playback.preview(g.audio);break;
                 case 1:
@@ -114,29 +146,32 @@ final class GreetingLibrary {
                         .setNegativeButton("Greeting only",(d,k)->change(g,row->row.replies=false)).show();
                     break;
                 case 2:setDefault(key);break;
-                case 3:mail.rules.edit(g,null,"");break;
-                case 4:mail.number("Minutes active",30,1,43200,minutes->mail.confirm("Override for known contacts?",
-                    "Applies to every identified, eligible caller across SIMs for "+minutes+" minutes. Unsaved callers keep the neutral default.","Activate",()->mail.update(c->{
-                        Rule r=new Rule();r.greeting=key;r.since=System.currentTimeMillis();r.until=r.since+minutes*60000L;
-                        c.rules.add(0,r);c.greetings.get(key).enabled=true;
+                case 3:mail.confirm("Replace this clip?","Assignments stay linked. Confirm the recording notice and default greeting again.","Choose audio",()->source(g.name,g.id));break;
+                case 4:mail.rules.edit(g,null,"");break;
+                case 5:more(g,count);break;
+            }
+        });
+    }
+    private void more(Greeting g,int linked){
+        mail.choose(g.name,Arrays.asList("Activate temporarily",g.enabled?"Disable":"Enable","Rename","Trim","Duplicate",
+            "Export greeting as WAV","Delete · "+linked+" linked rules"),i->{
+            switch(i){
+                case 0:mail.number("Minutes active",30,1,43200,minutes->mail.confirm("Override for known contacts?",
+                    "Applies to every identified, eligible caller across SIMs for "+minutes+" minutes. Unsaved callers keep their usual greeting.","Activate",()->mail.update(c->{
+                        Rule r=new Rule();r.greeting=g.id;r.since=System.currentTimeMillis();r.until=r.since+minutes*60000L;
+                        c.rules.add(0,r);c.greetings.get(g.id).enabled=true;
                     },mail.rules::show)));break;
-                case 5:change(g,row->row.enabled=!row.enabled);break;
-                case 6:m.field("Greeting name",g.name,"Assignments stay linked.",64,n->change(g,row->row.name=n));break;
-                case 7:trim(g);break;
-                case 8:mail.confirm("Replace this clip?","Assignments stay linked. Review disclosure and neutral default again.","Choose audio",()->source(g.name,g.id));break;
-                case 9:m.field("Copy name",g.name+" copy","The copy shares the original audio until edited.",64,n->mail.update(c->{
+                case 1:change(g,row->row.enabled=!row.enabled);break;
+                case 2:m.field("Greeting name",g.name,"Assignments stay linked.",64,n->change(g,row->row.name=n));break;
+                case 3:trim(g);break;
+                case 4:m.field("Copy name",g.name+" copy","The copy shares the original audio until edited.",64,n->mail.update(c->{
                     Greeting copy=new Greeting();copy.name=n;copy.audio=g.audio;copy.duration=g.duration;copy.replies=g.replies;copy.disclosed=g.disclosed;
                     c.greetings.put(copy.id,copy);
                 },this::show));break;
-                case 11:
-                    if(key.equals(mail.data.unknownGreeting))mail.update(c->c.unknownGreeting="",this::show);
-                    else mail.confirm("Use for unsaved callers?","Only use a greeting safe for strangers. Hidden numbers are excluded.",
-                        "Set greeting",()->mail.update(c->{c.unknown=true;c.unknownGreeting=key;c.greetings.get(key).enabled=true;},this::show));
-                    break;
-                case 12:mail.confirm("Export this greeting?","The WAV copy will be unencrypted. Choose a private local folder.","Export",()->{
+                case 5:mail.confirm("Export this greeting?","The WAV copy will be unencrypted. Choose a private local folder.","Export",()->{
                     mail.settings.pending=g.audio;mail.settings.create(95,"audio/wav","Iris-greeting.wav");
                 });break;
-                case 10:mail.confirm("Delete "+g.name+"?","Removes "+count+" assignments and any default or status link. Saved messages stay intact.","Delete",
+                case 6:mail.confirm("Delete "+g.name+"?","Removes "+linked+" assignments and any default or status link. Saved messages stay intact.","Delete",
                     ()->mail.update(c->c.removeGreeting(g.id),this::show));break;
             }
         });

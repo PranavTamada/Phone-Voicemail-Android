@@ -66,7 +66,7 @@ final class MatchPreview {
             List<Resolver.Match> matches=Resolver.resolve(c,context,when);
             if(matches.isEmpty()){
                 String issue=context.blocked?"Blocked caller · no voicemail":calendarUnavailable?"Calendar unavailable. Check permissions.":
-                    context.broken.isEmpty()?"No eligible greeting. Check assignments or set a neutral default.":"Recording damaged or missing.";
+                    context.broken.isEmpty()?"No eligible greeting. Check assignments or set a default greeting.":"Recording damaged or missing.";
                 m.sheet().setTitle("No match").setMessage(issue+(next==null?"":"\nNext change · "+next.toLocalDateTime()))
                     .setNegativeButton("Close",null).setPositiveButton("Greetings",(d,i)->mail.greetings.show()).show();
                 return;

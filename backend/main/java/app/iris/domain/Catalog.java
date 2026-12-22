@@ -8,7 +8,7 @@ public final class Catalog {
     public static String id() { return UUID.randomUUID().toString(); }
     public enum Priority {
         TEMPORARY("Temporary override"), TIMED_CONTACT("Scheduled contact"), CONTACT("Contact"),
-        GROUP("Group"), SCHEDULE("Schedule or calendar"), DEFAULT("Neutral default");
+        GROUP("Group"), SCHEDULE("Schedule or calendar"), DEFAULT("Default greeting");
         public final String label;
         Priority(String label) { this.label=label; }
     }

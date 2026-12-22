@@ -60,6 +60,8 @@ public final class Offline {
         Greeting unsaved=add(c,"unknown");c.unknownGreeting=unsaved.id;
         check(win(c,who,t).isEmpty());c.unknown=true;
         check(win(c,who,t).equals("unknown"));
+        // A caller without a card never hears a contact, group or schedule greeting.
+        for(Resolver.Match match:Resolver.resolve(c,who,t))check(match.id.equals("default") || match.id.equals("unknown"));
         unsaved.enabled=false;check(win(c,who,t).equals("neutral"));
         unsaved.enabled=true;who.contact="fixture";check(win(c,who,t).equals("person"));
         c.removeGreeting(unsaved.id);check(c.unknownGreeting.isEmpty());

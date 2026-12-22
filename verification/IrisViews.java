@@ -68,6 +68,12 @@ public class IrisViews {
         View v=list.getAdapter().getView(index,null,list);
         assertTrue(list.performItemClick(v,index,index));flush();flush();
     }
+    static java.util.List<String> labels(AlertDialog dialog){
+        android.widget.ListAdapter rows=dialog.getListView().getAdapter();
+        java.util.List<String> result=new java.util.ArrayList<>();
+        for(int i=0;i<rows.getCount();i++)result.add(String.valueOf(rows.getItem(i)));
+        return result;
+    }
     static void snapshot(View view,String name,View... dialogs) throws Exception {
         int w=view.getResources().getDisplayMetrics().widthPixels;
         int h=view.getResources().getDisplayMetrics().heightPixels;
@@ -119,6 +125,18 @@ public class IrisViews {
                 app.iris.domain.Catalog.Rule rule=new app.iris.domain.Catalog.Rule();
                 rule.contact=caller;rule.greeting=key;c.rules.add(rule);
             },null);flush();
+            mail.greetings.show();
+            java.util.List<String> menu=labels(ShadowAlertDialog.getLatestAlertDialog());
+            assertEquals("＋  New greeting",menu.get(0));
+            assertTrue(menu.contains("Unsaved callers · Uses the default greeting"));
+            assertEquals("More",menu.get(menu.size()-1));
+            selectRow(ShadowAlertDialog.getLatestAlertDialog(),menu.size()-1);
+            assertTrue(labels(ShadowAlertDialog.getLatestAlertDialog()).contains("What will they hear?"));
+            ShadowAlertDialog.getLatestAlertDialog().dismiss();
+            mail.greetings.edit(key);
+            selectRow(ShadowAlertDialog.getLatestAlertDialog(),5);
+            assertTrue(labels(ShadowAlertDialog.getLatestAlertDialog()).contains("Export greeting as WAV"));
+            ShadowAlertDialog.getLatestAlertDialog().dismiss();
             mail.rules.preview(caller);
             ShadowAlertDialog.getLatestAlertDialog().getButton(-1).performClick();flush();
             AlertDialog preview=ShadowAlertDialog.getLatestAlertDialog();
