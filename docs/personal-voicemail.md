@@ -15,7 +15,7 @@ Iris Device answers a call you choose, plays your greeting and records a reply a
 
 ## Install
 
-1. If you already use Iris Device, make a backup first: Settings → Voicemail controls → Storage and privacy → Encrypted local backup.
+1. If you already use Iris Device, make a backup first: Settings → Storage and privacy → Encrypted local backup.
 2. Connect the phone by USB and allow debugging for this PC.
 3. Open PowerShell in the folder and run:
 

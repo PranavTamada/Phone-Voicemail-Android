@@ -183,7 +183,7 @@ public class Main extends Pages {
         if(!messages.isEmpty()||filter!=0)item("Device voicemail",carrier.summary(),carrier::show);
         if(!isDialer())item("Incoming calls","Choose Iris as your phone app",this::setup);
         if(count>0)item("Missed call drafts",count+" recent numbers",()->new Replies(this).show());
-        item("Mailbox options",null,this::settings);
+        item("Voicemail settings",null,mail.settings::show);
     }
     String stamp(InboxItem m){
         return android.text.format.DateFormat.format(android.text.format.DateUtils.isToday(m.date)?"h:mm a":"MMM d",m.date).toString();
@@ -221,7 +221,7 @@ public class Main extends Pages {
         String number=callable(m)&&!name(m.id).equals(m.id)?m.id+"\n":"";
         String when=android.text.format.DateFormat.format(android.text.format.DateFormat.is24HourFormat(this)?"MMM d, HH:mm":"MMM d, h:mm a",m.date).toString();
         TextView meta=text(number+source(m)+"\n"+when,13,SUB,false);meta.setSingleLine(false);put(info,meta,-2);
-        add(top,info,0,-2,1);View more=icon("More",INK);more.setContentDescription("InboxItem options");click(more,()->options(m));add(top,more,48,48,0);
+        add(top,info,0,-2,1);View more=icon("More",INK);more.setContentDescription("Message options");click(more,()->options(m));add(top,more,48,48,0);
         put(card,top,-2);gap(card,12);
         TextView body=text(m.body,15,INK,false);body.setSingleLine(false);body.setMaxLines(3);body.setLineSpacing(dp(2),1);
         if(m.body.length()>42)click(body,()->{
@@ -492,22 +492,9 @@ public class Main extends Pages {
         }).start();
     }
     boolean isDialer(){return getSystemService(RoleManager.class).isRoleHeld(RoleManager.ROLE_DIALER);}
-    void settings(){
-        String[] choices={"Voicemail settings","Device voicemail",isDialer()?"Phone app settings":"Set as default phone app","Call carrier voicemail","Import audio","Missed call drafts"};
-        sheet().setTitle("Iris").setItems(choices,(d,i)->{
-            if(i==0)mail.settings.show();
-            if(i==1)carrier.show();
-            if(i==2){
-                if(isDialer())startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
-                else setup();
-            }
-            if(i==3){
-                if(!isDialer()){toast("Hold 1 in your default phone app to reach voicemail.");return;}
-                call(Uri.fromParts("voicemail","",null));
-            }
-            if(i==4)chooseImport();
-            if(i==5)new Replies(this).show();
-        }).show();
+    void carrierCall(){
+        if(!isDialer()){toast("Hold 1 in your default phone app to reach voicemail.");return;}
+        call(Uri.fromParts("voicemail","",null));
     }
     void setup(){
         sheet().setTitle("Use Iris for phone calls?")

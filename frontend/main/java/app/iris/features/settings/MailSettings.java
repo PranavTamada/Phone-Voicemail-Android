@@ -23,48 +23,39 @@ final class MailSettings {
         if(!mail.available())return;
         Catalog c=mail.data;
         Catalog.Greeting g=c.greetings.get(c.fallback);
-        List<String> rows=new ArrayList<>(Arrays.asList(
-            Voicemail.device()?"Enable voicemail · "+on(c.voicemailEnabled):"Enable voicemail · unavailable on SIM calls",
-            "Default greeting · "+(g==null?"Choose":g.name),"Personal greetings","Schedules and assignments",
-            "Silence detection · "+(c.silenceSeconds==0?"Until disconnect":c.silenceSeconds+" seconds"),
-            "Reply recording · "+on(c.recordReplies),"Wait for speech · "+(c.silenceSeconds==0?"Disabled":c.waitSeconds+" seconds"),
-            "Answer unsaved callers · "+on(c.unknown),"Allow suspected spam · "+on(c.spam),
-            "Calendar busy times · "+on(c.calendar),"Storage and privacy","Notifications",
-            "Device compatibility","Advanced audio diagnostics"));
-        if(Voicemail.device()){
-            rows.add("Advanced · Device test access");
-            rows.add("Swipe down · "+(c.declineToMail?"Voicemail":"Decline"));
-        }
-        mail.choose("Voicemail controls",rows,i->{
-            switch(i){
-                case 0:
-                    if(!Voicemail.device()){compatibility();break;}
-                    mail.update(x->x.voicemailEnabled=!x.voicemailEnabled,this::show);break;
-                case 1:mail.greetings.choose(row->mail.greetings.setDefault(row.id));break;
-                case 2:mail.greetings.show();break;
-                case 3:mail.rules.show();break;
-                case 4:silence();break;
-                case 5:mail.confirm("Reply recording","Replies require a greeting that explains recording and consent from participants. Turning this off blocks reply greetings. Greeting-only clips remain usable.",
-                    c.recordReplies?"Turn off":"Turn on",()->mail.update(x->x.recordReplies=!x.recordReplies,this::show));break;
-                case 6:
-                    if(c.silenceSeconds==0){silence();break;}
-                    mail.number("Wait for speech in seconds",c.waitSeconds,1,60,v->mail.update(x->x.waitSeconds=v,this::show));break;
-                case 7:mail.update(x->x.unknown=!x.unknown,this::show);break;
-                case 8:mail.update(x->x.spam=!x.spam,this::show);break;
-                case 9:calendar();break;
-                case 10:storage();break;
-                case 11:
-                    try{m.startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,m.getPackageName()));}
-                    catch(RuntimeException missing){m.toast("Open Android settings for Iris notifications");}
-                    break;
-                case 12:compatibility();break;
-                case 13:Diagnostics.show(m);break;
-                case 14:diagnostics();break;
-                case 15:mail.confirm("Change downward swipe?",c.declineToMail?"Swipe down to decline calls.":"Swipe down to request voicemail. If unavailable, the call keeps ringing. Decline still rejects it.","Change",
-                    ()->mail.update(x->x.declineToMail=!x.declineToMail,this::show));break;
-            }
+        // Ordinary Iris cannot answer a SIM call, so it offers nothing that only changes an answered call.
+        boolean answers=Voicemail.device();
+        Map<String,Runnable> rows=new LinkedHashMap<>();
+        if(answers)rows.put("Enable voicemail · "+on(c.voicemailEnabled),()->mail.update(x->x.voicemailEnabled=!x.voicemailEnabled,this::show));
+        rows.put("Default greeting · "+(g==null?"Choose":g.name),()->mail.greetings.choose(row->mail.greetings.setDefault(row.id)));
+        rows.put("Personal greetings",mail.greetings::show);
+        rows.put("Schedules and assignments",mail.rules::show);
+        if(answers)rows.put("Silence detection · "+(c.silenceSeconds==0?"Until disconnect":c.silenceSeconds+" seconds"),this::silence);
+        rows.put("Reply recording · "+on(c.recordReplies),()->mail.confirm("Reply recording",
+            "Replies require a greeting that explains recording and consent from participants. Turning this off blocks reply greetings. Greeting-only clips remain usable.",
+            c.recordReplies?"Turn off":"Turn on",()->mail.update(x->x.recordReplies=!x.recordReplies,this::show)));
+        if(answers)rows.put("Wait for speech · "+(c.silenceSeconds==0?"Disabled":c.waitSeconds+" seconds"),()->{
+            if(c.silenceSeconds==0){silence();return;}
+            mail.number("Wait for speech in seconds",c.waitSeconds,1,60,v->mail.update(x->x.waitSeconds=v,this::show));
         });
+        rows.put("Answer unsaved callers · "+on(c.unknown),()->mail.update(x->x.unknown=!x.unknown,this::show));
+        rows.put("Allow suspected spam · "+on(c.spam),()->mail.update(x->x.spam=!x.spam,this::show));
+        rows.put("Calendar busy times · "+on(c.calendar),this::calendar);
+        rows.put("Storage and privacy",this::storage);
+        rows.put("Notifications",this::notifications);
+        if(answers){
+            rows.put("Voicemail session",this::diagnostics);
+            rows.put("Swipe down · "+(c.declineToMail?"Voicemail":"Decline"),()->mail.confirm("Change downward swipe?",
+                c.declineToMail?"Swipe down to decline calls.":"Swipe down to request voicemail. If unavailable, the call keeps ringing. Decline still rejects it.",
+                "Change",()->mail.update(x->x.declineToMail=!x.declineToMail,this::show)));
+        }
+        List<Runnable> actions=new ArrayList<>(rows.values());
+        mail.choose("Voicemail settings",new ArrayList<>(rows.keySet()),i->actions.get(i).run());
+    }
+    private void notifications(){
+        try{m.startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,m.getPackageName()));}
+        catch(RuntimeException missing){m.toast("Open Android settings for Iris notifications");}
     }
     void compatibility(){m.checks.show();}
     void silence(){silence(this::show);}

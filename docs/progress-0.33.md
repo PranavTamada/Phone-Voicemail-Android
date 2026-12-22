@@ -19,9 +19,11 @@ Read this first when continuing the work. Branch: `iris-0.33`, started from `94a
 
 * Phase 6: see [feature comparison](google-phone-parity.md) and [dialer notes](dialer-notes.md).
 
+* Phase 7: see [UI audit](ui-audit.md). Back, rotation, sheets, contrast and TalkBack were not re-examined.
+
 ## Next
 
-* Phase 7 (UI clean-up).
+* Version 0.33, final checks, then the report.
 * Automatic answer (Phase 4 item 6), after manual voicemail passes on a real call.
 
 ## Waiting for a phone test

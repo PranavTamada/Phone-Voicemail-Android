@@ -1060,6 +1060,97 @@ public class IrisViews {
                 assertNotNull(label,find(details,label));
         }
     }
+    private static String named(View v){
+        if(v.getContentDescription()!=null && v.getContentDescription().length()>0)return v.getContentDescription().toString();
+        if(v instanceof TextView){
+            CharSequence text=((TextView)v).getText();
+            if(text.length()>0)return text.toString();
+            CharSequence hint=((TextView)v).getHint();
+            if(hint!=null)return hint.toString();
+        }
+        if(v instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)v;
+            for(int i=0;i<group.getChildCount();i++){String found=named(group.getChildAt(i));if(!found.isEmpty())return found;}
+        }
+        return "";
+    }
+    /** Collects controls that are too small, unnamed or whose text does not fit. */
+    private static void audit(View v,String screen,java.util.List<String> faults){
+        if(v.getVisibility()!=View.VISIBLE)return;
+        float dp=v.getResources().getDisplayMetrics().density;
+        if(v.isClickable() && v.getWidth()>0){
+            String name=named(v);
+            if(name.isEmpty())faults.add(screen+" · unnamed "+v.getClass().getSimpleName());
+            if(v.getHeight()<47*dp || v.getWidth()<47*dp)
+                faults.add(screen+" · small "+Math.round(v.getWidth()/dp)+"x"+Math.round(v.getHeight()/dp)+" "+name);
+        }
+        if(v instanceof TextView && !(v instanceof android.widget.EditText)){
+            TextView text=(TextView)v;
+            android.text.Layout layout=text.getLayout();
+            if(layout!=null && text.getText().length()>0){
+                int room=text.getHeight()-text.getCompoundPaddingTop()-text.getCompoundPaddingBottom();
+                if(layout.getHeight()>room+2*dp)faults.add(screen+" · clipped height "+text.getText());
+                for(int line=0;line<layout.getLineCount();line++)
+                    if(layout.getEllipsisCount(line)>0){faults.add(screen+" · cut off "+text.getText());break;}
+            }
+        }
+        if(v instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)v;
+            for(int i=0;i<group.getChildCount();i++)audit(group.getChildAt(i),screen,faults);
+        }
+    }
+    private static void layOut(View root){
+        float dp=root.getResources().getDisplayMetrics().density;
+        for(int pass=0;pass<2;pass++){
+            root.measure(View.MeasureSpec.makeMeasureSpec(Math.round(320*dp),View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(Math.round(568*dp),View.MeasureSpec.EXACTLY));
+            root.layout(0,0,root.getMeasuredWidth(),root.getMeasuredHeight());
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+        }
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers="w320dp-h568dp-xhdpi",fontScale=1.3f)
+    public void smallScreenLargeTextAudit()throws Exception{
+        RuntimeEnvironment.getApplication().getSharedPreferences("iris",0).edit().putInt("motion",0).putInt("theme",3)
+            .putStringSet("people",new java.util.HashSet<>(java.util.Collections.singleton("+919876543210")))
+            .putString("name+919876543210","A contact with a rather long name indeed")
+            .putString("events","[{\"id\":\"+919876543210\",\"kind\":\"Missed\",\"date\":1000}]").commit();
+        java.util.List<String> faults=new java.util.ArrayList<>();
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            flush();
+            Main m=host.get();
+            String[] tabs={"inbox","contacts","keypad","status","recents","settings"};
+            for(int tab=0;tab<6;tab++){
+                m.tab=tab;m.detail=null;m.render();layOut(m.stage);
+                audit(m.stage,tabs[tab],faults);
+            }
+            m.tab=1;m.detail="+919876543210";m.render();layOut(m.stage);
+            audit(m.stage,"contact",faults);
+        }
+        Line line=incoming();
+        ReflectionHelpers.setField(line.details,"mConnectTimeMillis",System.currentTimeMillis()-5000);
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            layOut(host.get().stage);audit(host.get().stage,"ringing",faults);
+            state(line,Call.STATE_ACTIVE);host.get().refresh();layOut(host.get().stage);
+            audit(host.get().stage,"in call",faults);
+        }
+        assertTrue(String.join("\n",faults),faults.isEmpty());
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers="w320dp-h568dp-xhdpi")
+    public void redrawKeepsTheReadersPlace()throws Exception{
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            flush();
+            Main m=host.get();
+            m.tab=5;m.render();layOut(m.stage);
+            ((android.widget.ScrollView)m.page.getParent()).scrollTo(0,400);
+            m.render();layOut(m.stage);
+            assertEquals(400,((android.widget.ScrollView)m.page.getParent()).getScrollY());
+            m.open(1);layOut(m.stage);
+            m.open(5);layOut(m.stage);
+            assertEquals(0,((android.widget.ScrollView)m.page.getParent()).getScrollY());
+        }
+    }
     @Test public void navigation() throws Exception {
         try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
             Main m=host.get();
@@ -1068,7 +1159,7 @@ public class IrisViews {
             click(m.dock,"History");assertEquals(4,m.tab);
             click(m.dock,"Status");assertEquals(3,m.tab);
             click(m.stage,"Settings");assertEquals(5,m.tab);
-            click(m.stage,"Voicemail controls");
+            click(m.stage,"Voicemail settings");
             assertTrue(ShadowAlertDialog.getLatestAlertDialog().isShowing());
             ShadowAlertDialog.getLatestAlertDialog().dismiss();
             m.onBackPressed();assertEquals(3,m.tab);

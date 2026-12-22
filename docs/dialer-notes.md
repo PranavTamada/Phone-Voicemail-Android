@@ -15,7 +15,9 @@ Changes made to dialer code and screens in 0.33. New work is in new files. The h
 | Keypad | Hold 2 to 9 for speed dial. Tones follow the system setting. |
 | Recents | "Missed only", search, grouping, hold a row for actions. |
 | Contacts | "Phone accounts" button for synced contacts without import. |
-| Settings | Speed dial and Quick replies rows. |
+| Settings | Speed dial and Quick replies rows. Groups are now Calls, Voicemail and greetings, Contacts, Appearance, Privacy and storage, Advanced. |
+| Contacts, Recents, contact page | Long names wrap, so those rows grow instead of staying one height (`Base.lines`). |
+| All pages | A redraw keeps the scroll position (`Pages.shell`). |
 
 ## Check on a phone
 

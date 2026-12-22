@@ -193,7 +193,7 @@ class StatusPage extends Base {
         section("Phone & voicemail");
         item("Name in greetings",r.cfg.optString("owner"),()->field("Your name",r.cfg.optString("owner"),"Used in {name}",80,s->{if(!s.isEmpty()){Rules.put(r.cfg,"owner",s);changed();}}));
         item("Incoming calls",m.isDialer()?"Iris is your phone app":"Set Iris as default phone app",this::phoneSetup);
-        item("Voicemail controls","Greetings, recording and storage",m.mail.settings::show);
+        item("Voicemail settings","Greetings, recording and storage",m.mail.settings::show);
         gap(p,16);
     }
     void phoneSetup(){

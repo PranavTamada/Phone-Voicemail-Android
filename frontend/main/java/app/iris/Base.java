@@ -261,6 +261,13 @@ class Base extends Activity {
         g.setStroke(Math.max(1,dp(1)/2),Aurora.alpha(color,vivid?117:42));
         return new InsetDrawable(g,dp(inset));
     }
+    /** Lets a long name or label take the lines it needs instead of being cut off. */
+    TextView lines(TextView t){
+        t.setSingleLine(false);
+        t.setMaxLines(Integer.MAX_VALUE);
+        t.setEllipsize(null);
+        return t;
+    }
     TextView button(String s,Runnable r){
         TextView t=center(s,14,INK,true);
         t.setMinWidth(dp(48));t.setMinHeight(dp(48));pad(t,10,0);
