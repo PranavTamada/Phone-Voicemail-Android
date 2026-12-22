@@ -23,7 +23,7 @@ Local inspection compared public android.jar signatures on 35, 37.0 and 37.2 wit
 | AUDIO_PROCESSING_USE_CASE_CALL_SCREENING · 2 | The call is being screened |
 | AUDIO_PROCESSING_USE_CASE_ASK_TO_HOLD · 3 | Processing involves a request to hold |
 
-None chooses the provider, initiates processing, supplies an owner greeting, writes a sample, opens caller audio, returns a message or authorizes native takeover. Ordinary call controls continue to depend on Telecom's call state and capabilities. Iris uses [CallProcessing](../app/src/main/java/app/iris/CallProcessing.java) only for labels and read-only diagnostics. It checks the SDK and call state, tolerates races and treats new values as unknown. Earlier platforms keep generic state labels.
+None chooses the provider, initiates processing, supplies an owner greeting, writes a sample, opens caller audio, returns a message or authorizes native takeover. Ordinary call controls continue to depend on Telecom's call state and capabilities. Iris uses [CallProcessing](../backend/main/java/app/iris/CallProcessing.java) only for labels and read-only diagnostics. It checks the SDK and call state, tolerates races and treats new values as unknown. Earlier platforms keep generic state labels.
 
 ## Public contracts
 

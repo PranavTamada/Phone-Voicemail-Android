@@ -1,5 +1,7 @@
 # Architecture
 
+The source is in two folders that are built into one APK. [backend](../backend/README.md) holds calls, rules, storage, encryption, audio and the voicemail engine. [frontend](../frontend/README.md) holds screens and resources. The build compiles the backend first, without the frontend, and fails if backend code uses Activity, Dialog, View or widget types. The backend reaches screens through small interfaces: CallScreen, MailControl.Progress, GreetingRecorder.Listener and the event methods of MailStore, ContactSync and CarrierInbox. It opens a screen by class name through Screens.
+
 The single Android application keeps its programmatic view hierarchy. Main extends Pages, StatusPage and Base. The five dock destinations share one theme and navigation stack. Feature directories group collaborating view classes without breaking existing package-private helpers.
 
 Calls is the only InCallService. Phone consumes its foreground selection and CallOutputs tracks confirmed endpoints. Each build provides one Voicemail implementation. Iris Device reserves the first ringing Call object and previews its assignment on the library worker. One deliberate Send action revalidates its identity, assignment, permission scopes and route. Only then can Calls answer and hand the same call to ActiveMail. It never reconnects a restored or already active call.
@@ -10,7 +12,7 @@ When Telecom reports STATE_SELECT_PHONE_ACCOUNT, Phone shows a SIM picker built 
 
 Domain code has no Android imports. Time and caller context flow into the resolver. A single background queue serializes catalog writes, migration and file operations. A committed snapshot supplies greeting, inbox and contact views. The platform adapter supplies Keystore keys. Android provider voicemail stays read-only and separate.
 
-The SDK build uses app/src/ordinary by default. The explicit -Device option also builds app/src/device and app/src/experimental into a separate APK. Only that target includes the 5.2 writer, authorized Android adapters and runner. UsbTrial observes power, verifies temporary permissions and owns the instrumentation lifetime. TrialPermit limits it to one call. Voicemail and ActiveMail integrate with the existing Calls and Phone owners. The Windows runner uses only the Python standard library. Synthetic sources live under app/src/test and verification. See [device setup](iris-5.2.md).
+The SDK build uses the main and ordinary folders by default. The explicit -Device option uses the main, device and experimental folders for a separate APK. Only that target includes the 5.2 writer, authorized Android adapters and runner. UsbTrial observes power, verifies temporary permissions and owns the instrumentation lifetime. TrialPermit limits it to one call. Voicemail and ActiveMail integrate with the existing Calls and Phone owners. The Windows runner uses only the Python standard library. Synthetic sources live under backend/test and verification. See [device setup](iris-5.2.md).
 
 ## Phone-only setup and provider selection
 
@@ -20,9 +22,9 @@ The [authorization architecture](authorization-architecture.md) separates diagno
 
 ## 0.31 on-device diagnostics
 
-[Setup](../app/src/main/java/app/iris/domain/Setup.java) preserves saved page indices from 0.30. The former preference page maps to the greeting page, which links to Voicemail controls. Completion still uses value 7. Neither package offers an eligible additional setup step. The guide shows six pages with authorization requirements available on request.
+[Setup](../backend/main/java/app/iris/domain/Setup.java) preserves saved page indices from 0.30. The former preference page maps to the greeting page, which links to Voicemail controls. Completion still uses value 7. Neither package offers an eligible additional setup step. The guide shows six pages with authorization requirements available on request.
 
-Main owns [PhoneChecks](../app/src/main/java/app/iris/features/settings/PhoneChecks.java). Status and the setup guide open the same secure Aurora sheet. While visible it listens for audio device changes. Pause invalidates callbacks and unregisters the listener. Resume and explicit actions request a fresh snapshot on LocalMail.IO. A generation counter discards superseded results. Preview goes through PrivatePlayback and GreetingPreview, which check the lock, focus and output separately. A positive file check cannot start playback or authorize a call.
+Main owns [PhoneChecks](../frontend/main/java/app/iris/features/settings/PhoneChecks.java). Status and the setup guide open the same secure Aurora sheet. While visible it listens for audio device changes. Pause invalidates callbacks and unregisters the listener. Resume and explicit actions request a fresh snapshot on LocalMail.IO. A generation counter discards superseded results. Preview goes through PrivatePlayback and GreetingPreview, which check the lock, focus and output separately. A positive file check cannot start playback or authorize a call.
 
 A local error stores one fixed category and UTC timestamp in app-private preferences. No exception, clip reference or identity is written there. TrialReport checks the vocabulary of saved stages and reasons again before showing them on this screen. An interrupted report has no verified terminal status. The diagnostic clipboard action is explicit and marks the copy sensitive.
 

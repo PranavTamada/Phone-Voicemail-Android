@@ -12,7 +12,7 @@ if not any(iris.ROOT.glob("????????????????????????????????.json")):
     if sample:
         sample["test"]=True
         iris.write(iris.ROOT/(sample["id"]+".json"),sample)
-print("Local test only. The private pairing key is in server/demo-store/pairing.key",flush=True)
+print("Local test only. The private pairing key is in legacy/server/demo-store/pairing.key",flush=True)
 serve(api.app,host="127.0.0.1",port=8787)
 
 

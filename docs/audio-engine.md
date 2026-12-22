@@ -20,7 +20,7 @@ Capture validates both sides of each read. It keeps the first verified samples, 
 
 ## Speech and silence detection
 
-The detector in [Reply](../app/src/main/java/app/iris/core/audio/Reply.java) answers two questions: has the caller said anything, and has the caller stopped? Until 0.31 fixed levels answered both (RMS 200 to start, 145 to continue, out of 32767). At 16 kHz that lost a steady caller at RMS 190 even in until-disconnect mode, and line noise at RMS 150 kept a five-second message running for ten minutes.
+The detector in [Reply](../backend/main/java/app/iris/core/audio/Reply.java) answers two questions: has the caller said anything, and has the caller stopped? Until 0.31 fixed levels answered both (RMS 200 to start, 145 to continue, out of 32767). At 16 kHz that lost a steady caller at RMS 190 even in until-disconnect mode, and line noise at RMS 150 kept a five-second message running for ten minutes.
 
 **Before speech** the line noise is unknown, so a fixed level still decides. 240 ms at RMS 170 or more within 1.2 seconds counts as speech. This sits between the two measured cases: 150 is noise, 190 is a quiet caller. Shorter clicks do not count. If nothing qualifies, nothing is saved, whichever silence setting is used.
 

@@ -9,10 +9,11 @@ Read this first when continuing the work. Branch: `iris-0.33`, started from `94a
 * 0.32 APKs kept as `build/Iris-0.32.apk` and `build/Iris-Device-0.32.apk` for Phase 1 and for the upgrade test.
 
 * Baseline on this branch before any code change: engine 47, policy 45, runner 232, offline 204, lifecycle 594, noise 25, recovery 108, long audio and provider suites pass. Views 63 Device and 12 ordinary. Python 13 and 10.
+* Phase 2: sources are in `backend/` and `frontend/`, the server is in `legacy/server`. build.ps1 compiles the backend alone first and rejects screen code. All host and view suites passed on the split.
 
 ## Next
 
-* Phase 2: split into frontend and backend.
+* Phase 3: simplify greetings.
 
 ## Waiting for a phone test
 
