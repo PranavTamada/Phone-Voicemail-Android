@@ -69,3 +69,16 @@ The PC tests stand in for each of these. None is known to work in 0.33.
 * The Keystore keeps up with encryption during a reply, and works with the screen locked.
 * The "Voicemail ready" notice through deep sleep. Android removes it after three minutes unless the session refreshes it, and a sleeping processor may not, so it can disappear while the session is still alive.
 * Battery management on the realme leaves the session running for hours.
+
+### Fixed: the first handset start failed with no useful message
+
+Observed on the realme RMX3750 (API 35) with 0.33 installed as the phone app. The session ended 6 ms after it started with `READ_PHONE_NUMBERS missing`. The phone-app role does not grant that permission and Phone setup does not ask for it. **Allow phone and audio** on the Voicemail session sheet grants it.
+
+The PC script now names a missing phone permission before it launches anything, and no longer treats one unanswered status check as a refused session. Both have fake-adb tests. The app is unchanged.
+
+Device observation on the same phone after granting the permission: the session reached Ready, showed the Voicemail ready notice and stayed ready with the screen off while on USB. No call was made. No greeting exists yet.
+
+Still open in the app:
+
+* Phone setup does not request `READ_PHONE_NUMBERS`.
+* A session sheet opened before Ready keeps the screen on until it is closed.

@@ -124,6 +124,13 @@ function Start-Session {
     if ($dialer -match '^[\w.]+$' -and $dialer -ne $Package) {
         Stop-Here 'Make Iris Device the phone app first. Open it and follow Phone setup.'
     }
+    # Without these the app ends the session at once. The first line is the owner's user.
+    $grants = Invoke-Phone shell "dumpsys package $Package | grep 'permission.READ_PHONE_'"
+    foreach ($name in @('READ_PHONE_STATE', 'READ_PHONE_NUMBERS')) {
+        if ($grants -match "android\.permission\.${name}: granted=(true|false)" -and $Matches[1] -eq 'false') {
+            Stop-Here "Iris Device is missing $name. On the phone: Voicemail, Voicemail settings, Voicemail session, Allow phone and audio."
+        }
+    }
     switch (Get-State) {
         'off' { }
         'ready' { Show-State 'ready'; return }
@@ -150,7 +157,8 @@ function Start-Session {
             return
         }
         if ($state -eq 'starting') { $seen = $true }
-        elseif ($seen -or $state -eq 'closing') { break }
+        # One unanswered question is not a refusal. Ask again until the deadline.
+        elseif ($state -ne 'unknown' -and ($seen -or $state -eq 'closing')) { break }
     }
     Stop-Here 'Voicemail did not start. The phone shows the reason under Voicemail. Calls ring as usual.'
 }

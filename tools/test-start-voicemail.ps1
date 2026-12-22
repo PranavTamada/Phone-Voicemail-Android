@@ -19,7 +19,12 @@ elseif ($line -match 'ro.product.model') { 'Test phone' }
 elseif ($line -match 'pm list instrumentation') {
     if ($scene['installed'] -eq '1') { 'instrumentation:app.iris.device/app.iris.UsbTrial (target=app.iris.device)' }
 }
-elseif ($line -match 'versionCode=') { "    versionCode=$($scene['version']) minSdk=34" }
+elseif ($line -match 'permission\.READ_PHONE_') {
+    "      android.permission.READ_PHONE_STATE: granted=true"
+    "      android.permission.READ_PHONE_NUMBERS: granted=$($scene['numbers'])"
+    "      android.permission.READ_PHONE_NUMBERS: granted=false, userId=11"
+}
+elseif ($line -match 'versionCode='){ "    versionCode=$($scene['version']) minSdk=34" }
 elseif ($line -match 'get-default-dialer') { $scene['dialer'] }
 elseif ($line -match 'telephony.registry') { "  mCallState=$($scene['ringing'])" }
 elseif ($line -match 'am broadcast') {
@@ -40,7 +45,7 @@ Set-Content -LiteralPath "$work\Iris-Device.apk" -Value 'synthetic'
 
 $count = 0
 function Run([string]$Command, [hashtable]$Change, [string[]]$Codes, [string]$Typed) {
-    $scene = @{ phones = 'AAA'; auth = 'device'; installed = '1'; version = '33'; dialer = 'app.iris.device'; ringing = '0'; refuse = '0' }
+    $scene = @{ phones = 'AAA'; auth = 'device'; installed = '1'; version = '33'; dialer = 'app.iris.device'; ringing = '0'; refuse = '0'; numbers = 'true' }
     if ($Change) { $Change.Keys | ForEach-Object { $scene[$_] = $Change[$_] } }
     $scene.Keys | ForEach-Object { "$_=$($scene[$_])" } | Set-Content -LiteralPath "$work\state.txt"
     $Codes | Set-Content -LiteralPath "$work\codes.txt"
@@ -73,6 +78,10 @@ try {
     Check ($exit -eq 1 -and $asked -notmatch 'am instrument') 'never starts during a call'
     $out = Run start $null '2800', '2801', '2805'
     Check ($exit -eq 1 -and $out -match 'did not start') 'reports a refused session'
+    $out = Run start @{ numbers = 'false' } '2800'
+    Check ($exit -eq 1 -and $asked -notmatch 'am instrument' -and $out -match 'missing READ_PHONE_NUMBERS') 'names a missing permission'
+    $out = Run start $null '2800', '2801', '9999', '2803'
+    Check ($exit -eq 0 -and $out -match 'You can unplug now') 'one unanswered check is not a failure'
     $out = Run start @{ auth = 'unauthorized' } '2800'
     Check ($exit -eq 1 -and $out -match 'allow USB debugging') 'explains authorization'
     $out = Run start @{ phones = '' } '2800'
