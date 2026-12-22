@@ -23,6 +23,20 @@ final class VoiceTrack extends SeekBar {
     private final Base base;
     private Future<?> task;
     private static final int BARS=72;
+    VoiceTrack(Main m,float[] bars){
+        super(m);base=m;levels=bars;
+        setEnabled(false);setFocusable(false);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setMax(1000);playing=true;
+    }
+    VoiceTrack(Main m,String audio){
+        super(m);base=m;setContentDescription("Seek voicemail");
+        task=LocalMail.IO.submit(()->{
+            try{
+                float[] bars=m.mail.vault.levels(audio,BARS);
+                post(()->{levels=bars;showBars();invalidate();});
+            }catch(Exception ignored){post(()->setContentDescription("Audio unavailable"));}
+        });
+    }
     VoiceTrack(Base m,Uri uri){
         super(m);base=m;setContentDescription("Seek voicemail");
         levels=CACHE.get(uri.toString());
@@ -45,7 +59,7 @@ final class VoiceTrack extends SeekBar {
             }
             if(fmt==null||!fmt.containsKey(MediaFormat.KEY_DURATION))return null;
             long length=fmt.getLong(MediaFormat.KEY_DURATION);
-            if(length<=0||length>1200000000L)return null;
+            if(length<=0)return null;
             int rate=fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE),channels=fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
             String mime=fmt.getString(MediaFormat.KEY_MIME);
             float[] bars=new float[BARS];
@@ -77,6 +91,7 @@ final class VoiceTrack extends SeekBar {
                         if(out.containsKey(MediaFormat.KEY_PCM_ENCODING)&&out.getInteger(MediaFormat.KEY_PCM_ENCODING)!=2)return null;
                         rate=out.getInteger(MediaFormat.KEY_SAMPLE_RATE);channels=out.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
                     }else if(index>=0){
+                        if(info.size>0)timeout=android.os.SystemClock.elapsedRealtime()+12000;
                         if(info.size>0)scan(codec.getOutputBuffer(index).order(ByteOrder.LITTLE_ENDIAN),info.presentationTimeUs,rate,channels,length,bars);
                         codec.releaseOutputBuffer(index,false);
                         if((info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0)break;

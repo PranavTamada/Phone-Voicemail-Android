@@ -1,0 +1,5 @@
+# The original Windows sources use CRLF. Keep trailing-space checks on both line endings.
+*.java whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+*.xml whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+*.ps1 whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+*.md whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

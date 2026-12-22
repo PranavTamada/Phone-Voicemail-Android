@@ -1,0 +1,30 @@
+# Iris development
+
+Iris is a Java Views phone app with an offline voicemail library. Read README.md and docs/architecture.md before changing ownership. The repository uses aapt2, javac, d8 and apksigner. Keep the Android application free of new framework dependencies.
+
+## Local checks
+
+* In PowerShell set JAVA_HOME to JDK 21 and ANDROID_HOME to an SDK containing platforms/android-37.0 and build-tools/36.0.0.
+* Run `powershell -ExecutionPolicy Bypass -File .\test.ps1` for the host suites and `powershell -ExecutionPolicy Bypass -File .\build.ps1` for the signed debug APK. Run build.ps1 -Device before test-views.ps1 to check both variants in separate JVMs. See docs/development.md.
+* Use uv for Python, e.g. `uv run --python 3.12 --with-requirements server/requirements.txt server/test_iris.py -v` for historical server regression tests.
+* Review git status, diff and new files. Preserve unrelated work. Avoid device actions, call tests, publication or pushes without explicit authorization.
+
+## Ownership
+
+* Calls owns Telecom identity and lifecycle. Phone renders controls. CallOutputs owns Android endpoints. No second InCallService. An ordinary answer or reject wins over pending work.
+* Main, Pages, StatusPage and Base own the existing dock, contacts, status and themed controls. Keep app.iris package access for related view helpers. Use the existing sheets, ripple, spacing, Aurora, GlassDock and IrisMotion. Ensure text wraps and interactive targets are at least 48 dp.
+* domain owns models, rule selection and one-session transitions. core owns PCM and security primitives. Keep platform imports out of host-testable code. data owns the catalog, migration and authenticated files. features bind views to workers. Keep I/O and processing off the main thread. Never edit a published catalog snapshot.
+* Keep app/src/ordinary free of protected audio permissions and code. The explicit build.ps1 -Device option also produces a separate app.iris.device test APK. Only that package links app/src/device and app/src/experimental. Keep all mocks, synthetic audio and virtual endpoints in tests. Never add a permission grant workflow, stored authorization or shell bridge. Use docs/iris-5.2.md for the access boundary.
+* Fail closed on lock, lost focus, permission or route change, identity uncertainty, emergency, concurrent call, conference or capture contention. Never automate pickup, redirect to a speaker, capture a room as a reply or record after takeover. A microphone can create a greeting only outside calls. Keep the disclosure gate. Replies have no duration ceiling. Renew the one-call inactivity watchdog only on verified progress. Preserve the initial wait and configurable silence policy.
+* Keep audio and identifying data private. No network uploads, logging names or numbers, embedded greetings, APKs, platform tools, signing material or private fixtures. Use synthetic audio and anonymous test identities. Require explicit export. Never silently purge to free space.
+* New audio uses PcmFile authenticated PCM blocks, bounded buffers, long positions and atomic publication through Vault. Run the 32 MiB long-audio test in test.ps1. Preserve the older single-record reader, old backups and the Keystore alias.
+* GreetingPreview permits explicit local media output outside calls. Keep private inbox routing and live telephony routing separate. Capabilities is a fresh diagnostic snapshot only. Validate every actual endpoint and permission again in its owning component.
+* PhoneSetup is a skippable launcher guide. Preserve direct dial, share and active-call priority. Save progress and user preferences only. Use the existing Android role request and defer feature permissions until needed.
+* Read docs/authorization-architecture.md before changing provider selection. Providers ranks only explicitly supplied adapters. Enforce current identity, exact operation, effective grants and media safety on each call. Keep API 37 processing reasons read-only and guarded. Carrier handlers and OEM phone features do not establish a native integration.
+* Recheck the 30-minute and one-hour host tests under the 32 MiB heap limit. Test ordinary greeting preview and explicit export without a phone role or session. Keep handset evidence separate from Robolectric and test doubles.
+
+* Keep PhoneChecks and PhoneSetup independent of developer settings and installed apps. Run expensive checks on LocalMail.IO. Never issue pairing prompts without a supported provider contract, automate security settings, collect debugging trust or identify financial apps. Treat copied evidence as display-only. Read docs/banking-compatibility.md and docs/reboot-recovery.md when changing these boundaries.
+
+## Extending Iris
+
+Add a host test for new policy and failure paths, implement the plain Java behavior, then adapt Android inputs and bind existing views. Keep old data readable and validate an upgrade and an interrupted write before changing the schema. Update the relevant docs, decisions, test matrix and readiness claims in the same change. Keep simulated results separate from device observations.

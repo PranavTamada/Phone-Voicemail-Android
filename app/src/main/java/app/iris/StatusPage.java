@@ -5,7 +5,6 @@ import android.content.*;
 import android.os.*;
 import android.widget.*;
 import android.view.*;
-import android.speech.tts.TextToSpeech;
 import java.util.*;
 import java.io.*;
 import java.time.*;
@@ -16,10 +15,8 @@ class StatusPage extends Base {
     Main m;
     Rules r;
     Recorder recorder=new Recorder();
-    TextToSpeech speech;
     Handler clock=new Handler(Looper.getMainLooper());
     String audience="text";
-    boolean speakingReady;
     public void onCreate(Bundle b){
         super.onCreate(b);m=(Main)this;r=new Rules(this);
     }
@@ -34,9 +31,8 @@ class StatusPage extends Base {
             clock.postDelayed(this,10000);
         }},10000);
     }
-    public void onPause(){clock.removeCallbacksAndMessages(null);recorder.interrupt();if(speech!=null)speech.stop();super.onPause();}
-    public void onDestroy(){if(speech!=null)speech.shutdown();super.onDestroy();}
-    void changed(){r.save();m.render();new Mailbox(m).sync(false);}
+    public void onPause(){clock.removeCallbacksAndMessages(null);recorder.interrupt();super.onPause();}
+    void changed(){r.save();m.render();}
     void choose(String title,List<String> items,Consumer<String> action){
         sheet().setTitle(title).setItems(items.toArray(new String[0]),(d,i)->action.accept(items.get(i))).show();
     }
@@ -77,7 +73,7 @@ class StatusPage extends Base {
             String[] times={"30 minutes","1 hour","Until a time…","Until I switch back"};
             sheet().setTitle("Keep "+s+" active for").setItems(times,(d,i)->{
                 if(i==2){pickTime("07:00",t->{
-                    ZonedDateTime now=ZonedDateTime.now(Rules.Z),then=now.with(LocalTime.parse(t));
+                    ZonedDateTime now=ZonedDateTime.now(r.zone()),then=now.with(LocalTime.parse(t));
                     if(!then.isAfter(now))then=then.plusDays(1);
                     activate(s,then.toInstant().toEpochMilli());
                 });}else activate(s,i==3?0:System.currentTimeMillis()+(i+1)*1800000L);
@@ -102,7 +98,8 @@ class StatusPage extends Base {
     void section(String label){gap(m.page,15);put(m.page,text(label,20,INK,true),42);}
     void item(String label,String note,Runnable action){
         LinearLayout row=box(true);LinearLayout col=box(false);
-        put(col,label.matches("[0-9]+:.*")?mono(label,15,INK):text(label,16,INK,true),27);
+        TextView heading=label.matches("[0-9]+:.*")?mono(label,15,INK):text(label,16,INK,true);
+        heading.setSingleLine(false);heading.setMinimumHeight(dp(27));put(col,heading,-2);
         if(note!=null){TextView t=text(note,13,SUB,false);t.setSingleLine(false);t.setMaxLines(3);put(col,t,-2);}
         add(row,col,0,-2,1);add(row,center("›",22,SUB,false),26,40,0);
         click(row,action);pad(row,0,7);row.setMinimumHeight(dp(note==null?50:64));put(m.page,row,-2);put(m.page,m.line(),1);
@@ -136,17 +133,17 @@ class StatusPage extends Base {
         String from="";
         boolean twentyFour=android.text.format.DateFormat.is24HourFormat(this);
         java.time.format.DateTimeFormatter clockStyle=java.time.format.DateTimeFormatter.ofPattern(twentyFour?"HH:mm":"h:mm a",Locale.US);
-        if(r.manual()&&prefs.getLong("started",0)>0)from=java.time.Instant.ofEpochMilli(prefs.getLong("started",0)).atZone(Rules.Z).format(clockStyle);
+        if(r.manual()&&prefs.getLong("started",0)>0)from=java.time.Instant.ofEpochMilli(prefs.getLong("started",0)).atZone(r.zone()).format(clockStyle);
         else if(!r.manual()&&r.cfg.optBoolean("enabled")&&r.schedule.length()>0){
-            TreeSet<String> times=new TreeSet<>(Rules.keys(r.schedule));LocalTime now=LocalTime.now(Rules.Z);
+            TreeSet<String> times=new TreeSet<>(Rules.keys(r.schedule));LocalTime now=LocalTime.now(r.zone());
             String prev=times.floor(Rules.hm(now.getHour(),now.getMinute()));
             from=LocalTime.parse(prev==null?times.last():prev).format(clockStyle);
         }
         String displayEnd=r.end.equals("later")?r.end:LocalTime.parse(r.end,java.time.format.DateTimeFormatter.ofPattern("h:mm a",Locale.US)).format(clockStyle);
-        String range=r.end.equals("later")?(r.manual()?"Until switched back":"No scheduled switch"):(from.isEmpty()?"Until ":from+" – ")+displayEnd+" IST";
+        String range=r.end.equals("later")?(r.manual()?"Until switched back":"No scheduled switch"):(from.isEmpty()?"Until ":from+" – ")+displayEnd+" · "+r.zone().getId();
         TextView timing=mono(range,13,INK);timing.setSingleLine(false);put(card,timing,-2);if(switched)fx.appear(timing,123,13);
         if(!r.manual()&&r.cfg.optBoolean("enabled")&&r.schedule.length()>0){
-            TreeSet<String> slots=new TreeSet<>(Rules.keys(r.schedule));LocalTime now=LocalTime.now(Rules.Z);
+            TreeSet<String> slots=new TreeSet<>(Rules.keys(r.schedule));LocalTime now=LocalTime.now(r.zone());
             String next=slots.higher(Rules.hm(now.getHour(),now.getMinute()));
             gap(card,6);wrap(card,"Next   ·   "+r.schedule.optString(next==null?slots.first():next),14,V);
         }
@@ -154,10 +151,9 @@ class StatusPage extends Base {
         TextView change=button("Change",this::setStatus);styleButton(change,ui.hue,true);add(actions,change,-2,48,0);gap(actions,8);
         add(actions,button("Schedule",()->{View v=m.page.findViewWithTag("schedule");if(v!=null)((ScrollView)m.page.getParent()).smoothScrollTo(0,v.getTop());}),-2,48,0);
         put(card,actions,-2);if(r.manual())put(card,button("End manual status",()->activate("",0)),48);hero(p,card,-2);
-        if(prefs.getString("url","").isEmpty()){
-            TextView local=center("Local preview  ·  No server paired",13,SUB,false);local.setSingleLine(false);local.setMinimumHeight(dp(38));put(p,local,-2);
-        }
-        section("Caller greeting");
+        item("Personal greetings","Record, import or create an offline voice",m.mail.greetings::show);
+        item("What will they hear?","Preview a caller, schedule and SIM",()->m.mail.rules.preview(""));
+        section("Status preview");
         LinearLayout sample=box(false);sample.setBackground(glass(24));pad(sample,20,12);
         if(audience.startsWith("+")&&!r.people.has(audience))audience="text";
         String label=audience.equals("text")?"Known callers":audience;
@@ -173,17 +169,16 @@ class StatusPage extends Base {
         add(tools,button("Listen",()->listen(active)),0,43,1);gap(tools,8);
         if(!audience.equals("Unknown"))add(tools,button("Edit",()->editText(active,audience)),0,43,1);
         put(sample,tools,48);put(p,sample,-2);
-        item("Greeting only",r.cfg.optBoolean("greetingOnly")?"All forwarded calls":"Play an announcement and hang up",m.tools::greeting);
-        item("Record greeting",active,()->recorder.start(m,active));
+        item("Record greeting",active,()->m.mail.greetings.recordStatus(active));
         item("Statuses & greetings",r.statuses.length()+" statuses  ·  Text, groups and voice",this::library);
         item("Caller rules",r.people.length()+" assigned  ·  Unknown callers stay private",this::callers);
         section("Daily schedule");p.getChildAt(p.getChildCount()-1).setTag("schedule");
         Switch sw=new Switch(this);sw.setText("Automatic switching");sw.setTextSize(15);sw.setTextColor(INK);
         sw.setChecked(r.cfg.optBoolean("enabled"));sw.setOnCheckedChangeListener((v,on)->{Rules.put(r.cfg,"enabled",on);changed();fx.result(on?"Schedule enabled":"Schedule paused",null);});put(p,sw,50);
-        wrap(p,(sw.isChecked()?"On":"Off")+"  ·  India time (IST)",14,SUB);
+        wrap(p,(sw.isChecked()?"On":"Off")+"  ·  "+r.zone().getId(),14,SUB);
         if(r.manual())wrap(p,"Your manual status takes priority until it ends.",14,SUB);
         else if(sw.isChecked()&&r.schedule.length()>0){
-            LocalTime now=LocalTime.now(Rules.Z);TreeSet<String> sorted=new TreeSet<>(Rules.keys(r.schedule));
+            LocalTime now=LocalTime.now(r.zone());TreeSet<String> sorted=new TreeSet<>(Rules.keys(r.schedule));
             String next=sorted.higher(Rules.hm(now.getHour(),now.getMinute()));
             wrap(p,"Next at "+displayEnd+"  ·  "+r.schedule.optString(next==null?sorted.first():next),14,V);
         }
@@ -197,46 +192,19 @@ class StatusPage extends Base {
         gap(p,8);put(p,button("+  Add switch",()->slot(null)),48);
         section("Phone & voicemail");
         item("Name in greetings",r.cfg.optString("owner"),()->field("Your name",r.cfg.optString("owner"),"Used in {name}",80,s->{if(!s.isEmpty()){Rules.put(r.cfg,"owner",s);changed();}}));
-        List<String> presets=Arrays.asList("English · Standard","English · Feminine","English · Masculine");
-        List<String> codes=Arrays.asList("en","en+f3","en+m3");
-        String voice=presets.get(Math.max(0,codes.indexOf(r.cfg.optString("voice"))));
-        item("Server speech preset",voice,()->select("Server speech preset",presets,voice,s->{
-            Rules.put(r.cfg,"voice",codes.get(presets.indexOf(s)));changed();
-        }));
         item("Incoming calls",m.isDialer()?"Iris is your phone app":"Set Iris as default phone app",this::phoneSetup);
-        item("Voicemail server",serverState(),this::pair);
-        if(!prefs.getString("url","").isEmpty())put(p,button("Sync mailbox",()->new Mailbox(m).sync(true)),48);
-        gap(p,12);wrap(p,"Iris can preview greetings locally. Playing them to cellular callers requires a connected voice service.",14,SUB);
+        item("Voicemail controls","Greetings, recording and storage",m.mail.settings::show);
         gap(p,16);
-    }
-    String serverState(){
-        if(prefs.getString("url","").isEmpty())return "Local preview · No server paired";
-        return prefs.getBoolean("dirty",true)?"Changes pending · Tap Sync":"Rules sent · "+android.text.format.DateFormat.format("MMM d, h:mm a",prefs.getLong("sent",0));
     }
     void phoneSetup(){
         if(!m.isDialer()){m.setup();return;}
-        ArrayList<String> list=new ArrayList<>(Arrays.asList("Call notifications","Default phone app","Try incoming call"));
+        ArrayList<String> list=new ArrayList<>(Arrays.asList("Call notifications","Default phone app"));
         if(Build.VERSION.SDK_INT>=34)list.add("Full-screen call alerts");
         choose("Iris handles calls",list,s->{
             if(s.startsWith("Call"))startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));
             else if(s.startsWith("Default"))startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
             else if(s.startsWith("Full"))startActivity(new Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT",android.net.Uri.parse("package:"+getPackageName())));
-            else m.preview("Iris");
         });
-    }
-    void pair(){
-        LinearLayout form=box(false);pad(form,22,8);
-        wrap(form,"Pair only with your server. This sends your name, rules, assigned numbers and recorded greetings, then downloads voicemail. It replaces existing server rules. Sync does not verify Jio forwarding.",14,SUB);
-        EditText server=new EditText(this);server.setSingleLine();server.setHint("https://your-server");server.setText(prefs.getString("url",""));input(form,server,"Server address","https://your-server");
-        EditText key=new EditText(this);key.setSingleLine();key.setInputType(129);key.setHint("Pairing key");input(form,key,"Pairing key","Paste key");
-        AlertDialog pairing=sheet().setTitle("Voicemail server").setView(scroll(form)).setNegativeButton("Cancel",null)
-            .setNeutralButton("Unpair",(d,i)->{prefs.edit().remove("url").remove("token").putBoolean("dirty",true).apply();m.render();toast("Local sync stopped. Server rules remain active.");})
-            .setPositiveButton("Pair & sync",null).show();
-        pairing.getButton(-1).setOnClickListener(v->{
-                String url=server.getText().toString().trim().replaceAll("/+$",""),token=key.getText().toString().trim();
-                if(!Mailbox.valid(url)||token.length()<32){toast("Enter an HTTPS origin and a valid pairing key");return;}
-                pairing.dismiss();prefs.edit().putString("url",url).putString("token",token).putBoolean("dirty",true).apply();m.render();new Mailbox(m).sync(true);
-            });
     }
     void library(){
         ArrayList<String> list=Rules.keys(r.statuses);list.add(0,"+  New status");
@@ -258,14 +226,14 @@ class StatusPage extends Base {
                 switch(op){
                     case "Activate":durationFor(s);break;
                     case "Colour":((Pages)this).tints(s);break;
-                    case "Record greeting":recorder.start(m,s);break;
+                    case "Record greeting":m.mail.greetings.recordStatus(s);break;
                     case "Play recording":playVoice(s);break;
-                    case "Remove recording":sheet().setMessage("Remove the recording for "+s+"?").setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,i)->{voice(s).delete();voiceChanged(s);}).show();break;
+                    case "Remove recording":sheet().setMessage("Unlink the recording from "+s+"? It stays in Personal greetings.").setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,i)->{m.mail.greetings.unlink(s);}).show();break;
                     case "Delete status":
-                        sheet().setMessage("Remove this status, its greeting and scheduled switches?").setNegativeButton("Cancel",null).setPositiveButton("Remove",(a,b)->{
+                        sheet().setMessage("Remove this status and scheduled switches? Audio stays in Personal greetings.").setNegativeButton("Cancel",null).setPositiveButton("Remove",(a,b)->{
                             for(String t:Rules.keys(r.schedule))if(r.schedule.optString(t).equals(s))r.schedule.remove(t);
                             if(s.equals(r.cfg.optString("manual")))Rules.put(r.cfg,"manual","");
-                            r.statuses.remove(s);voice(s).delete();voiceChanged(s);
+                            r.statuses.remove(s);changed();m.mail.greetings.unlink(s);
                         }).show();break;
                     default:editText(s,op.equals("Default text")?"text":op);
                 }
@@ -276,8 +244,8 @@ class StatusPage extends Base {
         for(String key:new String[]{"Default text","Family","Friends","Recruiters","Other"})
             entry(list,key,key.equals("Default text")?"Edit":r.statuses.optJSONObject(s).has(key)?"Custom":"Default",dispatch);
         group(list,"Recorded greeting");
-        entry(list,"Record greeting",voice(s).exists()?"Replace":"",dispatch);
-        if(voice(s).exists()){entry(list,"Play recording","",dispatch);entry(list,"Remove recording","",dispatch);}
+        entry(list,"Record greeting",m.mail.greetings.hasStatus(s)?"Replace":"",dispatch);
+        if(m.mail.greetings.hasStatus(s)){entry(list,"Play recording","",dispatch);entry(list,"Remove recording","",dispatch);}
         group(list,"Appearance");entry(list,"Colour","",dispatch);
         if(!s.equals("Available")){gap(list,10);put(list,m.line(),1);entry(list,"Delete status","",dispatch);}
         dialog.show();
@@ -326,7 +294,7 @@ class StatusPage extends Base {
         final boolean[] usesRecording={false};
         Runnable refresh=()->{
             String input=e.getText().toString().trim();
-            boolean recorded=!creating&&voice(status).exists()&&(general||(input.isEmpty()&&!rule.has(r.people.optString(key))));
+            boolean recorded=!creating&&m.mail.greetings.hasStatus(status)&&(general||(input.isEmpty()&&!rule.has(r.people.optString(key))));
             usesRecording[0]=recorded;source.setText(recorded?"Recorded audio takes priority":"Generated speech · Local preview");
             String fallback=rule.optString(r.people.optString(key),rule.optString("text"));
             String text=input.isEmpty()&&!general?fallback:input;
@@ -353,7 +321,7 @@ class StatusPage extends Base {
             if(creating)Rules.put(r.statuses,status,rule);
             dlg.dismiss();changed();if(creating)((Pages)this).tints(status);
         });
-        dlg.setOnDismissListener(d->{if(speech!=null)speech.stop();m.stop();});
+        dlg.setOnDismissListener(d->{m.stop();});
     }
     void callers(){
         ArrayList<String> list=new ArrayList<>(ids());list.sort(Comparator.comparing(this::name));
@@ -380,28 +348,17 @@ class StatusPage extends Base {
             }
         });
     }
-    File voice(String s){return new File(getFilesDir(),"voice-"+Rules.hash(s)+".wav");}
-    void voiceChanged(String s){
-        Set<String> voices=new HashSet<>(prefs.getStringSet("voices",Collections.emptySet()));voices.add(Rules.hash(s));
-        prefs.edit().putStringSet("voices",voices).apply();changed();
-    }
     boolean useVoice(String s,String key){
         JSONObject o=r.statuses.optJSONObject(s);
-        return voice(s).exists()&&!key.equals("Unknown")&&(key.equals("text")||(!o.has(key)&&!o.has(r.people.optString(key))));
+        return m.mail.greetings.hasStatus(s)&&!key.equals("Unknown")&&(key.equals("text")||(!o.has(key)&&!o.has(r.people.optString(key))));
     }
     void playVoice(String s){
-        m.stop();m.player=android.media.MediaPlayer.create(this,android.net.Uri.fromFile(voice(s)));
-        if(m.player!=null)m.player.start();else toast("Recording unavailable");
+        m.mail.greetings.playStatus(s);
     }
     void listen(String status){
         if(useVoice(status,audience)){playVoice(status);return;}
         speakPreview(r.greeting(audience));
     }
-    void speakPreview(String message){
-        if(speech==null)speech=new TextToSpeech(this,code->runOnUiThread(()->{
-            speakingReady=code==TextToSpeech.SUCCESS;
-            if(speakingReady&&speech!=null){speech.setLanguage(Locale.US);speech.speak(message,0,null,"preview");}
-            else toast("Install Android text-to-speech to preview greetings");
-        }));else if(speakingReady)speech.speak(message,0,null,"preview");else toast("Speech engine unavailable");
-    }
+    void speakPreview(String message){m.mail.voice.generate(message,item->GreetingPreview.show(m,item.id,()->m.mail.discard(item)));}
+
 }

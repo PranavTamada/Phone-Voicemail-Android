@@ -1,0 +1,12 @@
+// Test-only dependency resolver. No Gradle plugin or runtime dependencies added to Iris.
+repositories { mavenCentral(); google() }
+configurations { robo }
+configurations.robo.attributes.attribute(org.gradle.api.attributes.java.TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE,
+    objects.named(org.gradle.api.attributes.java.TargetJvmEnvironment, 'standard-jvm'))
+dependencies {
+    robo 'org.robolectric:robolectric:4.14.1', 'junit:junit:4.13.2', 'org.robolectric:android-all:14-robolectric-10818077'
+}
+tasks.register('deps', Copy) {
+    from configurations.robo
+    into '../build/view-deps'
+}

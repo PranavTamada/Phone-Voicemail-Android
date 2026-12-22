@@ -1,0 +1,618 @@
+package app.iris;
+
+import android.app.*;
+import android.telecom.Call;
+import android.telecom.PhoneAccountHandle;
+import android.telecom.TelecomManager;
+import org.robolectric.shadow.api.Shadow;
+import org.robolectric.util.ReflectionHelpers;
+import android.content.*;
+import android.view.*;
+import android.widget.*;
+import android.os.Looper;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.*;
+import org.robolectric.shadows.*;
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(shadows={IrisViews.Line.class},sdk={34,35}, qualifiers="w390dp-h844dp-xxhdpi")
+@LooperMode(LooperMode.Mode.PAUSED)
+public class IrisViews {
+    @Implements(Call.class)
+    public static class Line {
+        int state=Call.STATE_RINGING,answered,rejected,disconnected;
+        Call.Details details;
+        @Implementation protected Call.Details getDetails(){return details;}
+        @Implementation protected int getState(){return state;}
+        @Implementation protected Call getParent(){return null;}
+        @Implementation protected java.util.List<Call> getChildren(){return java.util.Collections.emptyList();}
+        @Implementation protected java.util.List<Call> getConferenceableCalls(){return java.util.Collections.emptyList();}
+        @Implementation protected void answer(int video){answered++;state=Call.STATE_ACTIVE;}
+        @Implementation protected void reject(boolean message,String text){rejected++;state=Call.STATE_DISCONNECTED;}
+        @Implementation protected void disconnect(){disconnected++;state=Call.STATE_DISCONNECTED;}
+        @Implementation protected void registerCallback(Call.Callback callback){}
+        @Implementation protected void unregisterCallback(Call.Callback callback){}
+    }
+    static Line incoming(){
+        Calls service=Robolectric.buildService(Calls.class).create().get();
+        Call call=Shadow.newInstanceOf(Call.class);
+        Line line=Shadow.extract(call);
+        line.details=Shadow.newInstanceOf(Call.Details.class);
+        ReflectionHelpers.setField(line.details,"mCallDirection",Call.Details.DIRECTION_INCOMING);
+        ReflectionHelpers.setField(line.details,"mAccountHandle",new PhoneAccountHandle(new ComponentName(service,Calls.class),"fixture"));
+        ReflectionHelpers.setField(line.details,"mHandlePresentation",TelecomManager.PRESENTATION_ALLOWED);
+        ReflectionHelpers.setField(line.details,"mHandle",android.net.Uri.parse("tel:00000"));
+        service.onCallAdded(call);
+        return line;
+    }
+    @After public void resetCalls(){
+        Calls.service=null;Calls.current=null;Calls.screen=null;Calls.session="";
+    }
+    static void flush() throws Exception {
+        LocalMail.IO.submit(()->{}).get(8,java.util.concurrent.TimeUnit.SECONDS);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+    static void advance(long ms) throws Exception {
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms));flush();
+    }
+    static void selectRow(AlertDialog dialog,int index) throws Exception {
+        ListView list=dialog.getListView();
+        View v=list.getAdapter().getView(index,null,list);
+        assertTrue(list.performItemClick(v,index,index));flush();flush();
+    }
+    static void snapshot(View view,String name,View... dialogs) throws Exception {
+        int w=view.getResources().getDisplayMetrics().widthPixels;
+        int h=view.getResources().getDisplayMetrics().heightPixels;
+        view.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+        view.layout(0,0,w,h);
+        android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas=new android.graphics.Canvas(bitmap);
+        view.draw(canvas);
+        for(View dialog:dialogs){
+            int width=w-view.getResources().getDisplayMetrics().densityDpi/5;
+            dialog.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.AT_MOST));
+            int height=dialog.getMeasuredHeight();
+            dialog.layout(0,0,width,height);
+            canvas.drawColor(0x99000000);
+            canvas.save();canvas.translate((w-width)/2f,(h-height)/2f);dialog.draw(canvas);canvas.restore();
+        }
+        try(java.io.FileOutputStream out=new java.io.FileOutputStream("build/"+name+".png")){
+            assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out));
+        }
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers="w390dp-h844dp-xhdpi")
+    public void savedInboxAndContact() throws Exception {
+        RuntimeEnvironment.getApplication().getSharedPreferences("iris",0).edit().putInt("motion",0).apply();
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            Main m=host.get();flush();
+            // Robolectric has no hardware Keystore. Substitute a key only in this test.
+            LocalMail mail=m.mail;
+            mail.vault=new app.iris.data.Vault(new java.io.File(m.getCacheDir(),"fixture"),
+                javax.crypto.KeyGenerator.getInstance("AES").generateKey());
+            mail.ready=true;mail.failed=false;mail.publish(mail.vault.load(),true);
+            String caller="fixture";
+            m.prefs.edit().putStringSet("people",java.util.Collections.singleton(caller)).putString("name"+caller,"Test caller").apply();
+            click(m.stage,"Greetings");assertTrue(ShadowAlertDialog.getLatestAlertDialog().isShowing());
+            ShadowAlertDialog.getLatestAlertDialog().dismiss();
+            byte[] wav=app.iris.core.audio.Wave.finish(new byte[96044],96044,16000);
+            java.nio.ShortBuffer samples=java.nio.ByteBuffer.wrap(wav,44,96000)
+                .order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+            for(int i=0;i<150;i++)samples.put(app.iris.domain.Simulation.tone(i));
+            try(app.iris.data.PcmFile.Writer w=mail.vault.create(16000)){
+                w.bytes(wav,44,wav.length-44);
+                mail.greetings.store("Quiet hours",null,"",w.finish(w.frames()));flush();
+            }
+            ShadowAlertDialog.getLatestAlertDialog().dismiss();
+            String key=mail.data.greetings.keySet().iterator().next();
+            mail.update(c->{
+                c.greetings.get(key).disclosed=true;
+                app.iris.domain.Catalog.Rule rule=new app.iris.domain.Catalog.Rule();
+                rule.contact=caller;rule.greeting=key;c.rules.add(rule);
+            },null);flush();
+            mail.rules.preview(caller);
+            ShadowAlertDialog.getLatestAlertDialog().getButton(-1).performClick();flush();
+            AlertDialog preview=ShadowAlertDialog.getLatestAlertDialog();
+            assertEquals("Done",preview.getButton(-1).getText().toString());
+            preview.dismiss();
+            assertNull(find(m.stage,"Simulate"));
+            assertNotNull(find(m.stage,"Schedules"));
+            String messageId=app.iris.domain.Catalog.id();
+            mail.message(caller,"Voicemail",wav,messageId,()->mail.inbox.open("l"+messageId),()->fail("storage"));flush();
+            assertEquals(1,m.messages.size());
+            assertEquals(caller,m.selected.id);
+            assertNotNull(find(m.page,"Play voicemail"));
+            snapshot(m.stage,"Iris-Inbox");
+            byte[] audio=mail.vault.audio(m.selected.local.audio);
+            String greeting=mail.data.greetings.get(key).audio;
+            try(app.iris.data.PcmFile.Source src=mail.vault.source(greeting)){
+                byte[] out=new byte[audio.length-44];
+                assertEquals(out.length,src.read(0,out,0,out.length));
+                assertArrayEquals(java.util.Arrays.copyOfRange(audio,44,audio.length),out);
+                assertEquals(-1,src.read(out.length,out,0,1));
+            }
+            mail.playback.preview(greeting);flush();
+            AlertDialog local=ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(local.isShowing());
+            assertNotNull(find(local.getWindow().getDecorView(),"Play"));
+            local.dismiss();
+            click(m.page,"Play voicemail");flush();
+            assertNull("No private endpoint in this test",m.player);
+            assertFalse(m.read(m.selected));
+            String id=m.selected.local.id;
+            m.tab=1;m.detail=caller;m.render();
+            assertNotNull(find(m.page,"Unread · Voicemail"));
+            assertSame(m.selected.local,mail.data.inbox(caller,false).get(0));
+            snapshot(m.stage,"Iris-Contact");
+            mail.inbox.trash(java.util.Collections.singleton(id));
+            ShadowAlertDialog.getLatestAlertDialog().getButton(-1).performClick();flush();flush();
+            assertTrue(mail.data.inbox(caller,false).isEmpty());
+            assertEquals(1,mail.data.inbox(null,true).size());
+            mail.inbox.restore(java.util.Collections.singleton(id));flush();
+            assertEquals(id,mail.data.inbox(caller,false).get(0).id);
+            mail.inbox.options(mail.data.messages.get(id));
+            selectRow(ShadowAlertDialog.getLatestAlertDialog(),2);
+            assertTrue(mail.data.messages.get(id).favorite);
+            mail.inbox.options(mail.data.messages.get(id));
+            selectRow(ShadowAlertDialog.getLatestAlertDialog(),3);
+            assertTrue(mail.data.messages.get(id).pinned);
+            mail.inbox.options(mail.data.messages.get(id));
+            selectRow(ShadowAlertDialog.getLatestAlertDialog(),7);
+            assertEquals("Export",ShadowAlertDialog.getLatestAlertDialog().getButton(-1).getText().toString());
+            ShadowAlertDialog.getLatestAlertDialog().dismiss();
+            mail.settings.show();
+            selectRow(ShadowAlertDialog.getLatestAlertDialog(),4);
+            assertFalse(mail.data.full);assertTrue(ShadowAlertDialog.getLatestAlertDialog().isShowing());
+            ShadowAlertDialog.getLatestAlertDialog().dismiss();
+            host.pause();
+            host.resume();
+            flush();
+            assertEquals(1,m.messages.size());
+            mail.inbox.menu();selectRow(ShadowAlertDialog.getLatestAlertDialog(),5);
+            assertEquals("Choose WAV",ShadowAlertDialog.getLatestAlertDialog().getButton(-1).getText().toString());
+            ShadowAlertDialog.getLatestAlertDialog().dismiss();
+            android.net.Uri uri=android.net.Uri.parse("content://fixture/iris.wav");
+            Shadows.shadowOf(m.getContentResolver()).registerInputStream(uri,new java.io.ByteArrayInputStream(audio));
+            m.onActivityResult(94,Activity.RESULT_OK,new Intent().setData(uri));flush();flush();
+            assertEquals(2,mail.data.messages.size());
+            assertEquals("",m.selected.local.contact);
+            java.io.ByteArrayOutputStream copy=new java.io.ByteArrayOutputStream();
+            mail.vault.export(m.selected.local.audio,copy);assertArrayEquals(audio,copy.toByteArray());
+            assertEquals(1,mail.data.inbox(caller,false).size());
+        }
+    }
+    @Test public void missingKeystoreStillAllowsNavigation() throws Exception {
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            Main m=host.get();flush();
+            assertFalse(m.mail.ready);
+            assertNotNull(find(m.page,"Private library unavailable"));
+            click(m.dock,"Keypad");assertEquals(2,m.tab);
+            click(m.dock,"History");assertEquals(4,m.tab);
+            assertTrue((m.getWindow().getAttributes().flags&WindowManager.LayoutParams.FLAG_SECURE)!=0);
+            m.prefs.edit().putBoolean("privateLock",true).apply();
+            m.mail.lock.cover();assertEquals(View.INVISIBLE,m.stage.getVisibility());
+            assertFalse(m.mail.lock.open);
+        }
+    }
+    @Test public void capabilitySnapshotDoesNotPersistAuthorization(){
+        android.content.Context context=org.robolectric.RuntimeEnvironment.getApplication();
+        Capabilities a=Capabilities.inspect(context);
+        a.tx=Capabilities.State.DEVELOPER_TEST;
+        Capabilities fresh=Capabilities.inspect(context);
+        assertEquals(Capabilities.State.SYSTEM_AUTHORIZATION,fresh.tx);
+        assertFalse(fresh.rx==Capabilities.State.DEVELOPER_TEST);
+        for(int hz:new int[]{8000,16000,24000,32000,44100,48000})assertTrue(fresh.rates.contains(hz+" Hz"));
+        assertFalse(fresh.report().contains("fixture"));
+    }
+    @Test public void privateRouteFilter(){
+        assertFalse(PrivatePlayback.privateDevice(null));
+        android.media.AudioDeviceInfo speaker=AudioDeviceInfoBuilder.newBuilder()
+            .setType(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER).build();
+        android.media.AudioDeviceInfo buds=AudioDeviceInfoBuilder.newBuilder()
+            .setType(android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP).build();
+        assertFalse(PrivatePlayback.privateDevice(speaker));assertTrue(PrivatePlayback.privateDevice(buds));
+        assertTrue(PcmPlayer.allowed(buds,true));assertTrue(PcmPlayer.allowed(speaker,true));
+        assertFalse(PcmPlayer.allowed(speaker,false));assertFalse(PcmPlayer.allowed(null,true));
+    }
+  public static class DownloadStore extends ContentProvider {
+      java.io.File target;boolean deny,deleted,ready,pending;
+      @Override public boolean onCreate(){return true;}
+      @Override public String getType(android.net.Uri u){return "audio/wav";}
+      @Override public android.database.Cursor query(android.net.Uri u,String[] p,String s,String[] a,String sort){return null;}
+      @Override public android.net.Uri insert(android.net.Uri u,ContentValues v){
+          assertEquals(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,u);
+          assertEquals("Download/Iris/",v.getAsString(android.provider.MediaStore.MediaColumns.RELATIVE_PATH));
+          assertEquals("audio/wav",v.getAsString(android.provider.MediaStore.MediaColumns.MIME_TYPE));
+          assertEquals(Integer.valueOf(1),v.getAsInteger(android.provider.MediaStore.MediaColumns.IS_PENDING));
+          pending=true;
+          return ContentUris.withAppendedId(u,55);
+      }
+      @Override public android.os.ParcelFileDescriptor openFile(android.net.Uri u,String m)throws java.io.FileNotFoundException{
+          assertTrue(pending);
+          return android.os.ParcelFileDescriptor.open(target,android.os.ParcelFileDescriptor.MODE_READ_WRITE|android.os.ParcelFileDescriptor.MODE_CREATE|android.os.ParcelFileDescriptor.MODE_TRUNCATE);
+      }
+      @Override public int update(android.net.Uri u,ContentValues data,String where,String[] args){
+          assertEquals(Integer.valueOf(0),data.getAsInteger(android.provider.MediaStore.MediaColumns.IS_PENDING));
+          if(deny)return 0;
+          ready=true;pending=false;return 1;
+      }
+      @Override public int delete(android.net.Uri u,String where,String[] args){
+          deleted=true;pending=false;target.delete();return 1;
+      }
+  }
+  @Test public void downloadsPublishAndRollback() throws Exception{
+      Context h=RuntimeEnvironment.getApplication();
+      DownloadStore store=new DownloadStore();
+      android.content.pm.ProviderInfo pi=new android.content.pm.ProviderInfo();pi.authority="media";store.attachInfo(h,pi);
+      org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media",store);
+      app.iris.data.Vault vault=new app.iris.data.Vault(new java.io.File(h.getCacheDir(),"download-test"),
+          javax.crypto.KeyGenerator.getInstance("AES").generateKey());
+      app.iris.domain.Catalog c=vault.load();
+      app.iris.domain.Catalog.Message msg=new app.iris.domain.Catalog.Message();
+      store.target=new java.io.File(h.getCacheDir(),"export.bin");
+      byte[] original=app.iris.core.audio.Wave.finish(new byte[320044],320044,16000);original[209]=42;
+      try{
+          msg.audio=vault.store(original);msg.duration=10000;c.messages.put(msg.id,msg);vault.commit(c);
+          ReplyFiles.export(h.getContentResolver(),vault,msg.id);
+          assertTrue(store.ready);assertFalse(store.pending);
+          assertArrayEquals(original,java.nio.file.Files.readAllBytes(store.target.toPath()));
+          assertArrayEquals(original,java.nio.file.Files.readAllBytes(store.target.toPath()));
+          store.deny=true;store.ready=false;
+          try{ReplyFiles.export(h.getContentResolver(),vault,msg.id);fail("must fail to publish");}catch(java.io.IOException expected){}
+          assertTrue(store.deleted);assertFalse(store.pending);assertFalse(store.ready);
+          assertArrayEquals(original,vault.audio(msg.audio));
+      }finally{store.target.delete();}
+  }
+    @Test public void replyFileBounds() throws Exception {
+        byte[] full=app.iris.core.audio.Wave.finish(new byte[3840044],3840044,16000);
+        app.iris.data.Vault vault=new app.iris.data.Vault(java.nio.file.Files.createTempDirectory("wav").toFile(),
+            javax.crypto.KeyGenerator.getInstance("AES").generateKey());
+        app.iris.data.PcmFile.Item item=ReplyFiles.read(vault,new java.io.ByteArrayInputStream(full));
+        assertEquals(120000,item.millis);vault.discard(item.id);
+        for(byte[] invalid:new byte[][]{
+            java.util.Arrays.copyOf(full,55),java.util.Arrays.copyOf(full,full.length+1),
+            new byte[44]
+        }){
+            try{ReplyFiles.read(vault,new java.io.ByteArrayInputStream(invalid));fail("invalid reply");}
+            catch(java.io.IOException expected){}
+        }
+    }
+    @Test public void upgradeDoesNotInferCaller() throws Exception {
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            Main m=host.get();flush();
+            app.iris.data.Vault store=new app.iris.data.Vault(new java.io.File(m.getCacheDir(),"upgrade"),
+                javax.crypto.KeyGenerator.getInstance("AES").generateKey());
+            app.iris.domain.Catalog c=store.load();
+            java.io.File original=new java.io.File(m.getFilesDir(),"reply.wav");
+            byte[] audio=app.iris.core.audio.Wave.finish(new byte[32044],32044,16000);
+            java.nio.file.Files.write(original.toPath(),audio);
+            assertEquals("",LegacyMail.migrate(m,c,store));
+            assertFalse(original.exists());
+            assertEquals(1,store.load().messages.size());
+            assertEquals("",c.inbox(null,false).get(0).contact);
+            assertArrayEquals(audio,store.audio(c.inbox(null,false).get(0).audio));
+            java.io.File newer=new java.io.File(m.getNoBackupFilesDir(),"reply-"+java.util.UUID.randomUUID()+".wav");
+            java.io.File legacy=new java.io.File(m.getNoBackupFilesDir(),"reply.wav");
+            m.prefs.edit().putString(newer.getName(),"123").apply();
+            java.nio.file.Files.write(newer.toPath(),audio);
+            java.nio.file.Files.write(legacy.toPath(),new byte[]{1});
+            assertFalse(LegacyMail.migrate(m,c,store).isEmpty());
+            assertTrue(legacy.exists());assertFalse(newer.exists());
+            java.nio.file.Files.write(legacy.toPath(),audio);
+            assertEquals("",LegacyMail.migrate(m,c,store));
+            assertEquals(3,store.load().messages.size());
+            for(app.iris.domain.Catalog.Message row:c.messages.values())assertEquals("",row.contact);
+            java.nio.file.Files.write(original.toPath(),new byte[]{1});
+            assertFalse(LegacyMail.migrate(m,c,store).isEmpty());
+            assertTrue(original.exists());
+            assertEquals(3,store.load().messages.size());
+        }
+    }
+    @Test @Config(qualifiers="w640dp-h320dp-land-xhdpi")
+    public void compactControlsAndRecreation(){
+        Line line=incoming();
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            Phone p=host.get();
+            for(String label:new String[]{"Answer","Decline","Send to voicemail"}){
+                View button=find(p.stage,label);assertNotNull(button);
+                assertTrue(label,button.getHeight()>=p.dp(48));
+                android.graphics.Rect box=new android.graphics.Rect();
+                assertTrue(label,button.getGlobalVisibleRect(box));
+                assertTrue(label,box.height()>=p.dp(48));
+            }
+            click(p.root,"Answer");assertEquals(1,line.answered);host.recreate();
+            assertTrue(host.get().talking);assertNotNull(find(host.get().root,"Keys"));
+        }
+    }
+    @Test public void pinIdentityAndRejectRouteChange(){
+        Line line=incoming();Calls service=Calls.service;
+        android.telecom.CallEndpoint endpoint=new android.telecom.CallEndpoint("Headset",
+            android.telecom.CallEndpoint.TYPE_BLUETOOTH,new android.os.ParcelUuid(java.util.UUID.randomUUID()));
+        CallOutputs.Option option=CallOutputs.Modern.option(endpoint);
+        service.outputs.active=option;service.outputs.options.add(option);
+        CallPlan plan=new CallPlan(service,Calls.current);
+        assertTrue(plan.current(service));
+        service.outputs.active=CallOutputs.legacy(android.telecom.CallAudioState.ROUTE_SPEAKER);
+        assertFalse(plan.current(service));
+        service.outputs.active=option;
+        ReflectionHelpers.setField(line.details,"mAccountHandle",new PhoneAccountHandle(new ComponentName(service,Calls.class),"other"));
+        assertFalse(plan.current(service));
+        ReflectionHelpers.setField(line.details,"mHandlePresentation",TelecomManager.PRESENTATION_RESTRICTED);
+        assertFalse(CallPlan.eligible(Calls.current));
+        assertEquals(0,line.answered);
+    }
+    @Test public void cannotClaimOrdinaryOrForeignCall(){
+        Line line=incoming();
+        assertFalse(Calls.service.answerForMail(Calls.current));
+        assertEquals(0,line.answered);
+        Calls.service.respond(Calls.current,false,null);
+        Calls.service.respond(Calls.current,true,null);
+        assertEquals(1,line.rejected);assertEquals(0,line.answered);
+    }
+    static View find(View root,String label){
+        if(label.contentEquals(root.getContentDescription()==null?"":root.getContentDescription()))return root;
+        if(root instanceof TextView && label.contentEquals(((TextView)root).getText()))return root;
+        if(root instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)root;
+            for(int i=0;i<group.getChildCount();i++){View child=find(group.getChildAt(i),label);if(child!=null)return child;}
+        }
+        return null;
+    }
+    static void click(View root,String label){
+        View target=find(root,label);assertNotNull(label,target);
+        while(!target.isClickable() && target.getParent() instanceof View)target=(View)target.getParent();
+        assertTrue(label,target.performClick());
+    }
+    @Test public void copyDeviceDiagnostics()throws Exception{
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            Main m=host.get();
+            m.mail.lock.open=true;
+            TestPanel.show(m);
+            AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue((dialog.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE)!=0);
+            click(dialog.getWindow().getDecorView(),"Copy Diagnostics");
+            ClipData data=m.getSystemService(ClipboardManager.class).getPrimaryClip();
+            assertNotNull(data);assertTrue(data.getDescription().getExtras().getBoolean(ClipDescription.EXTRA_IS_SENSITIVE));
+            String value=data.getItemAt(0).getText().toString();
+            for(String field:new String[]{"Default dialer","MODIFY_PHONE_STATE","CAPTURE_AUDIO_OUTPUT","No instrumentation session"})
+                assertTrue(field,value.contains(field));
+            dialog.dismiss();
+            UsbTrial test=new UsbTrial();test.ticket="123456";
+            test.permit=new TrialPermit(0,2,true);
+            test.permit.end("private fixture 987654");
+            value=TestPanel.diagnostics(new DeviceChecks(m),test);
+            assertFalse(value.contains("123456"));assertFalse(value.contains("fixture"));assertFalse(value.contains("987654"));
+            test.permit=new TrialPermit(0,2,true);test.permit.end("MODIFY_PHONE_STATE denied by Android");
+            assertTrue(TestPanel.diagnostics(new DeviceChecks(m),test).contains("denied by Android"));
+        }
+    }
+    @Test public void endTestWithoutAnswer()throws Exception{
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            flush();
+            Main m=host.get();m.mail.ready=true;m.mail.failed=false;
+            UsbTrial test=new UsbTrial();test.ticket="123456";
+            test.permit=new TrialPermit(UsbTrial.now(),2,true);
+            UsbTrial.live=test;
+            Voicemail.opened(m);
+            AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(dialog.isShowing() && test.visible);
+            assertNotNull(find(dialog.getWindow().getDecorView(),"Authorize one trial"));
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertSame(TrialPermit.Stage.DONE,test.permit.stage);
+            assertFalse(test.permit.completed);assertTrue(test.close);assertFalse(test.visible);
+            assertNull(Calls.current);
+        }finally{UsbTrial.live=null;}
+    }
+    private UsbTrial armed()throws Exception{
+        UsbTrial test=new UsbTrial();
+        test.ticket="123456";test.offPower=true;
+        ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(5));
+        long now=UsbTrial.now();
+        test.permit=new TrialPermit(now-4000,2,true);
+        test.permit.approve(now-3900);test.permit.unplug(now-3800,true);test.permit.unplug(now-100,true);
+        test.permit.verify(new TrialPermit.Platform(){
+            int held;
+            public boolean available(boolean input){return true;}
+            public boolean granted(boolean input){return held==(input?2:1);}
+            public void open(boolean input){held=input?2:1;}
+            public void close(){held=0;}
+        },now);
+        UsbTrial.live=test;
+        return test;
+    }
+    @Test public void phoneReportRejectsExpiredSessionAndUnconfirmedCleanup()throws Exception{
+        Application app=RuntimeEnvironment.getApplication();
+        try{
+            UsbTrial test=armed();
+            ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(4));
+            Capabilities expired=Capabilities.inspect(app);
+            assertFalse(expired.session);assertTrue(expired.authorization.contains("expired"));
+            assertFalse(expired.report().contains(test.ticket));
+            test.permit.end("Waiting for incoming call expired");
+            UsbTrial.live=null;
+            String utc="2026-12-22 10:00:00.000 UTC";
+            TrialReport.store(app).edit().putString("history","private-fixture")
+                .putString("failure",utc+" · BOUND/VALIDATING · private-fixture 123456")
+                .putBoolean("ended",false).commit();
+            Capabilities stopped=Capabilities.inspect(app);
+            assertTrue(stopped.cleanup.contains("Unverified"));
+            assertFalse(stopped.report().contains("private-fixture"));
+            assertFalse(stopped.report().contains("123456"));
+            TrialReport.store(app).edit().putString("history","private-fixture\nCleanup · Release could not be verified")
+                .putString("failure",utc+" · BOUND/VALIDATING · Android revoked test access")
+                .putBoolean("ended",true).commit();
+            Capabilities failed=Capabilities.inspect(app);
+            assertTrue(failed.trialFailure.contains("BOUND/VALIDATING · Android revoked test access"));
+            assertEquals("Release could not be verified",failed.cleanup);
+            assertFalse(failed.session);assertFalse(failed.report().contains("private-fixture"));
+        }finally{UsbTrial.live=null;TrialReport.store(app).edit().clear().commit();}
+    }
+    @Test public void restartCannotReuseArmedAuthority()throws Exception{
+        Application app=RuntimeEnvironment.getApplication();
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_PHONE_STATE,
+            android.Manifest.permission.READ_PHONE_NUMBERS,android.Manifest.permission.RECORD_AUDIO);
+        Shadows.shadowOf(app.getSystemService(android.app.role.RoleManager.class)).addHeldRole("android.app.role.DIALER");
+        try{
+            UsbTrial old=armed();
+            Line line=incoming();
+            DeviceChecks previous=new DeviceChecks(Calls.service,Calls.current);
+            assertEquals("",previous.missing(true));
+            assertTrue(Capabilities.inspect(app).session);
+            // Model the loss of instrumentation on process exit or reboot. A retained reference
+            // must fail even if the old clock, role and permit still look favorable.
+            UsbTrial.live=null;
+            assertFalse(Capabilities.inspect(app).session);
+            assertTrue(previous.missing(true).contains("No USB"));
+            assertTrue(new DeviceChecks(Calls.service,Calls.current).missing(true).contains("No USB"));
+            assertFalse(Calls.service.answerForMail(Calls.current));
+            assertEquals(0,line.answered);
+            assertNotSame(old,armed());
+            assertTrue(previous.missing(true).contains("No USB"));
+        }finally{UsbTrial.live=null;}
+    }
+    @Test public void newBluetoothEndpointCannotInheritCallPlan(){
+        Line line=incoming();
+        Calls service=Calls.service;
+        CallOutputs out=service.outputs;
+        android.telecom.CallEndpoint first=new android.telecom.CallEndpoint("Headset",
+            android.telecom.CallEndpoint.TYPE_BLUETOOTH,new android.os.ParcelUuid(java.util.UUID.randomUUID()));
+        android.telecom.CallEndpoint second=new android.telecom.CallEndpoint("Headset",
+            android.telecom.CallEndpoint.TYPE_BLUETOOTH,new android.os.ParcelUuid(java.util.UUID.randomUUID()));
+        out.active=CallOutputs.Modern.option(first);out.options.add(out.active);out.modern=true;
+        CallPlan plan=new CallPlan(service,Calls.current);
+        assertTrue(plan.current(service));
+        out.options.clear();
+        assertFalse(plan.current(service));
+        out.active=CallOutputs.Modern.option(second);out.options.add(out.active);
+        assertFalse(plan.current(service));
+        out.pending=out.active;
+        assertEquals(0,DeviceChecks.endpoint(out));
+        assertEquals(0,line.answered);
+    }
+    @Test public void oneTapAndValidatedWorkerResult()throws Exception{
+        Application app=RuntimeEnvironment.getApplication();
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_PHONE_STATE,
+            android.Manifest.permission.READ_PHONE_NUMBERS,android.Manifest.permission.RECORD_AUDIO);
+        Shadows.shadowOf(app.getSystemService(android.app.role.RoleManager.class)).addHeldRole("android.app.role.DIALER");
+        Shadows.shadowOf(app.getSystemService(android.os.BatteryManager.class)).setIntProperty(
+            android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY,80);
+        UsbTrial test=armed();
+        try{
+            Line line=incoming();Calls service=Calls.service;
+            android.telecom.CallEndpoint endpoint=new android.telecom.CallEndpoint("Headset",
+                android.telecom.CallEndpoint.TYPE_BLUETOOTH,new android.os.ParcelUuid(java.util.UUID.randomUUID()));
+            CallOutputs.Option item=CallOutputs.Modern.option(endpoint);
+            service.outputs.active=item;service.outputs.options.add(item);service.outputs.modern=true;
+            try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+                Phone p=host.get();p.onWindowFocusChanged(true);
+                Call call=Calls.current;
+                assertEquals(2804,TrialStatus.status(app));
+                assertEquals("",new DeviceChecks(service,call).missing(true));
+                click(p.root,"Send to voicemail");
+                Voicemail owner=(Voicemail)service.mail;
+                CallPlan plan=ReflectionHelpers.getField(owner,"pending");assertNotNull(plan);
+                assertEquals(0,line.answered);
+                assertTrue(test.permit.recheck(call,UsbTrial.now()));
+                app.iris.domain.Catalog.Greeting g=new app.iris.domain.Catalog.Greeting();
+                g.audio="fixture";g.disclosed=true;
+                app.iris.domain.Session.Choice choice=new app.iris.domain.Session.Choice(g,"");
+                // Deliver a controlled worker result on the paused main queue without opening real audio.
+                owner.validated(p,plan,choice,null,new DeviceChecks(service,call));
+                assertEquals(1,line.answered);
+                assertNull(find(p.root,"Confirm and record reply"));
+                owner.validated(p,plan,choice,null,new DeviceChecks(service,call));
+                assertEquals(1,line.answered);
+                owner.cancel();assertSame(TrialPermit.Stage.DONE,test.permit.stage);
+            }
+        }finally{UsbTrial.live=null;}
+    }
+    @Test public void resumeAndDelayedTelecomBinding()throws Exception{
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            flush();
+            Main m=host.get();m.mail.ready=true;m.mail.failed=false;
+            UsbTrial test=armed();Voicemail.opened(m);
+            assertEquals(2803,TrialStatus.status(m));
+            host.pause();advance(1600);
+            assertSame(TrialPermit.Stage.ARMED,test.permit.stage);
+            Line line=incoming();
+            assertSame(TrialPermit.Stage.BOUND,test.permit.stage);
+            Calls.service.onCallAdded(Calls.current);
+            assertEquals(1,Calls.service.active.size());
+            Calls.service.respond(Calls.current,true,null);
+            assertEquals(1,line.answered);assertSame(TrialPermit.Stage.DONE,test.permit.stage);
+            assertFalse(test.permit.completed);assertEquals(2805,TrialStatus.status(m));
+        }finally{UsbTrial.live=null;}
+    }
+    @Test public void redactedTimelineAndReleasedPreflight()throws Exception{
+        UsbTrial test=armed();
+        try{
+            Application app=RuntimeEnvironment.getApplication();
+            test.report=new TrialReport(app,test.permit);
+            test.permit.observe(test.report::event);
+            test.event("One-call instrumentation started");
+            test.event("private fixture 654321");
+            test.report.mark("Beep completed");
+            test.report.mark("First authorized frame");
+            test.permit.end("Waiting for incoming call expired");
+            String detail=TestPanel.diagnostics(new DeviceChecks(app),test);
+            assertTrue(detail.contains("Active test session · No"));
+            assertTrue(detail.contains("Released · authorized at preflight only"));
+            assertTrue(detail.contains("Waiting for incoming call expired"));
+            assertFalse(detail.contains("123456"));
+            String history=test.report.lines();
+            assertTrue(history.contains("handoff") && history.contains("UTC") && history.contains("ARMED"));
+            assertTrue(test.report.lastFailure.contains("Waiting for incoming call expired"));
+            assertFalse(history.contains("fixture"));assertFalse(history.contains("654321"));
+            TrialReport.IO.submit(()->{}).get();
+            assertTrue(TrialReport.store(app).getBoolean("ended",false));
+            UsbTrial.live=null;
+            assertFalse(test.permit.bind(new Object(),UsbTrial.now()));
+        }finally{UsbTrial.live=null;}
+    }
+    @Test public void navigation() throws Exception {
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            Main m=host.get();
+            click(m.dock,"Keypad");assertEquals(2,m.tab);
+            click(m.dock,"Contacts");assertEquals(1,m.tab);
+            click(m.dock,"History");assertEquals(4,m.tab);
+            click(m.dock,"Status");assertEquals(3,m.tab);
+            click(m.stage,"Settings");assertEquals(5,m.tab);
+            click(m.stage,"Voicemail controls");
+            assertTrue(ShadowAlertDialog.getLatestAlertDialog().isShowing());
+            ShadowAlertDialog.getLatestAlertDialog().dismiss();
+            m.onBackPressed();assertEquals(3,m.tab);
+            click(m.dock,"Voicemail");assertEquals(0,m.tab);
+        }
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers="w390dp-h844dp-xhdpi")
+    public void incomingCall() throws Exception {
+        RuntimeEnvironment.getApplication().getSharedPreferences("iris",0).edit().putInt("motion",0).apply();
+        Line line=incoming();
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            Phone p=host.get();
+            assertNotNull(find(p.root,"Send to voicemail"));
+            snapshot(p.stage,"Iris-Incoming");
+            p.onWindowFocusChanged(true);
+            assertTrue(CallPlan.eligible(Calls.current));
+            click(p.root,"Send to voicemail");
+            assertNotNull(ShadowToast.getTextOfLatestToast());
+            assertEquals(0,line.answered);assertEquals(0,line.rejected);
+            assertEquals(Call.STATE_RINGING,line.state);
+            click(p.root,"Answer");Calls.service.update(false);
+            assertTrue(p.talking);assertEquals(1,line.answered);
+            assertNotNull(find(p.root,"Keys"));
+        }
+        line=incoming();
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            Phone p=host.get();click(p.root,"Decline");
+            assertEquals(1,line.rejected);assertEquals(0,line.answered);
+        }
+    }
+}

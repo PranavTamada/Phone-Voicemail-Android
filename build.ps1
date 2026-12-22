@@ -1,3 +1,4 @@
+param([switch]$Device)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $sdk=if($env:ANDROID_HOME){$env:ANDROID_HOME}else{"$env:LOCALAPPDATA\Android\Sdk"}
@@ -11,17 +12,43 @@ $qr="build/zxing-core-3.5.3.jar"
 New-Item -ItemType Directory build -Force|Out-Null
 if(!(Test-Path $qr)){Invoke-WebRequest 'https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar' -OutFile $qr}
 if((Get-FileHash $qr).Hash -ne '8D8064C1636FDAEF7189DD9055C7D59950A8940A12F2293956446EC3C109FD82'){throw 'Unexpected ZXing archive'}
-$b="build/"+[guid]::NewGuid()
-New-Item -ItemType Directory "$b/classes" -Force | Out-Null
-Invoke-Checked "$bt/aapt2.exe" compile --dir "$src/res" -o "$b/resources.zip"
-Invoke-Checked "$bt/aapt2.exe" link -I $jar -A "$src/assets" --manifest "$src/AndroidManifest.xml" --java $b -o "$b/base.apk" "$b/resources.zip"
-$files=(Get-ChildItem "$src/java",$b -Recurse -Filter '*.java').FullName
-Invoke-Checked javac -encoding UTF-8 --release 8 -classpath "$jar;$qr" -d "$b/classes" @files
-Invoke-Checked jar cf "$b/code.jar" -C "$b/classes" .
-Invoke-Checked "$bt/d8.bat" --lib $jar --min-api 29 --output $b "$b/code.jar" $qr
-Invoke-Checked jar uf "$b/base.apk" -C $b classes.dex
-Invoke-Checked "$bt/zipalign.exe" -f 4 "$b/base.apk" "$b/aligned.apk"
 if(!(Test-Path build/debug.jks)){Invoke-Checked keytool -genkeypair -keystore build/debug.jks -storepass android -keypass android -alias iris -dname "CN=Iris Test" -keyalg RSA -validity 10000}
-Invoke-Checked "$bt/apksigner.bat" sign --ks build/debug.jks --ks-pass pass:android --out build/Iris.apk "$b/aligned.apk"
-Invoke-Checked "$bt/apksigner.bat" verify --verbose build/Iris.apk
 
+function Build-IrisPackage([bool]$device) {
+    $b="build/"+[guid]::NewGuid()
+    New-Item -ItemType Directory "$b/classes" -Force | Out-Null
+    $manifest="$src/AndroidManifest.xml"
+    $dirs=@("$src/java",$b)
+    $target="build/Iris.apk"
+    $classes="build/iris-classes.jar"
+    if($device){
+        $target="build/Iris-Device.apk"
+        $classes="build/iris-device-classes.jar"
+        $dirs+=@("app/src/device/java","app/src/experimental/java","app/src/experimental/android")
+        $xml=Get-Content -Raw -Encoding UTF8 -LiteralPath $manifest
+        $xml=$xml.Replace('package="app.iris"','package="app.iris.device"').Replace('android:name=".','android:name="app.iris.')
+        $xml=$xml.Replace('app.iris.vcards','app.iris.device.vcards').Replace('android:label="Iris"','android:label="Iris Device"')
+        $xml=$xml.Replace('minSdkVersion="29"','minSdkVersion="34"').Replace('versionName="0.31"','versionName="0.31-device"')
+        $extra='<uses-permission android:name="android.permission.MODIFY_PHONE_STATE"/><uses-permission android:name="android.permission.CAPTURE_AUDIO_OUTPUT"/><uses-permission android:name="android.permission.READ_PHONE_NUMBERS"/>'
+        $xml=$xml.Replace('<queries>',"$extra<queries>")
+        $xml=$xml.Replace('<application ', '<instrumentation android:name="app.iris.UsbTrial" android:targetPackage="app.iris.device" android:label="Iris one-call test"/><application ')
+        $xml=$xml.Replace('</application>', '<receiver android:name="app.iris.TrialStatus" android:exported="true" android:permission="android.permission.DUMP"/></application>')
+        $manifest="$b/AndroidManifest.xml"
+        [IO.File]::WriteAllText((Join-Path $PSScriptRoot $manifest),$xml,[Text.UTF8Encoding]::new($false))
+        Copy-Item -LiteralPath $manifest -Destination build/device-manifest.xml -Force
+    }else{$dirs+="app/src/ordinary/java"}
+    Invoke-Checked "$bt/aapt2.exe" compile --dir "$src/res" -o "$b/resources.zip"
+    Invoke-Checked "$bt/aapt2.exe" link -I $jar -A "$src/assets" --manifest $manifest --custom-package app.iris --java $b -o "$b/base.apk" "$b/resources.zip"
+    $files=(Get-ChildItem -Path $dirs -Recurse -Filter '*.java').FullName
+    Invoke-Checked javac -encoding UTF-8 --release 8 "-Xlint:-options" -classpath "$jar;$qr" -d "$b/classes" @files
+    Invoke-Checked jar cf "$b/code.jar" -C "$b/classes" .
+    Invoke-Checked "$bt/d8.bat" --lib $jar --min-api 29 --output $b "$b/code.jar" $qr
+    Invoke-Checked jar uf "$b/base.apk" -C $b classes.dex
+    Invoke-Checked "$bt/zipalign.exe" -f 4 "$b/base.apk" "$b/aligned.apk"
+    Invoke-Checked "$bt/apksigner.bat" sign --ks build/debug.jks --ks-pass pass:android --out $target "$b/aligned.apk"
+    Invoke-Checked "$bt/apksigner.bat" verify --verbose $target
+    [IO.File]::WriteAllText((Join-Path $PSScriptRoot "$target.sha256"),(Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash,[Text.Encoding]::ASCII)
+    Copy-Item -LiteralPath "$b/code.jar" -Destination $classes -Force
+}
+Build-IrisPackage $false
+if($Device){Build-IrisPackage $true}

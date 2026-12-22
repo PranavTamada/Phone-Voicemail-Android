@@ -14,10 +14,11 @@ final class CallGuide extends LinearLayout {
     CallGuide(Phone phone,boolean compact){
         super(phone);host=phone;small=compact;
         setOrientation(VERTICAL);setGravity(Gravity.CENTER);
-        setContentDescription("Swipe up anywhere to answer. Swipe down anywhere to decline.");
+        String downAction=phone.mailGesture()?"voicemail":"decline";
+        setContentDescription("Swipe up to answer. Swipe down for "+downAction+".");
         int mint=phone.ui.accent();
         up=caption("Swipe up to answer",mint);
-        down=caption("Swipe down to decline",phone.danger());
+        down=caption(phone.mailGesture()?"Swipe down for voicemail":"Swipe down to decline",phone.danger());
         grip=new View(phone){
             final Path detail=new Path();final Paint ink=new Paint(3);
             Shader line,edge,glass;

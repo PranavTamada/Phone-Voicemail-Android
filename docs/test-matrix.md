@@ -1,0 +1,39 @@
+# Validation matrix
+
+## Automated checks without a phone
+
+| Suite | Coverage | Limits |
+| --- | --- | --- |
+| test.ps1 | Priority and ties, contacts, groups, overnight windows, exceptions, SIM filters, date ranges, expiry, calendar edges, time zones, DST gap and overlap | Deterministic synthetic inputs |
+| test.ps1 | Call identity, duplicate rings, competing calls, ordinary pickup, true reject, timeout, loss of capability, mute, lock, private route, takeover, clean partial and empty replies | No real Telecom transport |
+| test.ps1 | PCM framing, first samples, VAD, 7.98 and 8 second pauses, initial wait, extended pauses, until disconnect, no reply duration cap, WAV trim and header validation, adaptive capacity, short and zero writes, no replay, clustered underruns, buffer shrink, owner revision and route loss | Thresholds require acoustic tests |
+| test.ps1 | Catalog v1–v3 upgrade, fresh reopen, wrong key, damaged data, interrupted backup, restore, retention, protection, contact identity, export and deletion | JVM AES provider, synthetic files |
+| test.ps1 | 25 developer sessions spanning consent, expiry, competing calls, RX verification, clean disconnect during a read, silence, manual save and encrypted publication | Virtual clocks and synthetic PCM |
+| test-views.ps1 | Downloads pending publication and rollback, byte-exact WAV import, 5.1 and 5.2 migration, invalid formats, endpoint mapping and downlink constraints | Test provider and direct policy checks |
+| test-views.ps1 | Dock, Settings, mocked Telecom controls, answer, decline, compact controls, recreation, legacy import, matching, device packaging, shared inbox and contact reply, no private route, favorite, pin, export prompt, bin, restore and unavailable key | Robolectric APIs 34 and 35 and an injected test storage key |
+| test.ps1 | Test expiry, revocation, non-overlap, cancellation, route, mode, second ring, no replay, stalled work and cleanup failure | Anonymous host permission adapter |
+| tools/test_iris_trial.py | Authorization, USB change, active instrumentation, wrong version, redaction, install, signature refusal, cancellation and bounded launch | Offline command doubles only |
+| test-views.ps1 | Secure diagnostics, copy redaction, owner cancellation and manifest plus DEX isolation | No real UiAutomation delegation |
+| test.ps1 · LongAudio | 32 MiB heap, 10–3600 seconds, six rates, peak bins, recovery, partial save, corruption, trim, export, RF64 header and portable restore | JVM measurements only |
+| test.ps1 · ProviderTest | Seven readiness classes, missing scope, native and public priority, no eligible adapter and fresh selection | No real OEM integration |
+| test-views.ps1 · OrdinaryViews | Six visible pages with no unsupported authorization offer, skip, progress, debugging off, role loss, diagnostics, Bluetooth removal, direct dialing, permission deferral, stale snapshot rejection, preview, export and redaction | Separate ordinary JVM on API 34 and 35 |
+| test-views.ps1 · IrisViews | Simulated expiry, incomplete cleanup, hostile text redaction, instrumentation loss while bound, stale provider, replaced Bluetooth endpoint and pending route | No actual reboot or radio |
+| build.ps1 | Packaging, alignment and debug signature verification | No device installation |
+| Historical server tests | Original backend regression suite | Disconnected from the Android app |
+
+The host demonstration creates a synthetic greeting, schedules a matching contact, runs the state sequence, feeds test PCM, reopens the encrypted store, checks object identity, reads the waveform, exports WAV bytes and deletes the message. The view suite also reads the player source and rejects playback when a private route is absent. Listening quality, actual storage providers and real Keystore behavior remain unverified.
+
+## Later physical-device checklist
+
+The 0.26 handset denial was reported by the owner. The 0.27 terminal report is analyzed in [the diagnosis](0.27-root-cause.md). The owner reported successful 0.28 no-call preflight. No physical steps were run for 0.31. Follow the [device checklist](physical-checklist.md). Obtain separate authorization and participant consent before device or live-call testing. Use only the [authorized device procedure](iris-5.2.md) for physical tests.
+
+- [ ] Verify install identity and upgrade safety with a disposable synthetic library. Test Android 10, 14, 15, 16 and 17 across several manufacturers.
+- [ ] Exercise default phone selection, ordinary inbound and outbound calls, actual answer and rejection, missed calls, SMS rejection, hold, swap, merge, DTMF and dual-SIM account changes. Exercise emergency exclusions only with controlled simulated inputs.
+- [ ] Inspect notifications, silent mode, DND, lock and unlock, rotation, killed process, reboot, role loss, permission revocation, media focus and competing microphone behavior.
+- [ ] Test each headphone, car, watch and Bluetooth endpoint separately. Disconnect mid-preview and measure any fallback. Check wired and Bluetooth routing, focus interruption and media resumption.
+- [ ] Import exported legacy and variable-length WAVs from local storage. Check byte equality, unknown caller, Downloads publication and cleanup on an interrupted export. Preserve the source and verify recovery before retiring any old installation.
+- [ ] Record, import, preview, trim and replace audio with several local speech engines and file providers. Verify missing voices and invalid codecs. Test a large library, memory pressure, low battery, low storage and interrupted writes.
+- [ ] Check Keystore persistence, biometric and credential fallback, backup integrity, wrong passwords, recovery on a second test device and explicitly exported files.
+- [ ] Inspect light and dark themes, font scaling, TalkBack, hardware back gestures and frame pacing.
+- [ ] Only in a separately authorized research environment, independently measure caller delivery, actual downlink, muted owner, room leakage, echo, clipping before and after the beep, quiet starts, noise, long pauses and disconnect ordering. Use agreed first and last words. Never log identifying information.
+- [ ] Validate capture release before owner speech, private monitoring route loss and maximum duration independently during supervised takeover testing. Automated pickup and locked operation remain disabled.

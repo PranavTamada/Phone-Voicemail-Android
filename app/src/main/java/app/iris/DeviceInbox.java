@@ -97,7 +97,7 @@ final class DeviceInbox {
                 }
             });
         }
-        m.wrap(l,"This does not activate Jio voicemail, change call forwarding, or let Iris record a cellular call.",14,m.SUB);
+        m.wrap(l,"This does not activate carrier voicemail, change call forwarding, or let Iris record a cellular call.",14,m.SUB);
         m.gap(l,12);
         checkButton=m.button(role?"Check now":"Set as phone app",()->{
             if(role)checkNow();else{dialog.dismiss();m.setup();}
@@ -150,7 +150,7 @@ final class DeviceInbox {
                     for(Main.Message v:list)if(!m.prefs.getBoolean("hide"+v.key,false)){
                         m.messages.add(v);if(key.equals(v.key))m.selected=v;
                     }
-                    m.messages.sort((a,b)->Long.compare(b.date,a.date));
+                    m.mail.inbox.sort();
                     displayChanges();
                 }else clear();
                 if(manual&&report==null)m.toast(outcome);

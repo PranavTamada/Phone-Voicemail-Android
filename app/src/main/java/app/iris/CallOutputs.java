@@ -36,12 +36,7 @@ final class CallOutputs {
     CallAudioState lastAudio;
     int ticket;
     final Runnable timeout=()->fail(ticket);
-    CallOutputs(Calls service){
-        this.service=service;
-        if(service==null){
-            active=legacy(ROUTE_EARPIECE);options.add(active);options.add(legacy(ROUTE_SPEAKER));
-        }
-    }
+    CallOutputs(Calls service){this.service=service;}
     void audio(CallAudioState state){
         if(state==null)return;
         lastAudio=state;muted=state.isMuted();
@@ -66,7 +61,10 @@ final class CallOutputs {
             if(selected(pending))clear();
             else if(find(pending.id)==null){fail(ticket);return;}
         }
-        if(service!=null&&Calls.service==service&&Calls.screen!=null)Calls.screen.audioChanged();
+        if(Calls.service==service){
+            service.mail.changed();
+            if(Calls.screen!=null)Calls.screen.audioChanged();
+        }
     }
     void clear(){main.removeCallbacks(timeout);pending=null;ticket++;}
     void fail(int request){
@@ -78,7 +76,6 @@ final class CallOutputs {
     void choose(String id){
         Option item=find(id);
         if(item==null||pending!=null||selected(item))return;
-        if(service==null){active=item;return;}
         if(service!=Calls.service||Calls.current==null)return;
         pending=item;int request=++ticket;
         main.postDelayed(timeout,6500);

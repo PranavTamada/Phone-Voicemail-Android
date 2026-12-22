@@ -5,8 +5,8 @@ import android.app.*;
 import android.os.*;
 public class StatusTile extends TileService {
     public void onStartListening(){
-        Rules r=new Rules(this);r.resolve();Tile t=getQsTile();
-        if(t!=null){t.setLabel("Iris");t.setSubtitle(r.active);t.setState(Tile.STATE_ACTIVE);t.updateTile();}
+        Tile t=getQsTile();
+        if(t!=null){t.setLabel("Iris");t.setSubtitle("Open status");t.setState(Tile.STATE_INACTIVE);t.updateTile();}
     }
     public void onClick(){
         Intent i=new Intent(this,Main.class).setAction("app.iris.STATUS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);

@@ -23,8 +23,8 @@ public class CallbackReminder extends BroadcastReceiver {
         NotificationManager manager=ctx.getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel("callback","Callback reminders",3));
         PendingIntent open=PendingIntent.getActivity(ctx,0,new Intent(ctx,Main.class).setAction(Intent.ACTION_DIAL).setData(i.getData()),PendingIntent.FLAG_IMMUTABLE);
-        try{manager.notify("return:"+id,33,new Notification.Builder(ctx,"callback").setSmallIcon(R.drawable.signal)
+        try{manager.notify("return:"+Rules.hash(id),33,new Notification.Builder(ctx,"callback").setSmallIcon(R.drawable.signal)
             .setContentTitle("Call back "+ctx.getSharedPreferences("iris",0).getString("name"+id,id))
-            .setContentText("Tap to open the keypad").setContentIntent(open).setAutoCancel(true).build());}catch(SecurityException ignored){}
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setContentText("Tap to open the keypad").setContentIntent(open).setAutoCancel(true).build());}catch(SecurityException ignored){}
     }
 }

@@ -1,0 +1,234 @@
+package app.iris.data;
+
+import app.iris.core.audio.Wave;
+import app.iris.core.security.Sealed;
+import app.iris.domain.Catalog;
+import java.io.*;
+import java.nio.file.*;
+import java.security.SecureRandom;
+import java.util.*;
+import javax.crypto.SecretKey;
+
+/** Access only on the single repository queue. Immutable blobs are committed before the index. */
+public final class Vault {
+    private final Path dir;
+    private final SecretKey key;
+    private static final String INDEX="catalog";
+    public Vault(File folder,SecretKey key) throws IOException {
+        this(folder,key,folder::getUsableSpace);
+    }
+    public Vault(File folder,SecretKey key,java.util.function.LongSupplier free)throws IOException{
+        this.free=free;this.key=key;dir=folder.toPath();Files.createDirectories(dir);
+    }
+    private Path path(String name) {
+        if(!INDEX.equals(name) && !"ready".equals(name) && !UUID.fromString(name).toString().equals(name)) throw new IllegalArgumentException();
+        return dir.resolve(name+".iris");
+    }
+    private byte[] read(String name) throws Exception {
+        try(DataInputStream in=new DataInputStream(new BufferedInputStream(Files.newInputStream(path(name))))) {
+            byte[] result=Sealed.read(in,key,"iris/1/"+name);
+            if(in.read()!=-1) throw new IOException();
+            return result;
+        }
+    }
+    private void write(String name,byte[] data) throws Exception {
+        if(dir.toFile().getUsableSpace()<data.length+1024*1024) throw new IOException("Storage low");
+        Path tmp=Files.createTempFile(dir,"pending-",".part");
+        try {
+            try(FileOutputStream file=new FileOutputStream(tmp.toFile());
+                DataOutputStream out=new DataOutputStream(new BufferedOutputStream(file))) {
+                Sealed.write(out,key,"iris/1/"+name,data);out.flush();file.getFD().sync();
+            }
+            Files.move(tmp,path(name),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+        } finally { Files.deleteIfExists(tmp); }
+    }
+    public Catalog load() throws Exception {
+        if(Files.notExists(path(INDEX))) {
+            try(DirectoryStream<Path> files=Files.newDirectoryStream(dir,"*.{iris,pcm}")) {
+                if(files.iterator().hasNext()) throw new IOException("Missing catalog");
+            }
+            commit(new Catalog());
+        }
+        return CatalogCodec.decode(read(INDEX));
+    }
+    public String store(byte[] wav) throws Exception {
+        Wave.rate(wav);
+        String id=Catalog.id();
+        write(id,wav);
+        return id;
+    }
+    private final java.util.function.LongSupplier free;
+    private Path part(String id,String suffix){
+        if(!UUID.fromString(id).toString().equals(id))throw new IllegalArgumentException();
+        return dir.resolve(id+suffix);
+    }
+    public PcmFile.Writer create(int rate)throws IOException{return new PcmFile.Writer(dir,key,Catalog.id(),rate,free);}
+    public void discard(String id)throws IOException{PcmFile.release(id);Files.deleteIfExists(part(id,".work"));}
+    public boolean roomForReply(){return free.getAsLong()>PcmFile.RESERVE+5L*PcmFile.BLOCK;}
+    public PcmFile.Source source(String id)throws Exception{
+        Path target=part(id,".pcm");
+        if(Files.exists(target))return new PcmFile.Source(target,key,id);
+        Path work=part(id,".work");
+        if(Files.exists(work))return new PcmFile.Source(work,key,id);
+        return new PcmFile.Source(audio(id));
+    }
+    /** Compatibility reader for original single-record files only. */
+    public byte[] audio(String id)throws Exception{
+        byte[] data=read(id);Wave.rate(data);return data;
+    }
+    public boolean verify(String id)throws Exception{
+        try(PcmFile.Source s=source(id)){return s.verify();}
+    }
+    public float[] levels(String id,int bars)throws Exception{
+        try(PcmFile.Source s=source(id)){return s.levels(bars);}
+    }
+    public void export(String id,OutputStream out)throws Exception{
+        if(out==null)throw new IOException("No destination");
+        try(PcmFile.Source s=source(id)){
+            out.write(Wave.header(s.frames,s.rate));
+            byte[] buf=new byte[PcmFile.BLOCK];
+            try{
+                long off=0;int n;
+                while((n=s.read(off,buf,0,buf.length))>0){out.write(buf,0,n);off+=n;}
+                out.flush();
+            }finally{Arrays.fill(buf,(byte)0);}
+        }
+    }
+    public PcmFile.Item trim(String id,long start,long end)throws Exception{
+        try(PcmFile.Source s=source(id);PcmFile.Writer w=create(s.rate)){
+            if(start<0 || start>=end || end>s.millis())throw new IOException();
+            long at=start*s.rate/1000*2,limit=end==s.millis()?s.frames*2:end*s.rate/1000*2;
+            byte[] buf=new byte[PcmFile.BLOCK];
+            try{
+                while(at<limit){
+                    int n=s.read(at,buf,0,(int)Math.min(buf.length,limit-at));
+                    if(n<=0)throw new IOException();
+                    w.bytes(buf,0,n);at+=n;
+                }
+                return w.finish(w.frames());
+            }finally{Arrays.fill(buf,(byte)0);}
+        }
+    }
+    private void promote(String id)throws Exception{
+        Path stage=part(id,".work");
+        if(Files.exists(stage)){
+            if(Files.exists(part(id,".pcm")) || Files.exists(path(id)))throw new IOException("Duplicate audio");
+            Files.move(stage,part(id,".pcm"),StandardCopyOption.ATOMIC_MOVE);
+            PcmFile.release(id);
+        }
+    }
+    /** Called only after final live authorization, release and the last save guard. */
+    public void checkpoint(Catalog.Message message)throws Exception{
+        if(Files.exists(path("ready")))throw new IOException("Pending save requires recovery");
+        Catalog one=new Catalog();one.messages.put(message.id,message);
+        write("ready",CatalogCodec.encode(one));
+    }
+    public void publish(Catalog c,Catalog.Message message)throws Exception{
+        checkpoint(message);
+        c.messages.put(message.id,message);commit(c);
+        Files.deleteIfExists(path("ready"));
+    }
+    public void recover()throws Exception{
+        if(Files.exists(path("ready"))){
+            Catalog pending=CatalogCodec.decode(read("ready"));
+            if(pending.messages.size()!=1)throw new IOException("Invalid recovery record");
+            Catalog.Message msg=pending.messages.values().iterator().next();
+            Catalog current=load();
+            if(!current.messages.containsKey(msg.id)){
+                try(PcmFile.Source audio=source(msg.audio)){
+                    if(audio.millis()!=msg.duration || !audio.verify())throw new IOException("Invalid recovery audio");
+                }
+                current.messages.put(msg.id,msg);commit(current);
+            }
+            Files.deleteIfExists(path("ready"));
+        }
+        try(DirectoryStream<Path> files=Files.newDirectoryStream(dir,"*.work")){
+            for(Path f:files){
+                String name=f.getFileName().toString();
+                if(name.matches("[0-9a-f-]{36}[.]work") && !PcmFile.open(name.substring(0,36)))Files.deleteIfExists(f);
+            }
+        }
+    }
+    public void commit(Catalog c) throws Exception {
+        byte[] data=CatalogCodec.encode(c);
+        CatalogCodec.decode(data);
+        for(String id:c.audio())promote(id);
+        write(INDEX,data);
+        clean(c);
+    }
+    /** Only after authenticating the committed index. Never evict referenced audio. */
+    public void clean(Catalog c) {
+        if(Files.exists(path("ready")))return;
+        Set<String> names=c.audio();
+        try(DirectoryStream<Path> files=Files.newDirectoryStream(dir)) {
+            for(Path file:files) {
+                String name=file.getFileName().toString();
+                if(name.matches("pending-.*[.]part") ||
+                    (name.matches("[0-9a-f-]{36}[.](iris|pcm)") && !names.contains(name.substring(0,36))))
+                    Files.deleteIfExists(file);
+            }
+        } catch(IOException ignored) { /* retry on next successful open */ }
+    }
+    public long bytes() {
+        long n=0;File[] files=dir.toFile().listFiles();
+        if(files!=null) for(File f:files) n+=f.length();
+        return n;
+    }
+    public void backup(OutputStream target,char[] password)throws Exception{
+        Catalog c=load();
+        DataOutputStream out=new DataOutputStream(new BufferedOutputStream(target));
+        byte[] salt=new byte[16];new SecureRandom().nextBytes(salt);
+        SecretKey portable=Sealed.portable(password,salt);
+        out.writeInt(0x49525332);out.write(salt);
+        Sealed.write(out,portable,"backup2/catalog",CatalogCodec.encode(c));
+        for(String id:c.audio())try(PcmFile.Source s=source(id)){
+            byte[] meta=java.nio.ByteBuffer.allocate(12).putInt(s.rate).putLong(s.frames).array();
+            String purpose="backup2/"+id;
+            Sealed.write(out,portable,purpose,meta);
+            for(long n=0,off=0;off<s.frames*2;n++){
+                byte[] data=new byte[(int)Math.min(PcmFile.BLOCK,s.frames*2-off)];
+                try{
+                    if(s.read(off,data,0,data.length)!=data.length)throw new EOFException();
+                    Sealed.write(out,portable,purpose+"/"+n,data);
+                }finally{Arrays.fill(data,(byte)0);}
+                off+=data.length;
+            }
+        }
+        out.flush();
+    }
+    public Catalog restore(InputStream source,char[] password)throws Exception{
+        Catalog old=load();
+        if(!old.audio().isEmpty() || !old.groups.isEmpty() || Files.exists(path("ready")))throw new IOException("Library in use");
+        DataInputStream in=new DataInputStream(new BufferedInputStream(source));
+        int type=in.readInt();boolean legacy=type==0x49525331;
+        if(!legacy && type!=0x49525332)throw new IOException();
+        byte[] salt=new byte[16];in.readFully(salt);
+        SecretKey portable=Sealed.portable(password,salt);
+        Catalog c=CatalogCodec.decode(Sealed.read(in,portable,legacy?"backup/catalog":"backup2/catalog"));
+        Set<String> staged=new HashSet<>();
+        try{
+            for(String id:c.audio()){
+                if(legacy){
+                    byte[] data=Sealed.read(in,portable,"backup/"+id);
+                    try{Wave.rate(data);write(id,data);}finally{Arrays.fill(data,(byte)0);}
+                }else{
+                    String purpose="backup2/"+id;
+                    java.nio.ByteBuffer meta=java.nio.ByteBuffer.wrap(Sealed.read(in,portable,purpose,12));
+                    int rate=meta.getInt();long frames=meta.getLong();
+                    if(frames<=0 || frames>Long.MAX_VALUE/1000 || frames*2>free.getAsLong()-PcmFile.RESERVE)throw new IOException();
+                    try(PcmFile.Writer w=new PcmFile.Writer(dir,key,id,rate,free)){
+                        for(long n=0;w.frames()<frames;n++){
+                            int length=(int)Math.min(PcmFile.BLOCK,(frames-w.frames())*2);
+                            byte[] data=Sealed.read(in,portable,purpose+"/"+n,length);
+                            try{if(data.length!=length)throw new IOException();w.bytes(data,0,length);}
+                            finally{Arrays.fill(data,(byte)0);}
+                        }
+                        w.finish(frames);staged.add(id);
+                    }
+                }
+            }
+            if(in.read()!=-1)throw new IOException();
+            c.calendar=false;commit(c);return c;
+        }catch(Exception e){for(String id:staged)discard(id);clean(old);throw e;}
+    }
+}

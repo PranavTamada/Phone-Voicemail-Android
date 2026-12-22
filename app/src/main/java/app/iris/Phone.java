@@ -10,7 +10,7 @@ import android.view.*;
 import android.widget.*;
 
 public class Phone extends Base {
-    String demo,id;
+    String id;
     View instructions,portraitStage;
     
     void backdrop(){
@@ -32,14 +32,13 @@ public class Phone extends Base {
             public void setColorFilter(ColorFilter f){}
         });
     }
-    boolean talking,ended,mute;
+    boolean talking,mute;
     long start;
     int last=-1;
     Call shown;
-    String previewPeer="",lastLayout="";
-    boolean previewGroup;
+    String lastLayout="";
     AlertDialog digitsDialog;
-    void resetPreview(){previewPeer="";previewGroup=false;mute=false;previewAudio=new CallOutputs(null);}
+    boolean focused;
     static boolean allowAdd(Call c){
         return Calls.service!=null&&Calls.connected(c)&&c==Calls.current&&Calls.service.canAddCall();
     }
@@ -49,72 +48,68 @@ public class Phone extends Base {
             +"|"+(peer==null?"":Calls.number(peer)+peer.getState()+peer.getDetails().getCallCapabilities());
     }
     void requestMerge(){
-        if(demo!=null){
-            if(previewPeer.isEmpty()||Calls.current!=null)return;
-            previewGroup=true;refresh();return;
-        }
         try{if(!Calls.merge(shown))toast("Merge is unavailable for these calls");}
         catch(RuntimeException ex){toast("The phone could not merge these calls");}
     }
     Handler timer=new Handler(Looper.getMainLooper());
     public void onCreate(Bundle b){
-        super.onCreate(b);demo=getIntent().getStringExtra("demo");
-        if(b!=null && demo!=null){talking=b.getBoolean("talking");ended=b.getBoolean("ended");start=b.getLong("start");previewPeer=b.getString("peer","");previewGroup=b.getBoolean("group");}
-        if(Calls.current!=null)demo=null;
-        if(demo==null)Calls.screen=this;
-        refresh();if(b==null)handleAction(getIntent());
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        Calls.screen=this;refresh();if(b==null)handleAction(getIntent());
     }
-    public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putBoolean("talking",talking);b.putBoolean("ended",ended);b.putLong("start",start);b.putString("peer",previewPeer);b.putBoolean("group",previewGroup);}
     protected void onNewIntent(Intent i){
-        super.onNewIntent(i);if(digitsDialog!=null)digitsDialog.dismiss();resetPreview();setIntent(i);demo=i.getStringExtra("demo");
-        if(Calls.current!=null)demo=null;
-        if(demo==null){Calls.screen=this;ended=false;last=-1;refresh();handleAction(i);}else{talking=false;ended=false;refresh();}
+        super.onNewIntent(i);if(digitsDialog!=null)digitsDialog.dismiss();setIntent(i);
+        Calls.screen=this;last=-1;refresh();handleAction(i);
+    }
+    public void onWindowFocusChanged(boolean hasFocus){
+        super.onWindowFocusChanged(hasFocus);focused=hasFocus;
+        if(!hasFocus && Calls.screen==this && Calls.service!=null)Calls.service.mail.interrupted();
+    }
+    public void onPause(){
+        focused=false;
+        if(Calls.screen==this && Calls.service!=null)Calls.service.mail.interrupted();
+        super.onPause();
     }
     void handleAction(Intent i){
-        if(demo!=null||shown==null||shown!=Calls.current||i.getData()==null||!Calls.session.equals(i.getData().getSchemeSpecificPart()))return;
+        if(shown==null||shown!=Calls.current||i.getData()==null||!Calls.session.equals(i.getData().getSchemeSpecificPart()))return;
         String verb=i.getAction();
         i.setAction(null);i.setData(null);
         if(shown.getState()==Call.STATE_RINGING){
             if("answer".equals(verb))answer(true);
             if("decline".equals(verb))answer(false);
-        }else if("end".equals(verb))shown.disconnect();
+        }else if("end".equals(verb)){
+            if(Calls.service.mail.owns(shown))Calls.service.mail.cancel();else shown.disconnect();
+        }
     }
     public void onDestroy(){closeOutputs();if(Calls.screen==this)Calls.screen=null;timer.removeCallbacksAndMessages(null);super.onDestroy();}
     TextView lastTitle;boolean wasRing,previousMute;
-    TextView testBadge;
-    void testLabel(){
-        if(testBadge==null)return;
-        Calls service=Calls.service;
-        if(service==null||service.test.target==null||service.test.target!=shown)testBadge.setVisibility(View.GONE);
-        else testBadge.setText(service.test.label());
+    boolean mailGesture(){return Voicemail.device() && prefs.getBoolean("declineToMail",false);}
+    void voicemail(boolean explicitTap){
+        if(Calls.service!=null && shown!=null && shown==Calls.current && shown.getState()==Call.STATE_RINGING)
+            Calls.service.mail.request(this,shown,explicitTap);
     }
     void answer(boolean yes){
         float x=ox>0?ox:stage.getWidth()/2f,y=oy>0?oy+delta:stage.getHeight()*.7f;
         fx.bloom(yes?ui.accent():danger(),x,y,!yes);
-        if(demo==null){
-            if(shown==null||shown!=Calls.current)return;
-            if(Calls.service!=null)Calls.service.test.cancelWaiting();
-            if(yes)shown.answer(VideoProfile.STATE_AUDIO_ONLY);else shown.reject(false,null);
-        }else{talking=yes;ended=!yes;start=System.currentTimeMillis();refresh();}
+        if(shown!=null && shown==Calls.current && Calls.service!=null)Calls.service.respond(shown,yes,null);
     }
     // A state change can rebuild the card before a decode finishes.
     private SignalTile currentCard;
     private String loadingKey;
     private void bindPhoto(SignalTile card){
         currentCard=card;
-        final boolean sample=demo!=null&&getIntent().getBooleanExtra("samplePhoto",false);
-        final String key=sample?"sample:fronalpstock":"caller:"+id;
+        final String key="caller:"+id;
         Bitmap hit=cache.get(key);
         if(hit!=null){loadingKey=null;card.setPortrait(hit);return;}
         if(key.equals(loadingKey))return;
         loadingKey=key;
-        final java.io.File file=sample?null:photo(id);
+        final java.io.File file=photo(id);
         final int target=dp(140);
         new Thread(()->{
             Bitmap result=null;
             try{
-                if(sample||file.isFile()){
-                    ImageDecoder.Source source=sample?ImageDecoder.createSource(getResources(),R.raw.fronalpstock):ImageDecoder.createSource(file);
+                if(file.isFile()){
+                    ImageDecoder.Source source=ImageDecoder.createSource(file);
                     result=ImageDecoder.decodeBitmap(source,(decoder,info,src)->{
                         int w=info.getSize().getWidth(),h=info.getSize().getHeight();
                         int edge=Math.min(target,Math.min(w,h));
@@ -142,22 +137,18 @@ public class Phone extends Base {
         if(currentCard!=null)currentCard.setInitials(monogram(value));
     }
     void refresh(){
-        if(demo==null){
-            Call c=Calls.current;
-            if(c==null){finish();return;}
-            String layout=layoutKey(c),callerId=lookup(Calls.number(c));
-            if(last==c.getState()&&shown==c&&layout.equals(lastLayout)&&java.util.Objects.equals(id,callerId))return;
-            if(digitsDialog!=null&&(shown!=c||!Calls.connected(c)))digitsDialog.dismiss();
-            lastLayout=layout;
-            shown=c;last=c.getState();id=callerId;talking=last!=Call.STATE_RINGING;
-            start=c.getDetails().getConnectTimeMillis();
-        }else id=demo;
-        boolean conference=demo==null?Calls.group(shown):previewGroup;
-        boolean inSession=demo==null?Calls.connected(shown):talking;
-        Call peer=demo==null?Calls.partner(shown,false):null;
-        boolean mergeable=demo==null?Calls.canMerge(shown):!previewPeer.isEmpty()&&!previewGroup;
-        boolean addable=demo==null?allowAdd(shown):previewPeer.isEmpty();
-        String displayName=conference?"Conference call":demo==null&&Calls.service!=null&&Calls.service.callerName!=null?Calls.service.callerName:name(id);
+        Call c=Calls.current;
+        if(c==null || Calls.service==null){finish();return;}
+        MailControl flow=Calls.service.mail;
+        String layout=layoutKey(c)+"|"+flow.revision,callerId=lookup(Calls.number(c));
+        if(last==c.getState()&&shown==c&&layout.equals(lastLayout)&&java.util.Objects.equals(id,callerId))return;
+        if(digitsDialog!=null&&(shown!=c||!Calls.connected(c)))digitsDialog.dismiss();
+        lastLayout=layout;shown=c;last=c.getState();id=callerId;talking=last!=Call.STATE_RINGING;
+        start=c.getDetails().getConnectTimeMillis();
+        boolean conference=Calls.group(shown),inSession=Calls.connected(shown);
+        Call peer=Calls.partner(shown,false);
+        boolean mergeable=Calls.canMerge(shown),addable=allowAdd(shown);
+        String displayName=conference?"Conference call":Calls.service!=null&&Calls.service.callerName!=null?Calls.service.callerName:name(id);
         int[] prior=new int[2];if(lastTitle!=null)lastTitle.getLocationInWindow(prior);
         boolean transition=wasRing&&talking;
         int[] priorCard=new int[2];
@@ -165,13 +156,13 @@ public class Phone extends Base {
         int priorSize=currentCard==null?0:currentCard.getWidth();
         root.removeAllViews();timer.removeCallbacksAndMessages(null);
         if(overlay!=null){root.getOverlay().remove(overlay);overlay=null;}tracking=false;
-        boolean ring=!ended&&!talking;wasRing=ring;
-        if(ring||ended)closeOutputs();
+        boolean ring=!talking;wasRing=ring;
+        if(ring)closeOutputs();
         audioSlot=null;
         int height=getResources().getConfiguration().screenHeightDp;
-        boolean compact=height<(inSession?640:560)||getResources().getConfiguration().fontScale>1.6f;
+        boolean compact=height<(inSession?640:710)||getResources().getConfiguration().fontScale>1.6f;
         while(stage.getChildCount()>1)stage.removeViewAt(0);
-        boolean anonymous=id.equals(displayName)&&(!Rules.number(id).isEmpty()||id.matches("[+0-9 ]+")||id.equals("Iris"));
+        boolean anonymous=id.equals(displayName)&&(!Rules.number(id).isEmpty()||id.matches("[+0-9 ]+"));
         SignalTile card=new SignalTile(this,conference||anonymous?"":monogram(displayName),ring,ui.brand);
         if(conference){
             card.group=true;
@@ -195,13 +186,14 @@ public class Phone extends Base {
             tag.setBackground(badge);pad(tag,13,0);
         }
         View pulse=new SignalTile(this,null,ring,V);add(tag,pulse,30,24,0);gap(tag,8);
-        TextView status=mono(ended?"PREVIEW ENDED":ring?(demo!=null?"CALL PREVIEW":Calls.repeat?"REPEAT FAMILY CALL":"INCOMING CALL"):"CONNECTING",13,INK);
+        TextView status=mono(ring?(Calls.repeat?"REPEAT FAMILY CALL":"INCOMING CALL"):"CONNECTING",13,INK);
         status.setLetterSpacing(.09f);status.setTextSize(12);
         add(tag,status,-2,compact?30:36,0);add(body,tag,-2,compact?32:38,0);
         if(talking){
             timer.post(new Runnable(){public void run(){
-                if(demo!=null||last==Call.STATE_ACTIVE)fx.timeChange(status,(demo==null?"CONNECTED":"PREVIEW")+"   "+time((int)Math.max(0,(System.currentTimeMillis()-start)/1000)));
+                if(last==Call.STATE_ACTIVE)fx.timeChange(status,"CONNECTED"+"   "+time((int)Math.max(0,(System.currentTimeMillis()-start)/1000)));
                 else if(last==Call.STATE_HOLDING)status.setText("ON HOLD");
+                else if(last==Call.STATE_AUDIO_PROCESSING)status.setText(CallProcessing.label(c));
                 else if(last==Call.STATE_DIALING)status.setText("DIALING");
                 else if(last==Call.STATE_DISCONNECTING||last==Call.STATE_DISCONNECTED)status.setText("CALL ENDED");
                 timer.postDelayed(this,1000);
@@ -210,11 +202,11 @@ public class Phone extends Base {
         add(body,new Space(this),1,0,compact?1:ring?.40f:.5f);
         if(compact){
             int space=getResources().getConfiguration().screenHeightDp;
-            if(space>=(inSession?475:370))add(body,card,60,60,0);else if(ring&&space>=315)add(body,card,42,42,0);
+            if(space>=(inSession?475:490))add(body,card,60,60,0);else if(ring&&space>=420)add(body,card,42,42,0);
         }
         else{
             int side=inSession?Math.min(176,height/5):Math.min(213,height*23/100);
-            if(monogram instanceof OrbitScene)add(body,monogram,-1,Math.min(294,height*33/100),0);
+            if(monogram instanceof OrbitScene)add(body,monogram,-1,Math.min(294,height*29/100),0);
             else add(body,monogram,side,side,0);
         }
         TextView title=center(displayName,compact?29:40,INK,true);title.setLetterSpacing(-.04f);
@@ -242,12 +234,12 @@ public class Phone extends Base {
         if(!compact&&!conference&&!name(id).equals(id)){
             TextView number=mono(id,16,SUB);number.setGravity(17);put(identity,number,30);if(ring)fx.appear(number,145,9);
         }
-        if(conference||peer!=null||!previewPeer.isEmpty()){
+        if(conference||peer!=null){
             String note;
             if(conference){
-                int count=demo!=null?2:shown.getChildren().size();
+                int count=shown.getChildren().size();
                 note=count>0?count+" connected lines":"Group call";
-            }else if(demo!=null)note="Second line  ·  "+previewPeer;
+            }
             else note=(peer.getState()==Call.STATE_HOLDING?"On hold":"Other call")+"  ·  "+name(lookup(Calls.number(peer)));
             put(body,center(note,14,V,false),26);
         }
@@ -257,27 +249,32 @@ public class Phone extends Base {
         dock.setBackground(bg(17,ui.card));dock.setClipToOutline(true);
         LinearLayout panel=box(false);pad(panel,8,compact?4:11);
         GradientDrawable surface=glass(17);surface.setStroke(1,ui.border);panel.setBackground(surface);
-        testBadge=null;
-        if(demo==null&&Calls.service!=null&&Calls.service.test.target==shown){
-            LoopTest test=Calls.service.test;
-            testBadge=button(test.label(),()->{if(test.answered)test.finish("Stopped by user");else test.cancelWaiting();});
-            testBadge.setTextColor(danger());put(body,testBadge,48);
-        }
         if(ring){
-            if(demo==null&&Calls.service!=null){
+            if(flow.owns(shown)){
+                put(body,button("Cancel voicemail",flow::cancel),48);
+                return;
+            }
+            if(Calls.service!=null){
                 String warning=Calls.repeat?"Repeat trusted call":Calls.service.warning;
                 if(warning!=null)put(body,center(warning,14,Calls.repeat?V:danger(),true),25);
                 if(shown.getDetails().can(Call.Details.CAPABILITY_RESPOND_VIA_TEXT)){
                     Call target=shown;
                     put(body,button("Decline with SMS",()->{
-                        if(Calls.service!=null)Calls.service.test.cancelWaiting();
                         String[] replies={"I can’t talk now. I’ll call you back.","I’m in a meeting. Please text me.","I’m driving. I’ll call later."};
                         sheet().setTitle("Decline and send SMS").setItems(replies,(d,k)->{
-                            if(target==Calls.current&&target.getState()==Call.STATE_RINGING){if(Calls.service!=null)Calls.service.test.cancelWaiting();target.reject(true,replies[k]);}
+                            if(target==Calls.current&&target.getState()==Call.STATE_RINGING){if(Calls.service!=null)Calls.service.respond(target,false,replies[k]);}
                         }).setNegativeButton("Cancel",null).show();
                     }),48);
                 }
             }
+            LinearLayout answers=box(true);
+            final Call ringingCall=shown;
+            TextView reject=button("Decline",()->{if(shown==ringingCall)answer(false);});reject.setTextColor(danger());
+            TextView pickUp=button("Answer",()->{if(shown==ringingCall)answer(true);});styleButton(pickUp,ui.hue,true);
+            add(answers,reject,0,48,1);gap(answers,8);add(answers,pickUp,0,48,1);put(body,answers,48);
+            flow.ringing(this,body);
+            TextView mail=button(flow.label(shown),()->{if(shown==ringingCall)voicemail(true);});
+            mail.setSingleLine(false);mail.setMaxLines(3);mail.setMinimumHeight(dp(48));put(body,mail,-2);
             CallGuide hint=new CallGuide(this,compact);instructions=hint;
             hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             hint.setFocusable(true);
@@ -289,28 +286,26 @@ public class Phone extends Base {
                     info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(reject,"Decline call"));
                 }
                 public boolean performAccessibilityAction(View v,int action,Bundle args){
-                    if(action==accept||action==reject){answer(action==accept);return true;}
+                    if(action==accept||action==reject){if(shown==ringingCall)answer(action==accept);return true;}
                     return super.performAccessibilityAction(v,action,args);
                 }
             });
-            add(body,hint,Math.min(246,getResources().getConfiguration().screenWidthDp-34),-2,0);
+            if(height>=465 && (height>=590 || getResources().getConfiguration().fontScale<=1.3f))add(body,hint,Math.min(246,getResources().getConfiguration().screenWidthDp-34),-2,0);
             add(body,new Space(this),1,0,compact?2.8f:height<680?.4f:.24f);
             if(motion()&&!compact)fx.appear(hint,125,12);
             return;
-        }else if(ended){
-            LinearLayout row=box(true);
-            add(row,action("Phone","Replay",ui.accent(),()->{resetPreview();ended=false;refresh();}),0,-2,1);
-            add(row,action("End","Done",INK,this::finish),0,-2,1);
-            put(panel,row,-2);
         }else{
-            {
+            if(flow.owns(shown)){
+                closeOutputs();audioSlot=null;
+                flow.controls(this,panel);
+            }else{
                 CallOutputs audio=outputs();
-                if(demo==null&&audio!=null)mute=audio.muted;
+                if(audio!=null)mute=audio.muted;
                 LinearLayout row=box(true);
-                add(row,control("Mute",mute?"Unmute":"Mute",mute,()->{if(demo!=null){mute=!mute;refresh();}else if(Calls.service!=null)Calls.service.setMuted(!mute);}),0,-2,1);
+                add(row,control("Mute",mute?"Unmute":"Mute",mute,()->{if(Calls.service!=null)Calls.service.setMuted(!mute);}),0,-2,1);
                 audioSlot=box(false);add(row,audioSlot,0,-2,1);drawOutput();
                 add(row,control("Keypad","Keys",false,this::tones),0,-2,1);
-                if(demo==null&&(last==Call.STATE_HOLDING||shown.getDetails().can(Call.Details.CAPABILITY_HOLD))){
+                if((last==Call.STATE_HOLDING||shown.getDetails().can(Call.Details.CAPABILITY_HOLD))){
                     add(row,control("Pause",last==Call.STATE_HOLDING?"Resume":"Hold",last==Call.STATE_HOLDING,()->{if(last==Call.STATE_HOLDING)shown.unhold();else shown.hold();}),0,-2,1);
                 }
                 previousMute=mute;put(panel,row,-2);gap(panel,compact?3:9);
@@ -331,24 +326,20 @@ public class Phone extends Base {
             }
             Runnable finishCall=()->{
                 fx.bloom(danger(),stage.getWidth()*.5f,stage.getHeight()*.87f,true);
-                if(demo==null){if(shown!=null&&shown==Calls.current)shown.disconnect();}
-                else{talking=false;ended=true;refresh();}
+                if(shown!=null&&shown==Calls.current){
+                    if(flow.owns(shown))flow.cancel();else shown.disconnect();
+                }
             };
             LinearLayout endBar=box(true);endBar.setGravity(Gravity.CENTER);
             endBar.setBackground(bg(11,Aurora.alpha(danger(),40),Aurora.alpha(danger(),24)));
             View glyph=icon("End",danger());glyph.setImportantForAccessibility(2);
             add(endBar,glyph,34,36,0);gap(endBar,6);
-            add(endBar,center(demo==null?(conference?"End conference":"End call"):"End preview",15,danger(),true),-2,40,0);
-            endBar.setContentDescription(demo==null?(conference?"End conference":"End call"):"End preview");
+            add(endBar,center(flow.owns(shown)?"Stop voicemail":conference?"End conference":"End call",15,danger(),true),-2,40,0);
+            endBar.setContentDescription(flow.owns(shown)?"Stop voicemail":conference?"End conference":"End call");
             click(endBar,finishCall);put(panel,endBar,50);
         }
         dock.addView(panel,new FrameLayout.LayoutParams(-1,-2));add(body,dock,Math.min(306,Math.max(200,getResources().getConfiguration().screenWidthDp-40)),-2,0);
-        if(motion()&&!compact&&(transition||ended||prior[1]==0)){enter(dock);fx.sweep(dock,V);}
-    }
-    View action(String type,String label,int tint,Runnable r){
-        LinearLayout col=box(false);int size=43;
-        View v=icon(type,tint);v.setImportantForAccessibility(2);v.setBackground(disc(1,tint,true));add(col,v,size,size,0);
-        gap(col,3);put(col,center(label,13,tint,true),21);col.setContentDescription(label);click(col,r);return col;
+        if(motion()&&!compact&&(transition||prior[1]==0)){enter(dock);fx.sweep(dock,V);}
     }
     View control(String type,String label,boolean on,Runnable r){
         LinearLayout col=box(false);View v=icon(type,on?V:INK);v.setSelected(on);
@@ -364,16 +355,14 @@ public class Phone extends Base {
         v.setBackground(disc(1,on?V:INK,on));add(col,v,39,39,0);
         put(col,center(label,13,INK,false),23);col.setSelected(on);col.setContentDescription(label);click(col,r);return col;
     }
-    CallOutputs previewAudio=new CallOutputs(null);
     AlertDialog outputDialog;
     LinearLayout outputList,audioSlot;
     String outputKey;
     CallOutputs outputs(){
-        if(demo!=null)return previewAudio;
         return Calls.service==null?null:Calls.service.outputs;
     }
     void audioChanged(){
-        if(isFinishing()||isDestroyed()||demo!=null||Calls.current==null||!talking)return;
+        if(isFinishing()||isDestroyed()||Calls.current==null||!talking)return;
         CallOutputs audio=outputs();
         if(audio==null)return;
         if(mute!=audio.muted){last=-1;refresh();}
@@ -402,7 +391,7 @@ public class Phone extends Base {
     void openOutputs(){
         if(outputs()==null||outputDialog!=null)return;
         outputList=form();
-        outputDialog=sheet().setTitle(demo==null?"Audio output":"Audio output preview")
+        outputDialog=sheet().setTitle("Audio output")
             .setView(scroll(outputList)).setNegativeButton("Cancel",null).create();
         outputDialog.setOnDismissListener(d->{outputDialog=null;outputList=null;});
         drawChoices();outputDialog.show();
@@ -433,21 +422,19 @@ public class Phone extends Base {
             click(row,()->{
                 if(outputs()!=audio||audio.find(option.id)==null){drawChoices();return;}
                 closeOutputs();audio.choose(option.id);
-                if(demo!=null)drawOutput();
             });
             row.setEnabled(audio.pending==null);
             put(outputList,row,58);gap(outputList,4);
         }
         if(!hasBluetooth){
-            TextView note=text(demo!=null?"Bluetooth devices appear during real calls.":"To use Bluetooth, connect a headset with phone calls enabled.",13,SUB,false);
+            TextView note=text("To use Bluetooth, connect a headset with phone calls enabled.",13,SUB,false);
             note.setSingleLine(false);pad(note,10,6);put(outputList,note,-2);
         }
     }
     void tones(){numberPad(false);}
     void numberPad(boolean second){
-        boolean preview=demo!=null;
         Call c=shown;
-        if(!preview&&(c==null||c!=Calls.current||second&&!allowAdd(c)))return;
+        if((c==null||c!=Calls.current||second&&!allowAdd(c)))return;
         LinearLayout sheetContent=form();
         EditText number=new EditText(this);
         number.setInputType(android.text.InputType.TYPE_CLASS_PHONE);number.setSingleLine(true);
@@ -478,7 +465,6 @@ public class Phone extends Base {
                 key.setContentDescription(String.valueOf(ch));
                 click(key,()->{
                     if(second){insertDigit(number,String.valueOf(ch));return;}
-                    if(preview){key.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);fx.pop(key);return;}
                     if(c!=Calls.current||c.getState()!=Call.STATE_ACTIVE)return;
                     key.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     c.playDtmfTone(ch);root.postDelayed(c::stopDtmfTone,180);
@@ -488,18 +474,14 @@ public class Phone extends Base {
             }
             put(grid,row,-2);
         }
-        AlertDialog.Builder builder=sheet().setTitle(second?(preview?"Add call preview":"Add call"):"Keypad").setView(scroll(grid));
+        AlertDialog.Builder builder=sheet().setTitle(second?"Add call":"Keypad").setView(scroll(grid));
         if(second)builder.setNegativeButton("Cancel",null);
-        AlertDialog dialog=builder.setPositiveButton(second?(preview?"Simulate call":"Call"):"Done",null).create();
+        AlertDialog dialog=builder.setPositiveButton(second?"Call":"Done",null).create();
         digitsDialog=dialog;dialog.setOnDismissListener(d->{if(digitsDialog==dialog)digitsDialog=null;});
         dialog.show();dialog.getWindow().setGravity(Gravity.BOTTOM);
         if(second)dialog.getButton(-1).setOnClickListener(v->{
             String value=android.telephony.PhoneNumberUtils.stripSeparators(number.getText().toString());
             if(!value.matches("[+]?[0-9]+")){number.setError("Enter a phone number");return;}
-            if(preview){
-                if(demo==null||Calls.current!=null){dialog.dismiss();return;}
-                dialog.dismiss();previewPeer=value;refresh();return;
-            }
             if(c!=Calls.current||!allowAdd(c)){dialog.dismiss();toast("Cannot add a call right now");return;}
             if(checkSelfPermission("android.permission.CALL_PHONE")!=0){
                 requestPermissions(new String[]{"android.permission.CALL_PHONE"},18);return;
@@ -514,7 +496,7 @@ public class Phone extends Base {
     boolean tracking,armed;
     View overlay;
     public boolean dispatchTouchEvent(MotionEvent e){
-        if(talking||ended||root.getHeight()==0)return super.dispatchTouchEvent(e);
+        if(talking||root.getHeight()==0)return super.dispatchTouchEvent(e);
         int act=e.getActionMasked();
         if(act==0){
             tracking=true;ox=e.getX();oy=e.getY();delta=0;armed=false;lastMove=e.getEventTime();speed=0;
@@ -556,7 +538,7 @@ public class Phone extends Base {
                     float startDelta=delta;
                     fx.run(root,205,IrisMotion.OUT,t->{orb.move(startDelta*(1-.96f*t),0);orb.setAlpha(1-t);},()->root.getOverlay().remove(orb));
                 }
-                if(act==1&&armed){root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);answer(delta<0);}
+                if(act==1&&armed){root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);if(delta>0&&mailGesture())voicemail(false);else answer(delta<0);}
                 return true;
             }
         }
@@ -595,7 +577,7 @@ public class Phone extends Base {
             c.drawLine(x,cy,x,y,p);
             p.setColor(Aurora.PEARL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(15));p.setTypeface(medium);
             float ly=y<dp(120)?y+dp(77):y-dp(64);
-            String action=amount>=1?(up?"Release to answer":"Release to decline"):(up?"↑  Answer":"↓  Decline");
+            String action=!up&&mailGesture()?(amount>=1?"Release for voicemail":"↓  Voicemail"):amount>=1?(up?"Release to answer":"Release to decline"):(up?"↑  Answer":"↓  Decline");
             float tw=p.measureText(action)/2+dp(12),lx=Math.max(tw+4,Math.min(x,getWidth()-tw-4));
             p.setColor(Aurora.alpha(ui.card,239));Facet.paint(c,detail,lx-tw,ly-dp(21),lx+tw,ly+dp(11),dp(17),p);
             p.setColor(Aurora.mix(color,INK,.50f));c.drawText(action,lx,ly,p);

@@ -15,46 +15,6 @@ final class PhoneTools {
     final Main m;
     PhoneTools(Main owner){m=owner;}
     static final String PUBLIC="__iris_public_announcement__";
-    void greeting(){
-        boolean enabled=m.r.cfg.optBoolean("greetingOnly");
-        LinearLayout panel=m.form();
-        m.wrap(panel,"Plays one recording to everyone, including unknown callers, then hangs up. Requires forwarding to an updated Iris server. A local preview never answers SIM calls.",15,m.INK);
-        if(enabled)m.wrap(panel,m.prefs.getString("url","").isEmpty()?"Local only · no server paired":
-            m.prefs.getBoolean("dirty",true)?"Not confirmed · previous settings may still apply":"Server confirmed greeting only",14,m.V);
-        m.gap(panel,12);
-        boolean saved=m.voice(PUBLIC).isFile();
-        if(saved)m.put(panel,m.button("Preview recording",()->m.playVoice(PUBLIC)),48);
-        AlertDialog d=m.sheet().setTitle("Greeting only").setView(m.scroll(panel)).setNegativeButton("Close",null).create();
-        m.put(panel,m.button("Record greeting",()->{d.dismiss();m.recorder.start(m,PUBLIC);}),48);
-        m.put(panel,m.button("Use saved greeting",()->{
-            List<String> names=Rules.keys(m.r.statuses);names.removeIf(n->!m.voice(n).exists());
-            if(names.isEmpty()){m.toast("No saved status recordings yet");return;}
-            d.dismiss();m.choose("Copy a greeting",names,n->{
-                try{Files.copy(m.voice(n).toPath(),m.voice(PUBLIC).toPath(),StandardCopyOption.REPLACE_EXISTING);m.voiceChanged(PUBLIC);greeting();}
-                catch(IOException e){m.toast("Could not copy recording");}
-            });
-        }),48);
-        m.put(panel,m.button("Import audio file",()->{
-            d.dismiss();m.sheet().setTitle("Import announcement").setMessage("Choose a short WAV, MP3 or other supported audio clip up to 30 seconds. This replaces the current announcement.")
-                .setNegativeButton("Cancel",null).setPositiveButton("Choose",(a,b)->m.pick("audio/*",90)).show();
-        }),48);
-        if(saved||enabled)m.put(panel,m.button(enabled?"Turn off greeting only":"Enable for all callers",()->{
-            d.dismiss();Rules.put(m.r.cfg,"greetingOnly",!enabled);m.changed();
-            m.toast(m.prefs.getString("url","").isEmpty()?"Saved locally. Pair a server to apply.":"Check server sync status to confirm.");
-        }),48);
-        d.show();
-    }
-    void importWave(Uri uri){
-        new Thread(()->{
-            try{
-                byte[] data=new GreetingAudio().convert(m,uri);
-                File f=File.createTempFile("greet",".wav",m.getFilesDir());
-                Files.write(f.toPath(),data);
-                Files.move(f.toPath(),m.voice(PUBLIC).toPath(),StandardCopyOption.REPLACE_EXISTING);
-                m.runOnUiThread(()->{m.voiceChanged(PUBLIC);if(!m.isDestroyed())greeting();});
-            }catch(Exception ex){m.runOnUiThread(()->m.toast("Choose a supported audio file, 0.25 to 30 seconds."));}
-        },"IrisGreeting").start();
-    }
     void settings(){
         String[] keys={"chooseSim","announce","quiet","bypass","silenceSpam","autoDnd","autoCar"};
         String[] labels={"Choose SIM before calling","Announce caller names aloud","Silence calls when status is busy","Let trusted repeat calls ring","Silence numbers marked as spam","Follow Android Do Not Disturb","Use Driving in Android car mode"};

@@ -7,10 +7,11 @@ import java.util.*;
 
 public class Calls extends InCallService {
     static Calls service;
-    static Call current;
+    static volatile Call current;
     static Phone screen;
     static String session="";
     static boolean repeat;
+    final MailControl mail=new Voicemail(this);
     Call focus;
     final Map<Call,String> names=new IdentityHashMap<>();
     final Map<Call,String> ringingNumbers=new IdentityHashMap<>();
@@ -75,8 +76,30 @@ public class Calls extends InCallService {
         if(c==null||c.getDetails().getHandle()==null)return "Private";
         String n=c.getDetails().getHandle().getSchemeSpecificPart();return n==null||n.isEmpty()?"Private":n;
     }
-    final LoopTest test=new LoopTest(this);
-    public void onDestroy(){test.finish("Phone service closed");super.onDestroy();}
+    private final Set<Call> handled=Collections.newSetFromMap(new IdentityHashMap<>());
+    void respond(Call target,boolean answer,String sms){
+        if(target==null || current!=target || target.getState()!=Call.STATE_RINGING || !handled.add(target))return;
+        mail.normal(target);
+        try{
+            if(answer)target.answer(android.telecom.VideoProfile.STATE_AUDIO_ONLY);
+            else target.reject(sms!=null,sms);
+        }catch(RuntimeException failure){
+            handled.remove(target);
+            if(screen!=null)screen.toast("Call control unavailable");
+        }
+    }
+    boolean answerForMail(Call target){
+        if(target==null || current!=target || !mail.owns(target) || active.size()!=1 ||
+            target.getState()!=Call.STATE_RINGING || !handled.add(target))return false;
+        try{stopAnnouncement();target.answer(VideoProfile.STATE_AUDIO_ONLY);return true;}
+        catch(RuntimeException unavailable){handled.remove(target);return false;}
+    }
+    public void onDestroy(){
+        mail.shutdown();stopAnnouncement();outputs.clear();
+        for(Call call:active)call.unregisterCallback(changes);
+        if(service==this){service=null;current=null;session="";if(screen!=null)screen.finish();}
+        super.onDestroy();
+    }
     final CallOutputs outputs=new CallOutputs(this);
     public void onCallAudioStateChanged(CallAudioState state){outputs.audio(state);}
     public void onMuteStateChanged(boolean muted){outputs.setMuted(muted);}
@@ -89,10 +112,11 @@ public class Calls extends InCallService {
         outputs.active=CallOutputs.Modern.option(endpoint);outputs.changed();
     }
     public void onCallAdded(Call c){
-        service=this;outputs.audio(getCallAudioState());observe(c);active.add(0,c);c.registerCallback(changes);test.begin(c);update(true);
+        if(active.contains(c)){update(false);return;}
+        service=this;outputs.audio(getCallAudioState());observe(c);active.add(0,c);c.registerCallback(changes);mail.added(c);update(true);
     }
     public void onCallRemoved(Call c){
-        if(test.target==c)test.finish("Caller disconnected");
+        mail.removed(c);handled.remove(c);
         String savedName=names.remove(c);
         Pages.log(this,c,savedName);
         if(c.getDetails().getConnectTimeMillis()>0)CallbackReminder.cancel(this,number(c));
@@ -162,17 +186,18 @@ public class Calls extends InCallService {
         announcer=new android.speech.tts.TextToSpeech(this,status->getMainExecutor().execute(()->{
             if(status==0&&announcer!=null&&token.equals(session)&&current!=null&&current.getState()==Call.STATE_RINGING){
                 announcer.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build());
-                announcer.speak("Call from "+callerName,0,null,token);
+                if(OfflineVoice.select(announcer))announcer.speak("Call from "+callerName,0,null,token);
             }
         }));
     }
     void update(boolean open){
-        current=null;
+        Call next=null;
         int best=0;
         for(Call c:active){
             int score=priority(c);
-            if(score>best){current=c;best=score;}
+            if(score>best){next=c;best=score;}
         }
+        current=next;
         if(focus!=current){
             stopAnnouncement();announced=false;quiet=false;warning=null;
             callerNumber=null;focus=current;session=UUID.randomUUID().toString();repeat=false;
@@ -195,6 +220,7 @@ public class Calls extends InCallService {
         NotificationManager nm=getSystemService(NotificationManager.class);
         if(current!=null&&!number(current).equals(callerNumber))identify(number(current));
         if(current==null||current.getState()!=Call.STATE_RINGING)stopAnnouncement();
+        mail.changed();
         if(screen!=null)screen.refresh();
         if(current==null){nm.cancel(11);return;}
 
@@ -205,15 +231,14 @@ public class Calls extends InCallService {
         PendingIntent pi=PendingIntent.getActivity(this,1,intent(),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b=new Notification.Builder(this,"calls").setSmallIcon(R.drawable.signal)
             .setContentTitle(group(current)?"Conference call":callerName).setContentText(ringing?"Incoming call · Tap to open Iris":"Call in progress · Tap for controls")
-            .setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_CALL).setContentIntent(pi);
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_CALL).setContentIntent(pi);
         if(ringing){
             b.setFullScreenIntent(pi,true);
             if(repeat)b.setContentText("Repeat trusted call within 3 minutes");
             else if(warning!=null)b.setContentText(warning);
-            if(test.target!=current)announce();
+            announce();
         }else b.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,group(current)?"End conference":"End call",action("end")).build());
-        if(test.target==current)b.setContentText(ringing?"Auto-answer armed · Open Iris to cancel":test.label());
-        nm.notify(11,b.build());
+        try{nm.notify(11,b.build());}catch(SecurityException denied){ /* Preserve the in-call screen. */ }
         if(open)try{startActivity(intent());}catch(Exception ignored){}
     }
 }

@@ -34,6 +34,10 @@ class Base extends Activity {
         return new AlertDialog.Builder(this){
             public AlertDialog create(){
                 AlertDialog dialog=super.create();
+                if(Base.this instanceof Main){
+                    dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                    ((Main)Base.this).mail.lock.track(dialog);
+                }
                 dialog.setOnShowListener(x->finishSheet(dialog));
                 return dialog;
             }
@@ -163,7 +167,7 @@ class Base extends Activity {
         ribbon.setAlpha(.19f);heroMotion=null;
         f.addView(ribbon,new FrameLayout.LayoutParams(-1,-1));
         if(fx.rich()){
-            int index=java.util.Arrays.asList(Rules.NAMES).indexOf(state);
+            int index=java.util.Arrays.asList("Sleeping","Working out","Studying","In a meeting","Driving","Gaming","Unavailable","Personal time","Available").indexOf(state);
             int kind=index<0?Math.floorMod(state.hashCode(),9):index;
             int color=ui.statusTone(prefs,state);
             View air=new View(this){
@@ -293,24 +297,36 @@ class Base extends Activity {
     String name(String id){return prefs.getString("name"+id,id);}
     Set<String> ids(){return new HashSet<>(prefs.getStringSet("people",Collections.emptySet()));}
     String lookup(String n){
-        for(String id:ids())if(id.equals(n)||android.telephony.PhoneNumberUtils.compare(id,n))return id;
-        return n;
+        String candidate=null;
+        for(String id:ids())if(id.equals(n)||android.telephony.PhoneNumberUtils.compare(id,n)){
+            if(candidate!=null)return n;
+            candidate=id;
+        }
+        return candidate==null?n:candidate;
     }
-    File photo(String id){return new File(getFilesDir(),"p"+android.net.Uri.encode(id));}
+    final Set<String> photos=new HashSet<>();
+    String photoName(String id){return "p"+android.net.Uri.encode(id);}
+    File photo(String id){return new File(getFilesDir(),photoName(id));}
+    boolean hasPhoto(String id){return photos.contains(photoName(id));}
     android.util.LruCache<String,Bitmap> cache=new android.util.LruCache<>(6);
     View avatar(String id,int size,int radius){
         radius=Math.min(radius,size>=30?15:9);
         Bitmap b=cache.get(id);
-        if(b==null && photo(id).exists()){b=BitmapFactory.decodeFile(photo(id).getPath());if(b!=null)cache.put(id,b);}
-        if(b!=null){
+        if(b!=null || hasPhoto(id)){
             ImageView v=new Facet.Photo(this);v.setScaleType(ImageView.ScaleType.CENTER_CROP);v.setImageBitmap(b);
+            if(b==null)LocalMail.IO.execute(()->{
+                Bitmap image=BitmapFactory.decodeFile(photo(id).getPath());
+                if(image!=null)runOnUiThread(()->{
+                    if(!isDestroyed() && hasPhoto(id)){cache.put(id,image);v.setImageBitmap(image);}
+                });
+            });
             v.setBackground(bg(radius,PALE));v.setClipToOutline(true);return v;
         }
         TextView t=center(initials(id),size,W,true);
         int hue=Aurora.mix(ui.gleam,ui.brand,.17f*Math.floorMod(id.hashCode(),5));
         t.setTextColor(ui.ink);t.setBackground(bg(radius,Aurora.mix(ui.card,hue,ui.light?.15f:.28f),ui.card));return t;
     }
-    String time(int seconds){return String.format(Locale.US,"%d:%02d",seconds/60,seconds%60);}
+    String time(long seconds){return String.format(Locale.US,"%d:%02d",seconds/60,seconds%60);}
     View icon(String type,int color){
         View v=new View(this){
             final Path shape=new Path(),detailCut=new Path();Paint p=new Paint(3);
