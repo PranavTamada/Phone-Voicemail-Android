@@ -12,7 +12,8 @@
 | test-views.ps1 | Downloads pending publication and rollback, byte-exact WAV import, 5.1 and 5.2 migration, invalid formats, endpoint mapping and downlink constraints | Test provider and direct policy checks |
 | test-views.ps1 | Dock, Settings, mocked Telecom controls, answer, decline, compact controls, recreation, legacy import, matching, device packaging, shared inbox and contact reply, no private route, favorite, pin, export prompt, bin, restore and unavailable key | Robolectric APIs 34 and 35 and an injected test storage key |
 | test.ps1 | Test expiry, revocation, non-overlap, cancellation, route, mode, second ring, no replay, stalled work and cleanup failure | Anonymous host permission adapter |
-| tools/test_iris_trial.py | Authorization, USB change, active instrumentation, wrong version, redaction, install, signature refusal, cancellation and bounded launch | Offline command doubles only |
+| tools/test-start-voicemail.ps1 | Fake adb: start, several phones, refused and unauthorized phones, stop, in-place install, refused update, never during a call. |
+| SessionPermitTest | Twenty calls in one session, one permit per call, expiry, lost access, failed release ends the session. |
 | test-views.ps1 | Secure diagnostics, copy redaction, owner cancellation and manifest plus DEX isolation | No real UiAutomation delegation |
 | test.ps1 · LongAudio | 32 MiB heap, 10–3600 seconds, six rates, peak bins, recovery, partial save, corruption, trim, export, RF64 header and portable restore | JVM measurements only |
 | test.ps1 · ProviderTest | Seven readiness classes, missing scope, native and public priority, no eligible adapter and fresh selection | No real OEM integration |

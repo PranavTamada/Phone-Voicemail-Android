@@ -18,3 +18,5 @@ if($LASTEXITCODE){throw 'Pending message recovery failed'}
 if($LASTEXITCODE){throw 'Streaming regression tests failed'}
 & java -ea -cp build/tests app.iris.tests.ProviderTest
 if($LASTEXITCODE){throw 'Provider selection failed'}
+& powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-start-voicemail.ps1
+if($LASTEXITCODE){throw 'PC script checks failed'}

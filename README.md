@@ -30,10 +30,10 @@ Read the [duration investigation](docs/greeting-duration.md), [preview diagnosis
 1. Open Iris from the launcher for the skippable [phone setup](docs/device-compatibility.md). Return via Status → Settings → Phone setup. Choose the phone role only if you want Iris to handle calls. The two packages have separate private libraries. Preserve your original installation and backups.
 2. Open Voicemail → Greetings → New greeting. Record outside calls, import local audio or use an offline voice. Choose Play greeting, check the displayed local output, then Play. Pause, seek or change output here. This works without a phone role. Use Set as default only for a clip safe for strangers. Confirm the recording notice or select greeting only. Use Export greeting as WAV to save an unencrypted copy in a private local folder.
 3. Select Schedules and assign a greeting to an Iris contact, group, time window or SIM. What will they hear? checks the rule table.
-4. **Device testing only.** After the [Windows runner](tools/iris_trial.py) and on-device approval have confirmed a one-call session, tap Send to voicemail while a single consenting tester calls. One deliberate tap runs validation and starts the call flow. Configure disclosure in Greetings beforehand. An access failure before pickup leaves the call ringing. Normal Answer and Decline remain available.
+4. **Iris Device only.** Start a session from a PC with [start-voicemail.ps1](start-voicemail.ps1), then tap Send to voicemail on a ringing call. See [personal voicemail](docs/personal-voicemail.md). Normal Answer and Decline remain available.
 5. Manage stored replies in Voicemail or under the associated contact. Playback uses a private headset. Without one, Iris offers the earpiece and never the loudspeaker. Export creates a separate unencrypted copy.
 
-Status → Settings → Voicemail controls groups the default greeting, assignments, calendar, recording policy, storage, notifications and device support. The ordinary app explains why live SIM voicemail is unavailable. On Device, leave Enable voicemail and Reply recording on for a supervised reply test. Advanced audio diagnostics checks the current device and offers Refresh and Copy Diagnostics. The report includes the model, API and UTC time. Advanced · Device test access opens the separate test panel.
+Status → Settings → Voicemail controls groups the default greeting, assignments, calendar, recording policy, storage, notifications and device support. The ordinary app explains why live SIM voicemail is unavailable. On Device, leave Enable voicemail and Reply recording on to record replies. Advanced audio diagnostics checks the current device and offers Refresh and Copy Diagnostics. The report includes the model, API and UTC time. Advanced · Device test access opens the voicemail status sheet.
 
 Replies have no application duration cap. Automatic mode allows 12 seconds to start, then eight quiet seconds after speech. Extended mode allows 20 seconds. A custom timeout or until disconnect is available. The last option also disables the initial timer. Empty recordings are discarded. Stop, takeover, unsafe evidence, disconnect and resource pressure still apply.
 
@@ -55,8 +55,7 @@ Use JDK 21 with Android platform android-37.0 and build tools 36.0.0. The minimu
 .\test.ps1
 .\build.ps1 -Device
 .\test-views.ps1
-uv run --python 3.12 tools/test_iris_trial.py -v
-uv run --python 3.12 tools/iris_trial.py check
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-start-voicemail.ps1
 ```
 
 Keep the original build/debug.jks for compatible updates. Never distribute it. The build outputs are build/Iris.apk and build/Iris-Device.apk. Omitting -Device builds only the ordinary app. The build stops if the key is missing. Restore your backup, or pass -NewKey once on a fresh checkout. A new key cannot update apps signed with the old one. View tests render synthetic previews under build. No install or real call is part of these commands.

@@ -1,0 +1,93 @@
+# Personal voicemail with Iris Device
+
+Iris Device answers a call you choose, plays your greeting and records a reply after a beep. It runs on your own phone, on normal SIM calls, with no Internet.
+
+**Status: not yet proven on a real call with the 0.33 code.** See [live results](live-results.md). Until a call works on your phone, do not rely on it.
+
+## What you need
+
+* A phone with Android 14 or newer that you own.
+* A Windows PC with [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools).
+* Developer options and USB debugging switched on in the phone's own settings.
+* A folder with `Iris-Device.apk`, `Iris-Device.apk.sha256` and `start-voicemail.ps1`.
+
+**Before you turn debugging on:** some banking and UPI apps refuse to run while Developer options or USB debugging is on. Only connect the phone to a PC you trust.
+
+## Install
+
+1. If you already use Iris Device, make a backup first: Settings → Voicemail controls → Storage and privacy → Encrypted local backup.
+2. Connect the phone by USB and allow debugging for this PC.
+3. Open PowerShell in the folder and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start-voicemail.ps1 install
+```
+
+The script updates in place and keeps your data. If Android refuses the update, stop and send the message it shows. Do not uninstall to force it.
+
+4. Open Iris Device, follow Phone setup and make it the phone app.
+5. In Voicemail → Greetings, create a greeting that says the message will be recorded after the tone. Set it as default.
+
+## Moving greetings and messages from ordinary Iris
+
+The two apps keep separate private libraries. In ordinary Iris, export an encrypted backup. In Iris Device, choose Restore into empty library. Restore only works while the Device library is empty, so do it before adding anything there. Then use only one of the two as your phone app.
+
+## Start
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start-voicemail.ps1
+```
+
+1. If more than one phone is connected, the script asks which one.
+2. The phone shows a six-digit code. Check it matches the PC, then tap **Start voicemail**.
+3. Wait until the PC says **Voicemail ready. You can unplug now.**
+
+## Daily use
+
+* When a call rings, tap **Send to voicemail**. Iris answers, mutes your microphone, plays the greeting, beeps and records.
+* The button only appears while voicemail is ready. If it is not there, the call rings as usual.
+* **Answer** always wins. During a voicemail you can tap **Take over** to talk to the caller. Recording stops before your microphone opens.
+* If a second person calls during a reply, the first reply is saved as *Incomplete*, that call ends and the second one rings. During the greeting nothing is saved.
+* Calls are never sent to voicemail by themselves. Automatic answer is not built yet.
+* Hidden, emergency, conference, internet and blocked callers are not eligible.
+* The sound goes through the earpiece, a wired headset or Bluetooth. Never the loudspeaker.
+
+The Voicemail page shows **Voicemail ready** or **Voicemail off**. A quiet notification shows the same. If the session dies, the ready notice disappears within a few minutes.
+
+## After a restart
+
+A restart ends the session. Connect to the PC and start it again. Your greetings and messages stay.
+
+## Check and stop
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start-voicemail.ps1 status
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start-voicemail.ps1 stop
+```
+
+You can also stop on the phone: tap the Voicemail ready line, then **Stop voicemail**.
+
+## How long a session lasts
+
+It lasts until you stop it, the phone restarts or Android ends the app. How well it survives unplugging, a dark screen, battery saving and many hours has **not been measured yet**. Check the Voicemail page before you depend on it.
+
+## Undo everything
+
+1. Run `stop`.
+2. In the phone's settings, choose your old phone app as the default.
+3. Export anything you want to keep from Iris Device.
+4. Uninstall Iris Device yourself. This deletes its library.
+5. Turn off USB debugging, revoke USB debugging authorisations and turn off Developer options.
+
+## If it will not start
+
+| Message | Do this |
+| --- | --- |
+| No phone found | Check the cable and USB debugging. |
+| Allow USB debugging | Unlock the phone and accept the prompt. |
+| Iris Device is not installed | Run the install command. |
+| Make Iris Device the phone app first | Open Iris Device and follow Phone setup. |
+| Voicemail did not start | Open Voicemail on the phone to read the reason. |

@@ -24,7 +24,7 @@ final class MailSettings {
         Catalog c=mail.data;
         Catalog.Greeting g=c.greetings.get(c.fallback);
         List<String> rows=new ArrayList<>(Arrays.asList(
-            Voicemail.device()?"Enable voicemail for testing · "+on(c.voicemailEnabled):"Enable voicemail · unavailable on SIM calls",
+            Voicemail.device()?"Enable voicemail · "+on(c.voicemailEnabled):"Enable voicemail · unavailable on SIM calls",
             "Default greeting · "+(g==null?"Choose":g.name),"Personal greetings","Schedules and assignments",
             "Silence detection · "+(c.silenceSeconds==0?"Until disconnect":c.silenceSeconds+" seconds"),
             "Reply recording · "+on(c.recordReplies),"Wait for speech · "+(c.silenceSeconds==0?"Disabled":c.waitSeconds+" seconds"),

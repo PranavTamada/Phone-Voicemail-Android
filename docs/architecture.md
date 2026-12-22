@@ -12,7 +12,7 @@ When Telecom reports STATE_SELECT_PHONE_ACCOUNT, Phone shows a SIM picker built 
 
 Domain code has no Android imports. Time and caller context flow into the resolver. A single background queue serializes catalog writes, migration and file operations. A committed snapshot supplies greeting, inbox and contact views. The platform adapter supplies Keystore keys. Android provider voicemail stays read-only and separate.
 
-The SDK build uses the main and ordinary folders by default. The explicit -Device option uses the main, device and experimental folders for a separate APK. Only that target includes the 5.2 writer, authorized Android adapters and runner. UsbTrial observes power, verifies temporary permissions and owns the instrumentation lifetime. TrialPermit limits it to one call. Voicemail and ActiveMail integrate with the existing Calls and Phone owners. The Windows runner uses only the Python standard library. Synthetic sources live under backend/test and verification. See [device setup](iris-5.2.md).
+The SDK build uses the main and ordinary folders by default. The explicit -Device option uses the main, device and experimental folders for a separate APK. Only that target includes the 5.2 writer, authorized Android adapters and runner. UsbTrial owns the session and the instrumentation lifetime. SessionPermit gives each call its own CallPermit. Voicemail and ActiveMail integrate with the existing Calls and Phone owners. The PC script is plain PowerShell. Synthetic sources live under backend/test and verification. See [personal voicemail](personal-voicemail.md).
 
 ## Phone-only setup and provider selection
 
@@ -32,9 +32,9 @@ Read the [phone-only decision](phone-only-setup.md), [banking assessment](bankin
 
 ## Device test lifecycle
 
-The Windows runner checks USB identity, installation and idle evidence. The device-only TrialStatus receiver requires the Android sender permission DUMP and returns a fixed integer to an ordered, explicit status broadcast. It cannot arm a trial, read a code or control a call. Iris never requests DUMP for itself. The same process owns the receiver, UsbTrial, Main and Calls. UsbTrial.live is volatile and never persisted. The shell observation, handset code and current Telecom call are distinct checks.
+start-voicemail.ps1 checks the phone, version, dialer role and call state. The device-only TrialStatus receiver requires the Android sender permission DUMP and returns a fixed integer to an ordered, explicit status broadcast. It cannot start a session, read a code or control a call. It can stop an idle session. Iris never requests DUMP for itself. The same process owns the receiver, UsbTrial, Main and Calls. UsbTrial.live is volatile and never persisted.
 
-The secure readiness sheet uses Readiness on the serial catalog queue. It validates decryptable audio, assignments available at the current time, reply mode, storage and communication device candidates. Only an approved, unplugged instrumented run may probe protected access. The no-call mode terminates after those probes. The live mode can reserve one call without holding an audio privilege between phases.
+The secure status sheet uses Readiness on the serial catalog queue. It validates decryptable audio, assignments available at the current time, reply mode, storage and communication device candidates. Only an approved instrumented run may probe protected access. No audio privilege is held between calls.
 
 TrialReport records UTC milestones and fixed reasons on a separate private queue. Only the latest bounded timeline and last failure are retained. These contain no caller, matching code, SIM key, route identifier, greeting contents, waveform or free-form platform error. Previous history is display-only, including after process loss. A missing final line cannot prove cleanup.
 

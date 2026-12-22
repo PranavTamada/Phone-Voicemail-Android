@@ -5,7 +5,7 @@ import android.content.*;
 
 /** The quiet notification that says whether the next call can go to voicemail. No caller data. */
 final class SessionNotice {
-    static final long REFRESH_MS=5*60000;
+    static final long REFRESH_MS=60000;
     private static final int ID=129;
     static void ready(Context context){
         show(context,"Voicemail ready","Stays on until you stop it or the phone restarts.",true);
