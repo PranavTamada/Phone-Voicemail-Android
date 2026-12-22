@@ -34,6 +34,10 @@ public class IrisViews {
         @Implementation protected void answer(int video){answered++;state=Call.STATE_ACTIVE;}
         @Implementation protected void reject(boolean message,String text){rejected++;state=Call.STATE_DISCONNECTED;}
         @Implementation protected void disconnect(){disconnected++;state=Call.STATE_DISCONNECTED;}
+        PhoneAccountHandle picked;boolean defaulted;
+        @Implementation protected void phoneAccountSelected(PhoneAccountHandle account,boolean setDefault){
+            picked=account;defaulted=setDefault;
+        }
         @Implementation protected void registerCallback(Call.Callback callback){}
         @Implementation protected void unregisterCallback(Call.Callback callback){}
     }
@@ -406,6 +410,91 @@ public class IrisViews {
         // Takeover ends ownership without a Telecom callback.
         ((Voicemail)service.mail).complete(flow);
         assertTrue(dark());
+    }
+    static PhoneAccountHandle sim(String id){
+        return new PhoneAccountHandle(new ComponentName(RuntimeEnvironment.getApplication(),Calls.class),id);
+    }
+    /** An outgoing call that waits for a SIM, as Telecom presents it with "ask every time". */
+    static Line choosing(PhoneAccountHandle... sims){
+        Line line=incoming();
+        ReflectionHelpers.setField(line.details,"mCallDirection",Call.Details.DIRECTION_OUTGOING);
+        java.util.ArrayList<android.telecom.PhoneAccountSuggestion> offers=new java.util.ArrayList<>();
+        for(PhoneAccountHandle sim:sims)
+            offers.add(new android.telecom.PhoneAccountSuggestion(sim,android.telecom.PhoneAccountSuggestion.REASON_NONE,false));
+        android.os.Bundle extras=new android.os.Bundle();
+        extras.putParcelableArrayList(Call.EXTRA_SUGGESTED_PHONE_ACCOUNTS,offers);
+        ReflectionHelpers.setField(line.details,"mIntentExtras",extras);
+        state(line,Call.STATE_SELECT_PHONE_ACCOUNT);
+        return line;
+    }
+    static View sheetView(AlertDialog dialog){return dialog.getWindow().getDecorView();}
+    @Test public void simChoiceContinuesTheCall(){
+        Line line=choosing(sim("one"),sim("two"));
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            Phone p=host.get();
+            AlertDialog picker=p.simDialog;assertTrue(picker.isShowing());
+            assertFalse("only offered SIMs",Calls.service.selectAccount(Calls.current,sim("other")));
+            assertNull(line.picked);
+            View row=find(sheetView(picker),"Call with Line 2");
+            assertTrue(row.getMinimumHeight()>=p.dp(48));
+            click(sheetView(picker),"Call with Line 2");
+            assertEquals(sim("two"),line.picked);
+            assertFalse("system default untouched",line.defaulted);
+            assertFalse(picker.isShowing());
+            // Telecom can repeat the old state before it moves on. Do not ask twice.
+            Calls.service.update(false);assertNull(p.simDialog);
+            assertFalse(Calls.service.selectAccount(Calls.current,sim("one")));
+            state(line,Call.STATE_DIALING);assertNull(p.simDialog);
+            assertEquals(0,line.disconnected);
+        }
+    }
+    @Test public void simChoiceCancelDisconnects(){
+        Line line=choosing(sim("one"),sim("two"));
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            host.get().simDialog.cancel();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(1,line.disconnected);assertNull(line.picked);
+        }
+        line=choosing(sim("one"));
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            host.get().simDialog.getButton(-2).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(1,line.disconnected);assertNull(line.picked);
+        }
+    }
+    @Test public void simChoiceSurvivesRotationAndCallEnd(){
+        Line line=choosing(sim("one"),sim("two"));
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            AlertDialog before=host.get().simDialog;
+            host.recreate();
+            assertFalse(before.isShowing());
+            AlertDialog after=host.get().simDialog;
+            assertTrue(after.isShowing());assertNotSame(before,after);
+            assertEquals("rotation keeps the call",0,line.disconnected);
+            line.state=Call.STATE_DISCONNECTED;
+            Calls.service.onCallRemoved(Calls.service.active.get(0));
+            assertFalse(after.isShowing());assertTrue(host.get().isFinishing());
+            assertEquals(0,line.disconnected);assertNull(line.picked);
+        }
+    }
+    @Test public void simChoiceEmptyThenFilled(){
+        Line line=choosing();
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            Phone p=host.get();
+            assertEquals("End call",p.simDialog.getButton(-2).getText().toString());
+            // A late details update can still supply accounts, here through the older extra.
+            android.os.Bundle late=new android.os.Bundle();
+            late.putParcelableArrayList(Call.AVAILABLE_PHONE_ACCOUNTS,new java.util.ArrayList<>(java.util.Arrays.asList(sim("one"))));
+            ReflectionHelpers.setField(line.details,"mIntentExtras",late);
+            Calls.service.update(false);
+            assertNotNull(find(sheetView(p.simDialog),"Call with Line 1"));
+            assertEquals(0,line.disconnected);
+            ReflectionHelpers.setField(line.details,"mIntentExtras",new android.os.Bundle());
+            Calls.service.update(false);
+            p.simDialog.getButton(-2).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(1,line.disconnected);
+        }
     }
     @Test public void cannotClaimOrdinaryOrForeignCall(){
         Line line=incoming();

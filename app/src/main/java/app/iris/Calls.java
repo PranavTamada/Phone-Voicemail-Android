@@ -94,6 +94,28 @@ public class Calls extends InCallService {
         try{stopAnnouncement();target.answer(VideoProfile.STATE_AUDIO_ONLY);return true;}
         catch(RuntimeException unavailable){handled.remove(target);return false;}
     }
+    private final Set<Call> accountSent=Collections.newSetFromMap(new IdentityHashMap<>());
+    /** True until the owner picks a SIM. Telecom may take a moment to leave this state afterwards. */
+    boolean needsAccount(Call c){
+        return c!=null&&c==current&&c.getState()==Call.STATE_SELECT_PHONE_ACCOUNT&&!accountSent.contains(c);
+    }
+    boolean selectAccount(Call c,PhoneAccountHandle account){
+        if(!needsAccount(c)||!SimChoice.offered(c).contains(account))return false;
+        accountSent.add(c);
+        try{
+            // false: use this SIM for one call and leave the system default alone.
+            c.phoneAccountSelected(account,false);
+            return true;
+        }catch(RuntimeException failure){
+            accountSent.remove(c);
+            return false;
+        }
+    }
+    void cancelAccount(Call c){
+        if(!needsAccount(c))return;
+        try{c.disconnect();}
+        catch(RuntimeException failure){if(screen!=null)screen.toast("Call control unavailable");}
+    }
     public void onDestroy(){
         mail.shutdown();stopAnnouncement();outputs.clear();
         for(Call call:active)call.unregisterCallback(changes);
@@ -118,7 +140,7 @@ public class Calls extends InCallService {
         service=this;outputs.audio(getCallAudioState());observe(c);active.add(0,c);c.registerCallback(changes);mail.added(c);update(true);
     }
     public void onCallRemoved(Call c){
-        mail.removed(c);handled.remove(c);
+        mail.removed(c);handled.remove(c);accountSent.remove(c);
         String savedName=names.remove(c);
         Pages.log(this,c,savedName);
         if(c.getDetails().getConnectTimeMillis()>0)CallbackReminder.cancel(this,number(c));

@@ -8,6 +8,7 @@ import android.os.*;
 import android.telecom.*;
 import android.view.*;
 import android.widget.*;
+import java.util.List;
 
 public class Phone extends Base {
     String id;
@@ -81,7 +82,7 @@ public class Phone extends Base {
             if(Calls.service.mail.owns(shown))Calls.service.mail.cancel();else shown.disconnect();
         }
     }
-    public void onDestroy(){closeOutputs();if(Calls.screen==this)Calls.screen=null;timer.removeCallbacksAndMessages(null);super.onDestroy();}
+    public void onDestroy(){closeOutputs();closeSims();if(Calls.screen==this)Calls.screen=null;timer.removeCallbacksAndMessages(null);super.onDestroy();}
     TextView lastTitle;boolean wasRing,previousMute;
     boolean mailGesture(){return Voicemail.device() && prefs.getBoolean("declineToMail",false);}
     void voicemail(boolean explicitTap){
@@ -138,7 +139,8 @@ public class Phone extends Base {
     }
     void refresh(){
         Call c=Calls.current;
-        if(c==null || Calls.service==null){finish();return;}
+        if(c==null || Calls.service==null){closeSims();finish();return;}
+        updateSims(c);
         MailControl flow=Calls.service.mail;
         String layout=layoutKey(c)+"|"+flow.revision,callerId=lookup(Calls.number(c));
         if(last==c.getState()&&shown==c&&layout.equals(lastLayout)&&java.util.Objects.equals(id,callerId))return;
@@ -194,6 +196,7 @@ public class Phone extends Base {
                 if(last==Call.STATE_ACTIVE)fx.timeChange(status,"CONNECTED"+"   "+time((int)Math.max(0,(System.currentTimeMillis()-start)/1000)));
                 else if(last==Call.STATE_HOLDING)status.setText("ON HOLD");
                 else if(last==Call.STATE_AUDIO_PROCESSING)status.setText(CallProcessing.label(c));
+                else if(last==Call.STATE_SELECT_PHONE_ACCOUNT)status.setText("CHOOSE A SIM");
                 else if(last==Call.STATE_DIALING)status.setText("DIALING");
                 else if(last==Call.STATE_DISCONNECTING||last==Call.STATE_DISCONNECTED)status.setText("CALL ENDED");
                 timer.postDelayed(this,1000);
@@ -430,6 +433,50 @@ public class Phone extends Base {
             TextView note=text("To use Bluetooth, connect a headset with phone calls enabled.",13,SUB,false);
             note.setSingleLine(false);pad(note,10,6);put(outputList,note,-2);
         }
+    }
+    AlertDialog simDialog;
+    private Call simCall;
+    private List<PhoneAccountHandle> simAccounts;
+    /** Dismissing never cancels the call. Rotation and a remote end also pass through here. */
+    void closeSims(){
+        AlertDialog open=simDialog;
+        simDialog=null;simCall=null;simAccounts=null;
+        if(open!=null)open.dismiss();
+    }
+    void updateSims(Call c){
+        Calls service=Calls.service;
+        if(service==null||!service.needsAccount(c)){closeSims();return;}
+        List<PhoneAccountHandle> accounts=SimChoice.offered(c);
+        if(simDialog!=null&&simCall==c&&accounts.equals(simAccounts))return;
+        closeSims();
+        if(isFinishing()||isDestroyed())return;
+        LinearLayout list=form();
+        List<SimChoice> choices=SimChoice.list(this,c);
+        for(SimChoice choice:choices){
+            LinearLayout row=box(false);row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(dp(56));pad(row,12,8);row.setBackground(bg(12,Aurora.alpha(V,23)));
+            put(row,text(choice.label,17,INK,true),-2);
+            if(!choice.detail.isEmpty()){
+                TextView detail=text(choice.detail,14,SUB,false);
+                detail.setSingleLine(false);put(row,detail,-2);
+            }
+            row.setContentDescription("Call with "+choice.label+(choice.detail.isEmpty()?"":", "+choice.detail));
+            click(row,()->{
+                if(service.selectAccount(c,choice.account))closeSims();
+                else toast("Could not use this SIM. Choose again.");
+            });
+            put(list,row,-2);gap(list,6);
+        }
+        if(choices.isEmpty()){
+            TextView note=text("No SIM is available for this call. Check that a SIM is active, then call again.",15,INK,false);
+            note.setSingleLine(false);put(list,note,-2);
+        }
+        AlertDialog dialog=sheet().setTitle(choices.isEmpty()?"No SIM available":"Choose a SIM").setView(scroll(list))
+            .setNegativeButton(choices.isEmpty()?"End call":"Cancel call",(d,i)->service.cancelAccount(c)).create();
+        dialog.setCanceledOnTouchOutside(false);
+        dialog.setOnCancelListener(d->service.cancelAccount(c));
+        simDialog=dialog;simCall=c;simAccounts=accounts;
+        dialog.show();
     }
     void tones(){numberPad(false);}
     void numberPad(boolean second){
