@@ -38,3 +38,33 @@ Keep the ordinary APK independent of instrumentation. Protect the actual split i
 ## 0.30 phone-only boundary
 
 Preserve manual control, authenticated storage and unlimited caller duration. [Public APIs](android-api-compatibility.md) provide no documented complete shared-APK path on the reviewed devices. Keep a [provider selection policy](authorization-architecture.md) with an empty consumer candidate set. Require a real documented interface and physical validation before enabling an adapter. Do not infer support from Samsung or Pixel branding, a carrier mailbox, API 37 labels, Developer Options, pairing or old reports. Offer the optional launcher guide once, allow direct dial intents immediately, keep local playback independent and require a deliberate export for readable greeting copies.
+
+## Open decision · What should happen to the caller when voicemail is interrupted?
+
+**Status: open. Nothing here is implemented.** This concerns only the Device build and its supervised one-call test.
+
+Today, once the call is answered for voicemail:
+
+* A second call calls `Voicemail.added`, which calls `ActiveMail.abort("Another call arrived")`.
+* A lost call screen calls `Voicemail.interrupted`, which calls `abort("Call screen closed")`. A lost route, power change or lock takes the same path from `ActiveMail.check`.
+* `abort` stops the worker and disconnects. The caller is cut off in mid-sentence and the unfinished reply is deleted.
+* Take over also stops the worker, so everything the caller said so far is deleted, although the call continues.
+
+Failing closed is the safe default: no audio continues without a verified state. The cost is that a caller who heard the notice and spoke in good faith loses the message. The owner sees only a short notice with the reason.
+
+There are two separate questions: may the **recording up to that point** be kept, and may the **call** continue?
+
+| Option | What the caller gets | Privacy and consent | Cost and risk |
+| --- | --- | --- | --- |
+| 0. Keep today's behavior | Cut off, message lost | Strongest. Nothing unfinished is ever stored. | Loses real messages. Simple and tested. |
+| 1. Save the verified part, then hang up | Cut off, but the message up to the interruption arrives | Consent covers this audio: it was spoken after the notice and before the event. Only blocks that passed both route checks may be kept. The block in progress is dropped. | Needs a new save guard, because `saveGuard` rejects a second call and a locked phone. Mark the message as incomplete. |
+| 2. Option 1, plus a short spoken apology before hanging up | Knows what happened | No new recording. | Needs the call route at the moment it is least certain. A second incoming call may own the audio. Not recommended. |
+| 3. Let the second call ring and keep recording | Finishes the message | The recording must never contain the second call. Telecom may move audio when the owner answers. | Highest risk. Needs handset evidence that caller audio stays separate for each call. Not recommended now. |
+| 4. Tolerate a short loss of focus, for example two seconds, while the route stays verified | A notification shade or volume panel no longer ends the message | The owner may not see the recording screen for that time. The phone stays muted. | Focus loss is also how Iris notices another app on top. Lock, screen-off, route and permission changes must still stop at once. |
+| 5. On Take over, save the part before the takeover | Continues live, and the message part is kept | The most sensitive case. The caller agreed to leave a message, not to have a conversation recorded. Capture must be released and verified before the owner is unmuted, as today. | Ask the owner afterwards: Keep or Delete, with Delete as the default. Never add audio from after the takeover. |
+
+Rules for any option: no recording after takeover or an ordinary answer, no loudspeaker, no automatic pickup, no saving after the caller declines, and the disclosure text must match what is kept. If partial messages are kept, the notice should say that a message may be saved even if the call is interrupted. The legal position differs by country and needs advice before release.
+
+**Recommendation for discussion:** option 1 for a second call and lost focus, because the audio was given with consent and losing it harms both people. Then option 5 with an explicit Keep or Delete question. Consider option 4 only after a handset shows how often focus is lost by accident. Leave options 2 and 3 out.
+
+**The team needs to decide:** whether partial messages may be kept at all, what the notice says, whether locking the phone counts as a reason to delete, and who checks this on a phone.
