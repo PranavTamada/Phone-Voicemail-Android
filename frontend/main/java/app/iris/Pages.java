@@ -365,7 +365,7 @@ class Pages extends StatusPage {
         prefGroup("Advanced");
         pref("Settings","Phone diagnostics","Check compatibility, greeting and audio routes",m.checks::show);
         if(Voicemail.device())pref("Voicemail","Voicemail session","Status of the PC-started session",()->VoicemailScreens.settings(m));
-        group=null;put(m.page,mono("IRIS   /   0.32",12,SUB),56);
+        group=null;put(m.page,mono("IRIS   /   0.33",12,SUB),56);
     }
     void tints(String s){
         LinearLayout l=box(false);pad(l,18,8);

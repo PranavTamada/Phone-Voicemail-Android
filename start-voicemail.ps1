@@ -14,7 +14,7 @@ param(
     [int]$WaitSeconds = 180
 )
 
-$Version = '32'
+$Version = '33'
 $Package = 'app.iris.device'
 
 # Every message here is fixed text. Phone output is never echoed, except a refused install.

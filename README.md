@@ -1,11 +1,11 @@
-# Iris 0.32
+# Iris 0.33
 
-Iris is a Java Views Android dialer with a private voicemail library. Neither application includes simulated calls, synthetic caller audio, virtual endpoints or automatic pickup.
+Iris is a Java Views Android dialer with a private voicemail library. Neither application includes simulated calls, synthetic caller audio, virtual endpoints or automatic pickup. Nothing in 0.33 has been tested on a phone.
 
 * **Iris** (app.iris, Android 10+) provides ordinary calling, local greetings, assignments, playback, imports and encrypted storage. Cellular transmission and recording are excluded.
-* **Iris Device** (app.iris.device, Android 14+) adds one consented SIM call through device-only Android instrumentation. Read the [setup and acceptance test](docs/iris-5.2.md). A normal APK install cannot obtain the two protected system permissions. The reported 0.28 realme no-call probes succeeded and ended. Neither 0.31 nor 0.32 has been tested on a phone.
+* **Iris Device** (app.iris.device, Android 14+) is a personal build that can send SIM calls to voicemail after a PC starts a session. Read [personal voicemail](docs/personal-voicemail.md). A normal APK install cannot obtain the two protected system permissions.
 
-Read the [0.27 failure analysis](docs/0.27-root-cause.md), [no-call preflight](docs/iris-5.2.md), [physical checklist](docs/physical-checklist.md) and [verified results](docs/verification.md). One session covers either a no-call check or a single explicitly authorized trial. No-call success never authorizes an incoming call.
+Read [what changed in 0.33](docs/progress-0.33.md), the [access boundary](docs/iris-5.2.md), the [physical checklist](docs/physical-checklist.md) and [verified results](docs/verification.md). One session serves many calls until it is stopped or the phone restarts.
 
 ## Can I share the APK for phone-only voicemail?
 
@@ -13,7 +13,7 @@ Read the [0.27 failure analysis](docs/0.27-root-cause.md), [no-call preflight](d
 
 See the [standalone findings](docs/standalone-authorization.md), [JemRec, AfterBeep and public Iris comparison](docs/project-comparison.md), [Android 15–17 review](docs/android-api-compatibility.md), [manufacturer matrix](docs/manufacturer-matrix.md) and [authorization design](docs/authorization-architecture.md). Eligible Pixel and Galaxy owners can check independent native features in their own Phone apps.
 
-## Using 0.32 on a banking phone
+## Using Iris on a banking phone
 
 The [phone-only study](docs/phone-only-setup.md) reviews temporary pairing on the phone. Ordinary Iris does not require or change Developer Options, USB debugging or Wireless debugging. Keep them off. [ICICI's iMobile guidance](https://www.icici.bank.in/developer-option) explicitly addresses Developer Options. Read the [banking and UPI assessment](docs/banking-compatibility.md) and [reboot and recovery guide](docs/reboot-recovery.md). No payment app compatibility has been certified.
 
@@ -21,7 +21,7 @@ Open **Status → Settings → Phone diagnostics** without a call. Check compati
 
 ## Availability
 
-The [standalone authorization report](docs/standalone-authorization.md) explains why Developer Options and the default dialer role cannot enable local SIM voicemail in a shared APK. Use the ordinary app for phone calls and the private library without a computer. Device is for supervised testing only.
+The [standalone authorization report](docs/standalone-authorization.md) explains why Developer Options and the default dialer role cannot enable local SIM voicemail in a shared APK. Use the ordinary app for phone calls and the private library without a computer. Device is for phones you own and control.
 
 Read the [duration investigation](docs/greeting-duration.md), [preview diagnosis](docs/greeting-preview.md), [long recording results](docs/long-recording.md) and [compatibility guide](docs/device-compatibility.md). Both packages use their own existing app identity and private data. Make a verified backup before an in-place update. Older apps cannot read a newly committed v4 catalog.
 

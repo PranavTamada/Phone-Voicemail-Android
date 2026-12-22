@@ -40,7 +40,7 @@ Set-Content -LiteralPath "$work\Iris-Device.apk" -Value 'synthetic'
 
 $count = 0
 function Run([string]$Command, [hashtable]$Change, [string[]]$Codes, [string]$Typed) {
-    $scene = @{ phones = 'AAA'; auth = 'device'; installed = '1'; version = '32'; dialer = 'app.iris.device'; ringing = '0'; refuse = '0' }
+    $scene = @{ phones = 'AAA'; auth = 'device'; installed = '1'; version = '33'; dialer = 'app.iris.device'; ringing = '0'; refuse = '0' }
     if ($Change) { $Change.Keys | ForEach-Object { $scene[$_] = $Change[$_] } }
     $scene.Keys | ForEach-Object { "$_=$($scene[$_])" } | Set-Content -LiteralPath "$work\state.txt"
     $Codes | Set-Content -LiteralPath "$work\codes.txt"
@@ -65,7 +65,7 @@ try {
     Check ($exit -eq 0 -and $asked -notmatch 'am instrument') 'does not start a second session'
     $out = Run start @{ installed = '0' } '2800'
     Check ($exit -eq 1 -and $asked -notmatch 'am instrument') 'needs the app'
-    $out = Run start @{ version = '31' } '2800'
+    $out = Run start @{ version = '32' } '2800'
     Check ($exit -eq 1 -and $asked -notmatch 'am instrument') 'needs the matching version'
     $out = Run start @{ dialer = 'com.example.dialer' } '2800'
     Check ($exit -eq 1 -and $asked -notmatch 'am instrument') 'needs the phone role'

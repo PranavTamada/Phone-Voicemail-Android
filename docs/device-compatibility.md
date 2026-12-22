@@ -1,10 +1,10 @@
-# Using Iris 0.32 on different devices
+# Using Iris 0.33 on different devices
 
 | Feature | What to expect |
 | --- | --- |
 | Ordinary Iris, Android 10 or newer | Local greeting creation, assignment, review and encrypted library work without a computer or developer settings. Select Iris as phone app for ordinary Telecom calling. Android restricts live local SIM voicemail. |
-| Iris Device, Android 14 or newer | Separate test package and private data. One approved trial needs a developer computer, working Android instrumentation and both appropriate system scopes. Verification can fail at any stage. |
-| realme RMX3750, Android 15, MT6833 | The owner reported a 0.28 no-call pass with Bluetooth and a historical 5.1 call. No specific chipset, model, free-space amount or route is assumed. No physical 0.31 or 0.32 results are available. |
+| Iris Device, Android 14 or newer | Separate package and private data. A session needs a computer to start it, working Android instrumentation and both system scopes. Verification can fail at any stage. |
+| realme RMX3750, Android 15, MT6833 | The owner reported a 0.28 no-call pass with Bluetooth and a historical 5.1 call. No specific chipset, model, free-space amount or route is assumed. No physical 0.31, 0.32 or 0.33 results are available. |
 | Preview and inbox | For a greeting, select a media output before Play. An explicitly selected phone speaker is allowed outside calls. A Bluetooth media endpoint may work while its call profile is unavailable. Inbox audio requires one private endpoint. |
 | Live audio | The chosen earpiece, wired or Bluetooth call endpoint must match Telecom and the active communication device. A paired watch or headset may support media only. A second candidate never proves the route. Live greeting audio must go to telephony TX and replies must come from VOICE_DOWNLINK. No physical speaker or microphone substitution. |
 
