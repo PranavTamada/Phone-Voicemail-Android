@@ -49,7 +49,7 @@ final class MatchPreview {
         mail.run(()->{
             String id=context.contact;
             if(!id.isEmpty()){
-                context.spam|=m.prefs.getBoolean("spam:"+Directory.key(id),false);
+                context.spam|=m.prefs.getBoolean("spam:"+PhoneBook.key(id),false);
                 if(m.isDialer() && BlockedNumberContract.canCurrentUserBlockNumbers(m))
                     context.blocked|=BlockedNumberContract.isBlocked(m,id);
                 if(!m.ids().contains(id))context.contact="";

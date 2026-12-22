@@ -4,7 +4,6 @@ import android.os.*;
 import android.app.*;
 import android.content.Intent;
 import android.telecom.*;
-import android.widget.*;
 import app.iris.core.audio.trial.AndroidTrial;
 import app.iris.data.Vault;
 import app.iris.domain.Session;
@@ -12,7 +11,7 @@ import static app.iris.domain.Session.Event.*;
 import static app.iris.domain.Session.State.*;
 
 /** One confirmed call. Telecom callbacks stay on main. PCM, capture and vault work stay on the worker. */
-final class ActiveMail implements AndroidTrial.Host {
+final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
     final Voicemail control;
     final Calls service;
     final CallPlan plan;
@@ -20,7 +19,7 @@ final class ActiveMail implements AndroidTrial.Host {
     final Session session=new Session();
     private final String token;
     private final Vault vault;
-    private final Phone phone;
+    private final CallScreen phone;
     private volatile boolean cancelled,visible=true,muted,takingOver;
     private boolean priorMute;
     volatile boolean remote;
@@ -31,7 +30,7 @@ final class ActiveMail implements AndroidTrial.Host {
     private volatile Session.Access verified;
     private final Runnable poll=this::check;
 
-    ActiveMail(Voicemail owner,CallPlan plan,Session.Choice choice,Vault vault,DeviceChecks checks,Phone phone){
+    ActiveMail(Voicemail owner,CallPlan plan,Session.Choice choice,Vault vault,DeviceChecks checks,CallScreen phone){
         control=owner;service=owner.calls;this.plan=plan;this.vault=vault;this.checks=checks;this.phone=phone;
         token=session.ring(plan.session,choice);
     }
@@ -42,7 +41,7 @@ final class ActiveMail implements AndroidTrial.Host {
     void start(){
         started=true;
         deadline=SystemClock.elapsedRealtime()+6500;
-        phone.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        phone.keepOn(true);
         check();
     }
     void check(){
@@ -52,7 +51,7 @@ final class ActiveMail implements AndroidTrial.Host {
         if(state==Call.STATE_DISCONNECTED || state==Call.STATE_DISCONNECTING){disconnected();return;}
         try{
             if(!plan.current(service)){abort("Call identity, account or endpoint changed");return;}
-            if(Calls.screen!=phone || !phone.focused){abort("Call screen lost focus");return;}
+            if(Calls.screen!=phone || !phone.ready()){abort("Call screen lost focus");return;}
             if(!checks.unlocked()){abort("Phone locked");return;}
             if(!checks.unplugged()){abort("Power reconnected");return;}
             String missing=checks.missing(session.choice().replies);
@@ -147,7 +146,7 @@ final class ActiveMail implements AndroidTrial.Host {
             NotificationManager nm=service.getSystemService(NotificationManager.class);
             NotificationChannel channel=new NotificationChannel("local-voicemail","Voicemail",NotificationManager.IMPORTANCE_DEFAULT);
             channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);nm.createNotificationChannel(channel);
-            PendingIntent open=PendingIntent.getActivity(service,128,new Intent(service,Main.class)
+            PendingIntent open=PendingIntent.getActivity(service,128,Screens.main(service)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
             if(!nm.areNotificationsEnabled() || nm.getNotificationChannel(channel.getId()).getImportance()==NotificationManager.IMPORTANCE_NONE)
                 throw new IllegalStateException();
@@ -156,8 +155,8 @@ final class ActiveMail implements AndroidTrial.Host {
                 .setContentText("Open Iris to listen privately").setAutoCancel(true).setContentIntent(open).build());
         }catch(RuntimeException denied){checks.test.event("Notification unavailable. Reply remains saved");}
     }
-    private void takeOver(){
-        if(finishing || cancelled || takingOver || remote || trial==null || !phone.focused ||
+    @Override public void takeOver(){
+        if(finishing || cancelled || takingOver || remote || trial==null || !phone.ready() ||
             !plan.current(service) || plan.call.getState()!=Call.STATE_ACTIVE)return;
         if(!session.send(token,plan.session,TAKE_OVER,verified) || session.state()!=TAKING_OVER)return;
         takingOver=true;visible=false;trial.stop();
@@ -176,7 +175,7 @@ final class ActiveMail implements AndroidTrial.Host {
         TrialPermit p=checks.test.permit;
         try{
             if(!trial.audioReleased() || p.cleanupFailed || p.held(false) || p.held(true) ||
-                !p.valid(plan.call,UsbTrial.now()) || Calls.screen!=phone || !phone.focused ||
+                !p.valid(plan.call,UsbTrial.now()) || Calls.screen!=phone || !phone.ready() ||
                 !checks.unlocked() || !checks.unplugged() || !plan.current(service) ||
                 plan.call.getState()!=Call.STATE_ACTIVE || !path.equals(checks.path(plan.endpoint)) ||
                 !service.outputs.muted || !checks.audio.isMicrophoneMute()){
@@ -186,37 +185,26 @@ final class ActiveMail implements AndroidTrial.Host {
             session.send(token,plan.session,EMPTY,verified);
             service.setMuted(priorMute);
             finishing=true;
-            phone.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            phone.keepOn(false);
             control.complete(this);
         }catch(RuntimeException denied){abort("Takeover could not restore call audio");}
     }
-    void controls(Phone host,LinearLayout panel){
-        TextView state=host.center(title,17,host.INK,true);
-        state.setSingleLine(false);state.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        host.put(panel,state,-2);
-        if(takingOver)return;
-        if(trial!=null && !remote && !cancelled && !finishing && (session.state()==PLAYING_GREETING ||
-            session.state()==PLAYING_BEEP || session.state()==RECORDING_REPLY)){
-            TextView timer=host.center("",16,host.INK,false);
-            host.put(panel,timer,48);
-            timer.post(new Runnable(){
-                public void run(){
-                    if(!timer.isAttachedToWindow() || finishing || cancelled || takingOver)return;
-                    long duration=session.choice().durationMs;
-                    timer.setText(session.state()==RECORDING_REPLY?host.time(trial.recordedMillis()/1000):
-                        host.time(Math.min(duration,trial.greetingMillis())/1000)+" / "+host.time(duration/1000));
-                    timer.postDelayed(this,250);
-                }
-            });
-            host.put(panel,host.button("Take over",this::takeOver),48);
-        }
-        if(session.state()==RECORDING_REPLY && !cancelled && !finishing && trial!=null){
-            TextView save=host.button("Save now",()->{
-                if(!cancelled && !finishing && session.state()==RECORDING_REPLY)trial.saveNow();
-            });
-            host.put(panel,save,48);
-        }
+    private boolean running(){
+        return trial!=null && !remote && !cancelled && !finishing && !takingOver;
     }
+    @Override public String title(){return title;}
+    @Override public boolean canTakeOver(){
+        Session.State now=session.state();
+        return running() && (now==PLAYING_GREETING || now==PLAYING_BEEP || now==RECORDING_REPLY);
+    }
+    @Override public boolean canSave(){return running() && session.state()==RECORDING_REPLY;}
+    @Override public long elapsed(){
+        if(trial==null || finishing || cancelled || takingOver)return -1;
+        if(session.state()==RECORDING_REPLY)return trial.recordedMillis();
+        return Math.min(session.choice().durationMs,trial.greetingMillis());
+    }
+    @Override public long total(){return session.state()==RECORDING_REPLY?0:session.choice().durationMs;}
+    @Override public void saveNow(){if(canSave())trial.saveNow();}
     void disconnected(){
         if(finishing){control.complete(this);return;}
         if(cancelled || remote)return;
@@ -238,7 +226,7 @@ final class ActiveMail implements AndroidTrial.Host {
     private void finish(String outcome,boolean complete){
         if(finishing)return;
         finishing=true;control.main.removeCallbacks(poll);
-        phone.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        phone.keepOn(false);
         if(service.active.contains(plan.call) && Calls.top(plan.call) && !remote){
             title="Ending call…";
             try{plan.call.disconnect();}catch(RuntimeException failure){phone.toast("End the call manually");}
@@ -252,6 +240,6 @@ final class ActiveMail implements AndroidTrial.Host {
         }
         control.complete(this);
         if(!cancelled || Calls.current==plan.call)
-            android.widget.Toast.makeText(service.getApplicationContext(),outcome,Toast.LENGTH_SHORT).show();
+            phone.toast(outcome);
     }
 }

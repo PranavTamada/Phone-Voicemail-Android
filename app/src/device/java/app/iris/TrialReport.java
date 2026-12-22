@@ -65,7 +65,7 @@ final class TrialReport {
         step=next;append(next.name(),false);
     }
     synchronized void event(String text){
-        String value=TestPanel.exportReason(text);
+        String value=SafeReasons.filter(text);
         boolean failed=permit.stage==TrialPermit.Stage.DONE && !permit.completed && !permit.diagnosticPassed &&
             !text.equals("Takeover complete") && !text.equals("Ordinary answer or decline selected");
         append(value,failed);
@@ -75,7 +75,7 @@ final class TrialReport {
         if("Beep completed".equals(timing))beep=at;
         if("First authorized frame".equals(timing) && beep>=0)
             append("First authorized frame · handoff "+(at-beep)+" ms",false);
-        else append(TestPanel.exportReason(timing),false);
+        else append(SafeReasons.filter(timing),false);
     }
     private void append(String message,boolean failed){
         String stage=permit.stage.name();

@@ -63,7 +63,7 @@ final class DeviceChecks implements app.iris.domain.Providers.Provider {
         if(!basic.isEmpty())return basic;
         if(test==null || test!=UsbTrial.live)return "No USB instrumentation session. Run the Iris test runner while idle.";
         if(!test.permit.valid(call,SystemClock.elapsedRealtime())){
-            if(test.permit.stage==TrialPermit.Stage.DONE)return "Session ended · "+TestPanel.exportReason(test.permit.result);
+            if(test.permit.stage==TrialPermit.Stage.DONE)return "Session ended · "+SafeReasons.filter(test.permit.result);
             if(test.permit.stage.ordinal()<TrialPermit.Stage.ARMED.ordinal())return "USB authorization is incomplete";
             return "This call does not own the active test session";
         }

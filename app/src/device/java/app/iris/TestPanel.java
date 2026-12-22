@@ -44,9 +44,6 @@ final class TestPanel {
     }
     static String yes(boolean value){return value?"Yes":"No";}
     static String route(int endpoint){return endpoint==1?"Earpiece":endpoint==2?"Bluetooth":endpoint==3?"Wired":"Unverified";}
-    static String exportReason(String reason){
-        return SafeReasons.filter(reason);
-    }
     static String status(UsbTrial t){
         if(t==null)return "No instrumentation session. Use preflight on the PC for a no-call test.";
         TrialPermit p=t.permit;
@@ -57,7 +54,7 @@ final class TestPanel {
             case ARMED:return "Ready for one incoming test call. Stay unlocked and unplugged. Audio requires a call.";
             case BOUND:return "Incoming call linked. Tap Send to voicemail only with consent.";
             case RUNNING:return "One-call test in progress";
-            default:return "Test ended · "+exportReason(p.result);
+            default:return "Test ended · "+SafeReasons.filter(p.result);
         }
     }
     static String diagnostics(DeviceChecks checks,UsbTrial test){

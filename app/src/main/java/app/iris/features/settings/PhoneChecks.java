@@ -7,7 +7,6 @@ import android.os.*;
 import android.view.View;
 import android.widget.*;
 import app.iris.domain.Setup.Failure;
-import java.time.Instant;
 
 /** Owner-initiated checks only. Never opens a call, microphone or authorization session. */
 final class PhoneChecks {
@@ -25,17 +24,6 @@ final class PhoneChecks {
         private void schedule(){main.removeCallbacks(refresh);main.postDelayed(refresh,250);}
     };
     PhoneChecks(Main owner){m=owner;}
-    static void failed(Context context,Failure failure){
-        Context app=context.getApplicationContext();
-        long when=System.currentTimeMillis();
-        LocalMail.IO.execute(()->app.getSharedPreferences("iris-local-check",0).edit()
-            .putString("stage",failure.name()).putLong("utc",when).apply());
-    }
-    static String localFailure(Context context){
-        SharedPreferences p=context.getSharedPreferences("iris-local-check",0);
-        Failure last=Failure.restore(p.getString("stage",""));
-        return last==Failure.NONE?last.description:Instant.ofEpochMilli(p.getLong("utc",0))+" · "+last.description;
-    }
     private boolean safe(){
         return m.mail.resumed && m.mail.lock.open && !m.isDestroyed() && !m.isFinishing() &&
             !m.getSystemService(KeyguardManager.class).isDeviceLocked() && Calls.current==null && !Voicemail.testing();
@@ -97,7 +85,7 @@ final class PhoneChecks {
                     if(c.defaultAudio!=null){m.toast("Finish calls and unlock before preview.");return;}
                     // Without a default, offer the library instead of playing a different clip.
                 case GREETING:
-                    if(!c.greetingOK)failed(m,Failure.GREETING);
+                    if(!c.greetingOK)LocalFailures.save(m,Failure.GREETING);
                     m.sheet().setTitle("Default greeting").setMessage(c.defaultStatus+
                         (c.greetingOK?"\nAudio authenticated. Listen to verify the words and recording notice.":"")+
                         "\n\n"+c.recording)
@@ -113,7 +101,7 @@ final class PhoneChecks {
             }
         },()->{
             if(request!=generation || !visible())return;
-            busy=false;check.setText("Check compatibility");failed(m,Failure.CHECK);
+            busy=false;check.setText("Check compatibility");LocalFailures.save(m,Failure.CHECK);
             status.setText("Check unavailable. Unlock Iris and retry. SIM voicemail cannot start.");
         });
     }

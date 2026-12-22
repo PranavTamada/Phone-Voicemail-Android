@@ -653,7 +653,7 @@ public class IrisViews {
             UsbTrial test=new UsbTrial();test.ticket="123456";
             test.permit=new TrialPermit(UsbTrial.now(),2,true);
             UsbTrial.live=test;
-            Voicemail.opened(m);
+            VoicemailScreens.opened(m);
             AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();
             assertTrue(dialog.isShowing() && test.visible);
             assertNotNull(find(dialog.getWindow().getDecorView(),"Authorize one trial"));
@@ -791,7 +791,7 @@ public class IrisViews {
         try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
             flush();
             Main m=host.get();m.mail.ready=true;m.mail.failed=false;
-            UsbTrial test=armed();Voicemail.opened(m);
+            UsbTrial test=armed();VoicemailScreens.opened(m);
             assertEquals(2803,TrialStatus.status(m));
             host.pause();advance(1600);
             assertSame(TrialPermit.Stage.ARMED,test.permit.stage);

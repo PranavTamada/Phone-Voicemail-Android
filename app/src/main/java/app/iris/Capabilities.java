@@ -109,7 +109,7 @@ final class Capabilities {
         c.heap=vm.maxMemory()-vm.totalMemory()+vm.freeMemory();
         c.free=context.getNoBackupFilesDir().getUsableSpace();
         c.capacity=context.getNoBackupFilesDir().getTotalSpace();
-        c.localFailure=PhoneChecks.localFailure(context);
+        c.localFailure=LocalFailures.last(context);
         AudioManager audio=context.getSystemService(AudioManager.class);
         Set<String> media=new LinkedHashSet<>(),routes=new LinkedHashSet<>();
         TreeSet<Integer> inputTypes=new TreeSet<>(),outputTypes=new TreeSet<>();

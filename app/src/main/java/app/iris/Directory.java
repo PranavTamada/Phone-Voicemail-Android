@@ -15,17 +15,6 @@ import java.util.*;
 final class Directory {
     final Main m;
     Directory(Main m){this.m=m;}
-    static String key(String s){
-        String n=PhoneNumberUtils.normalizeNumber(s==null?"":s);
-        return n.length()<3||!s.matches("[+0-9 ()-]+")?"":ContactImport.identity(n);
-    }
-    static String lookupName(Context c,String number){
-        Uri u=Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI,Uri.encode(number));
-        try(Cursor rows=c.getContentResolver().query(u,new String[]{PhoneLookup.DISPLAY_NAME},null,null,null)){
-            if(rows!=null&&rows.moveToFirst())return rows.getString(0);
-        }catch(RuntimeException ignored){}
-        return null;
-    }
     void show(String title,String[] options,java.util.function.IntConsumer action){
         m.sheet().setTitle(title).setItems(options,(d,i)->action.accept(i)).setNegativeButton("Cancel",null).show();
     }
@@ -47,7 +36,7 @@ final class Directory {
         m.requestPermissions(new String[]{p},code);return false;
     }
     void profile(String id){
-        String linked=m.prefs.getString(ContactImport.link(id),null);
+        String linked=m.prefs.getString(PhoneBook.link(id),null);
         if(linked==null){show("Phone contact",new String[]{"Link an existing contact","Save to phone or Google"},i->{
             if(i==0){m.detail=null;m.tab=1;m.render();m.importer.updateNames();}else create(id);
         });return;}
@@ -60,7 +49,7 @@ final class Directory {
                 while(c!=null&&c.moveToNext()){
                     String type=c.getString(0),v=c.getString(1);if(v==null||v.trim().isEmpty())continue;
                     if(type.equals(CommonDataKinds.Phone.CONTENT_ITEM_TYPE)){
-                        if(key(v).equals(key(id)))found=true;
+                        if(PhoneBook.key(v).equals(PhoneBook.key(id)))found=true;
                         labels.add("Call   "+v);actions.add(()->m.call(Uri.fromParts("tel",v,null)));
                         fields.append("TEL:").append(ShareCard.escape(v)).append("\r\n");
                     }else if(type.equals(Email.CONTENT_ITEM_TYPE)){
@@ -89,7 +78,7 @@ final class Directory {
             Map<String,Map<Long,String>> groups=new TreeMap<>();
             try(Cursor c=m.getContentResolver().query(CommonDataKinds.Phone.CONTENT_URI,new String[]{Data.CONTACT_ID,Data.RAW_CONTACT_ID,Contacts.DISPLAY_NAME,CommonDataKinds.Phone.NUMBER},null,null,null)){
                 while(c!=null&&c.moveToNext()){
-                    String n=key(c.getString(3));if(n.length()<7)continue;
+                    String n=PhoneBook.key(c.getString(3));if(n.length()<7)continue;
                     groups.computeIfAbsent(n,k->new LinkedHashMap<>()).put(c.getLong(0),c.getLong(1)+"|"+c.getString(2));
                 }
             }catch(Exception e){m.runOnUiThread(()->m.toast("Cannot read contacts"));return;}
@@ -159,8 +148,12 @@ final class Directory {
                 }catch(RuntimeException e){m.toast("Blocking unavailable for this phone app");}
             }).show();
     }
+    void remind(String id,int choice){
+        boolean allowed=android.os.Build.VERSION.SDK_INT<33 || permission("android.permission.POST_NOTIFICATIONS",82);
+        if(choice==3 || allowed)m.toast(CallbackReminder.plan(m,id,choice));
+    }
     void reputation(String id){
-        String n=key(id);
+        String n=PhoneBook.key(id);
         if(n.isEmpty())return;
         boolean spam=m.prefs.getBoolean("spam:"+n,false),trust=m.prefs.getBoolean("trusted:"+n,false);
         int misses=m.prefs.getInt("short:"+n,0);
@@ -169,6 +162,6 @@ final class Directory {
                 if(i==2){block(id);return;}
                 m.prefs.edit().putBoolean("spam:"+n,i==0&&!spam).putBoolean("trusted:"+n,i==1&&!trust).remove("short:"+n).apply();m.render();
             }));
-        m.item("Remind me to call",null,()->show("Call back",new String[]{"In 15 minutes","In one hour","Tomorrow","Cancel reminder"},i->CallbackReminder.plan(m,id,i)));
+        m.item("Remind me to call",null,()->show("Call back",new String[]{"In 15 minutes","In one hour","Tomorrow","Cancel reminder"},i->remind(id,i)));
     }
 }

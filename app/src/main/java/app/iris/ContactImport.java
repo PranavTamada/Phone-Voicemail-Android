@@ -27,19 +27,10 @@ final class ContactImport {
                 else m.requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS},72);
             }).show();
     }
-    static String identity(String number){
-        String indian=Rules.number(number);
-        return indian.isEmpty()?number:indian;
-    }
-    static Set<String> known(Set<String> ids){
-        Set<String> result=new HashSet<>();
-        for(String id:ids)result.add(identity(id));
-        return result;
-    }
     void read(){
         if(busy)return;
         busy=true;android.view.View loader=m.page.findViewWithTag("importer");if(loader!=null)m.fx.loading(loader);
-        Set<String> existing=known(m.ids());
+        Set<String> existing=PhoneBook.known(m.ids());
         new Thread(()->{
             ArrayList<String> names=new ArrayList<>(),numbers=new ArrayList<>(),keys=new ArrayList<>();
             boolean any=false;
@@ -53,7 +44,7 @@ final class ContactImport {
                     String number=PhoneNumberUtils.normalizeNumber(raw);
                     if(!number.matches("\\+?[0-9]{2,15}"))continue;
                     any=true;
-                    if(!existing.add(identity(number)))continue;
+                    if(!existing.add(PhoneBook.identity(number)))continue;
                     String name=c.isNull(0)?"":c.getString(0).trim();
                     names.add(name.isEmpty()?number:name);numbers.add(number);keys.add(c.getString(2));
                 }
@@ -85,13 +76,13 @@ final class ContactImport {
             update(dialog,size);
         });
         dialog.getButton(-1).setOnClickListener(v->{
-            Set<String> all=m.ids(),seen=known(all);
+            Set<String> all=m.ids(),seen=PhoneBook.known(all);
             SharedPreferences.Editor edit=m.prefs.edit();
             int count=0;
             for(int i=0;i<size;i++)if(list.isItemChecked(i)){
                 String id=numbers.get(i);
-                if(!seen.add(identity(id)))continue;
-                all.add(id);edit.putString("name"+id,names.get(i)).putString(link(id),keys.get(i));count++;
+                if(!seen.add(PhoneBook.identity(id)))continue;
+                all.add(id);edit.putString("name"+id,names.get(i)).putString(PhoneBook.link(id),keys.get(i));count++;
             }
             edit.putStringSet("people",all).apply();
             dialog.dismiss();start();m.query="";m.contactLimit=60;m.load();m.render();
@@ -106,7 +97,6 @@ final class ContactImport {
         dialog.getButton(-1).setEnabled(n>0);
     }
 
-    static String link(String id){return "phoneLink:"+id;}
     static final int UPDATE=73;
     final Handler handler=new Handler(Looper.getMainLooper());
     boolean watching,scanning,again,manualPending,visible;
@@ -124,7 +114,7 @@ final class ContactImport {
         if(!allowed())return;
         if(!watching){
             boolean linked=false;
-            for(String id:m.ids())if(m.prefs.contains(link(id))){linked=true;break;}
+            for(String id:m.ids())if(m.prefs.contains(PhoneBook.link(id))){linked=true;break;}
             if(!linked)return;
             try{
                 m.getContentResolver().registerContentObserver(Contacts.CONTENT_URI,true,observer);
@@ -141,55 +131,17 @@ final class ContactImport {
         if(allowed())scan(true);
         else m.requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS},UPDATE);
     }
-    static ContactNames query(android.content.Context context,Set<String> wanted,String contactId){
-        ContactNames book=new ContactNames();
-        try(Cursor c=context.getContentResolver().query(Phone.CONTENT_URI,
-                new String[]{Phone.NUMBER,Phone.CONTACT_ID,Phone.DISPLAY_NAME},contactId==null?null:Phone.CONTACT_ID+"=?",
-                contactId==null?null:new String[]{contactId},null)){
-            if(c==null)throw new IllegalStateException();
-            while(c.moveToNext()){
-                String raw=c.getString(0);
-                if(raw==null||raw.contains(",")||raw.contains(";"))continue;
-                String number=identity(PhoneNumberUtils.normalizeNumber(raw));
-                if(wanted.contains(number))book.add(number,c.getString(1),c.getString(2));
-            }
-        }
-        return book;
-    }
-    // A call can arrive after the phone book changed while the main screen was closed.
-    static void refreshCaller(Calls service,SharedPreferences prefs,String id,String session){
-        if(service.checkSelfPermission(android.Manifest.permission.READ_CONTACTS)!=0)return;
-        String linked=prefs.getString(link(id),null);
-        if(linked==null)return;
-        new Thread(()->{
-            try{
-                String number=identity(id);
-                ContactNames.Entry row=query(service,Collections.singleton(number),linked).match(number,linked);
-                if(row==null)return;
-                new Handler(Looper.getMainLooper()).post(()->{
-                    if(Calls.service!=service||!session.equals(Calls.session)||!id.equals(service.callerId)
-                        ||service.checkSelfPermission(android.Manifest.permission.READ_CONTACTS)!=0
-                        ||!linked.equals(prefs.getString(link(id),null)))return;
-                    prefs.edit().putString("name"+id,row.name).apply();
-                    if(Calls.screen!=null)Calls.screen.renameCaller(id,row.name);
-                    if(!row.name.equals(service.callerName)){
-                        service.callerName=row.name;service.update(false);
-                    }
-                });
-            }catch(RuntimeException ignored){ /* Keep cached caller name if the provider is unavailable. */ }
-        },"IrisCallerName").start();
-    }
     void scan(boolean manual){
         if(!allowed())return;
         handler.removeCallbacks(refresh);
         if(scanning){again=true;manualPending|=manual;return;}
         Set<String> ids=m.ids();
-        if(!manual)ids.removeIf(id->!m.prefs.contains(link(id)));
+        if(!manual)ids.removeIf(id->!m.prefs.contains(PhoneBook.link(id)));
         if(ids.isEmpty())return;
         scanning=true;
         new Thread(()->{
             ContactNames result=null;
-            try{result=query(m,known(ids),null);}catch(RuntimeException ignored){}
+            try{result=PhoneBook.query(m,PhoneBook.known(ids),null);}catch(RuntimeException ignored){}
             ContactNames book=result;
             handler.post(()->{
                 scanning=false;
@@ -205,10 +157,10 @@ final class ContactImport {
         List<String> candidates=new ArrayList<>();
         int count=0;
         for(String id:ids){
-            String key=m.prefs.getString(link(id),null);
-            ContactNames.Entry row=book.match(identity(id),key);
+            String key=m.prefs.getString(PhoneBook.link(id),null);
+            ContactNames.Entry row=book.match(PhoneBook.identity(id),key);
             if(key==null||row==null){
-                if(manual&&book.match(identity(id),null)!=null)candidates.add(id);
+                if(manual&&book.match(PhoneBook.identity(id),null)!=null)candidates.add(id);
                 continue;
             }
             if(!row.name.equals(m.name(id))){edit.putString("name"+id,row.name);count++;}
@@ -228,8 +180,8 @@ final class ContactImport {
         String[] labels=new String[size],before=new String[size],prior=new String[size];
         boolean[] selected=new boolean[size];
         for(int i=0;i<size;i++){
-            String id=ids.get(i),proposed=book.match(identity(id),null).name;
-            prior[i]=m.prefs.getString(link(id),null);
+            String id=ids.get(i),proposed=book.match(PhoneBook.identity(id),null).name;
+            prior[i]=m.prefs.getString(PhoneBook.link(id),null);
             before[i]=m.name(id);selected[i]=prior[i]==null&&proposed.equals(before[i]);
             labels[i]=(selected[i]?proposed:before[i]+" → "+proposed)+"\n"+id;
         }
@@ -252,9 +204,9 @@ final class ContactImport {
             SharedPreferences.Editor edit=m.prefs.edit();
             for(int i=0;i<size;i++)if(list.isItemChecked(i)){
                 String id=ids.get(i);
-                if(!before[i].equals(m.name(id))||!Objects.equals(prior[i],m.prefs.getString(link(id),null)))continue;
-                ContactNames.Entry row=book.match(identity(id),null);
-                edit.putString(link(id),row.key).putString("name"+id,row.name);count++;
+                if(!before[i].equals(m.name(id))||!Objects.equals(prior[i],m.prefs.getString(PhoneBook.link(id),null)))continue;
+                ContactNames.Entry row=book.match(PhoneBook.identity(id),null);
+                edit.putString(PhoneBook.link(id),row.key).putString("name"+id,row.name);count++;
             }
             edit.apply();dialog.dismiss();start();redraw();
             m.toast("Linked "+count+(count==1?" name":" names"));

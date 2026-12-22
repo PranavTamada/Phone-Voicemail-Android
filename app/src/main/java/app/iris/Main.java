@@ -99,7 +99,7 @@ public class Main extends Pages {
     boolean read(Message m){return m.local!=null?mail.data.messages.getOrDefault(m.local.id,m.local).read:prefs.getBoolean("read"+m.key,false);}
     boolean saved(Message m){return m.local!=null?m.local.favorite:prefs.getBoolean("saved"+m.key,false);}
     void stop(){handler.removeCallbacksAndMessages(null);mail.playback.stop();}
-    public void onPause(){checks.pause();guide.pause();Voicemail.paused(this);mail.onPause();super.onPause();}
+    public void onPause(){checks.pause();guide.pause();VoicemailScreens.paused(this);mail.onPause();super.onPause();}
     public void onDestroy(){stop();mail.lock.destroy();super.onDestroy();}
     void render(){shell();}
     View line(){View v=new View(this);v.setBackgroundColor(LILAC);return v;}
@@ -186,7 +186,7 @@ public class Main extends Pages {
     }
     void inboxExtras(){
         gap(page,12);
-        int count=Replies.history(prefs).length();
+        int count=MissedCalls.history(prefs).length();
         if(!messages.isEmpty()||filter!=0)item("Device voicemail",carrier.summary(),carrier::show);
         if(!isDialer())item("Incoming calls","Choose Iris as your phone app",this::setup);
         if(count>0)item("Missed call drafts",count+" recent numbers",()->new Replies(this).show());
@@ -371,7 +371,7 @@ public class Main extends Pages {
         EditText n=new EditText(this),num=new EditText(this);n.setHint("Full name");num.setHint("Phone number");
         n.setSingleLine();num.setInputType(3);input(form,n,"Name","Full name");input(form,num,"Phone number","+91 …");
         if(id!=null){
-            if(prefs.contains(ContactImport.link(id))){
+            if(prefs.contains(PhoneBook.link(id))){
                 TextView hint=text("Linked to phone contacts. Editing the name keeps it local to Iris.",13,SUB,false);
                 hint.setSingleLine(false);put(form,hint,-2);
             }
@@ -395,7 +395,7 @@ public class Main extends Pages {
                 if(nm.isEmpty()||key.length()<2){toast("Enter a name and phone number");return;}
                 Set<String> all=ids();all.add(key);
                 SharedPreferences.Editor saved=prefs.edit().putStringSet("people",all);
-                if(!nm.equals(original))saved.putString("name"+key,nm).remove(ContactImport.link(key));
+                if(!nm.equals(original))saved.putString("name"+key,nm).remove(PhoneBook.link(key));
                 saved.apply();
                 dlg.dismiss();render();
                 if(i==-3){editing=key;pick("image/*",1);}
@@ -414,7 +414,7 @@ public class Main extends Pages {
         }
         Uri shared=(Uri)raw;
         ArrayList<String> ids=new ArrayList<>();
-        org.json.JSONArray recent=Replies.history(prefs);
+        org.json.JSONArray recent=MissedCalls.history(prefs);
         for(int i=0;i<recent.length();i++){
             String number=lookup(recent.optJSONObject(i).optString("n"));if(!ids.contains(number))ids.add(number);
         }

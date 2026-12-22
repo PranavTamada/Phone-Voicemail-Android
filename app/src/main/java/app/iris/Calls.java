@@ -8,7 +8,7 @@ import java.util.*;
 public class Calls extends InCallService {
     static Calls service;
     static volatile Call current;
-    static Phone screen;
+    static CallScreen screen;
     static String session="";
     static boolean repeat;
     final MailControl mail=new Voicemail(this);
@@ -142,11 +142,11 @@ public class Calls extends InCallService {
     public void onCallRemoved(Call c){
         mail.removed(c);handled.remove(c);accountSent.remove(c);
         String savedName=names.remove(c);
-        Pages.log(this,c,savedName);
+        CallHistory.log(this,c,savedName);
         if(c.getDetails().getConnectTimeMillis()>0)CallbackReminder.cancel(this,number(c));
         Call.Details details=c.getDetails();
         if(details.getCallDirection()==Call.Details.DIRECTION_INCOMING){
-            String key=Directory.key(number(c));
+            String key=PhoneBook.key(number(c));
             SharedPreferences p=getSharedPreferences("iris",0);
             if(!key.isEmpty()&&details.getConnectTimeMillis()>0)p.edit().remove("short:"+key).apply();
             else if(!key.isEmpty()&&details.getDisconnectCause()!=null&&details.getDisconnectCause().getCode()==DisconnectCause.MISSED
@@ -158,18 +158,18 @@ public class Calls extends InCallService {
         int code=cause==null?DisconnectCause.UNKNOWN:cause.getCode();
         c.unregisterCallback(changes);active.remove(c);update(false);
         if(n!=null&&(code==DisconnectCause.MISSED||code==DisconnectCause.REJECTED))
-            Replies.missed(this,n,code==DisconnectCause.REJECTED,savedName);
+            MissedCalls.missed(this,n,code==DisconnectCause.REJECTED,savedName);
         if(active.isEmpty()){outputs.clear();service=null;}
     }
     public void onBringToForeground(boolean showDialpad){if(current!=null)startActivity(intent());}
-    Intent intent(){return new Intent(this,Phone.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);}
+    Intent intent(){return Screens.phone(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);}
     String callerId,callerName,callerNumber;
     void identify(String raw){
         callerNumber=raw;callerName=raw;callerId=null;
         SharedPreferences prefs=getSharedPreferences("iris",0);
-        String canonical=ContactImport.identity(android.telephony.PhoneNumberUtils.normalizeNumber(raw));
+        String canonical=PhoneBook.identity(android.telephony.PhoneNumberUtils.normalizeNumber(raw));
         for(String id:prefs.getStringSet("people",Collections.emptySet())){
-            if(!ContactImport.identity(id).equals(canonical))continue;
+            if(!PhoneBook.identity(id).equals(canonical))continue;
             if(callerId!=null){callerId=null;return;}
             callerId=id;
         }
@@ -181,7 +181,7 @@ public class Calls extends InCallService {
             if(raw.equals(callerName)&&!canonical.isEmpty()&&checkSelfPermission(android.Manifest.permission.READ_CONTACTS)==0){
                 String token=session;
                 new Thread(()->{
-                    String label=Directory.lookupName(this,raw);
+                    String label=PhoneBook.lookupName(this,raw);
                     if(label==null)return;
                     getMainExecutor().execute(()->{
                         if(service!=this||!token.equals(session)||!raw.equals(callerNumber)||current==null)return;
@@ -194,7 +194,7 @@ public class Calls extends InCallService {
             return;
         }
         callerName=prefs.getString("name"+callerId,raw);
-        ContactImport.refreshCaller(this,prefs,callerId,session);
+        PhoneBook.refreshCaller(this,prefs,callerId,session);
     }
     android.speech.tts.TextToSpeech announcer;
     boolean announced,quiet;
@@ -226,7 +226,7 @@ public class Calls extends InCallService {
             stopAnnouncement();announced=false;quiet=false;warning=null;
             callerNumber=null;focus=current;session=UUID.randomUUID().toString();repeat=false;
             if(current!=null&&current.getState()==Call.STATE_RINGING){
-                String raw=number(current),n=Directory.key(raw);
+                String raw=number(current),n=PhoneBook.key(raw);
                 Rules r=new Rules(this);r.resolve();
                 SharedPreferences p=r.prefs;
                 long now=System.currentTimeMillis(),prior=p.getLong("lastRing:"+n,0);

@@ -51,14 +51,14 @@ final class AppLock {
     }
     void deliver(){
         if(!open || !m.mail.resumed)return;
-        if(!m.mail.ready){if(m.mail.failed){m.guide.resume();Voicemail.opened(m);}return;}
+        if(!m.mail.ready){if(m.mail.failed){m.guide.resume();VoicemailScreens.opened(m);}return;}
         if(first){
             first=false;String action=m.getIntent().getAction();
-            if(Replies.ACTION.equals(action))new Replies(m).show();
+            if(MissedCalls.ACTION.equals(action))new Replies(m).show();
             if(android.content.Intent.ACTION_SEND.equals(action))m.incomingAudio();
         }
         m.guide.resume();
         if(returned!=null){Runnable work=returned;returned=null;work.run();}
-        Voicemail.opened(m);
+        VoicemailScreens.opened(m);
     }
 }

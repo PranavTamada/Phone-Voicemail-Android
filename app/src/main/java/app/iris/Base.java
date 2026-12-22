@@ -293,7 +293,7 @@ class Base extends Activity {
         t.setForeground(null);
         t.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(Aurora.alpha(tone,46)),surface,null));
     }
-    void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+    public void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     String name(String id){return prefs.getString("name"+id,id);}
     Set<String> ids(){return new HashSet<>(prefs.getStringSet("people",Collections.emptySet()));}
     String lookup(String n){

@@ -63,7 +63,7 @@ final class PhoneTools {
                     if(show.isEmpty()){m.toast("No matching calls");return;}
                     m.directory.show(modes[index]+" calls",show.toArray(new String[0]),k->{
                         String raw=ids.get(k);
-                        if(Directory.key(raw).isEmpty()){m.toast("No callable number");return;}
+                        if(PhoneBook.key(raw).isEmpty()){m.toast("No callable number");return;}
                         m.tab=1;m.detail=m.lookup(raw);m.render();
                     });
                 });

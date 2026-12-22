@@ -67,11 +67,11 @@ final class CallPlan {
         Catalog library=vault.load();
         Resolver.Context who=new Resolver.Context();
         who.contact=contact;who.sim=sim;
-        who.spam=suspected||prefs.getBoolean("spam:"+Directory.key(number),false);
-        String canonical=ContactImport.identity(number);
+        who.spam=suspected||prefs.getBoolean("spam:"+PhoneBook.key(number),false);
+        String canonical=PhoneBook.identity(number);
         String match="";
         for(String id:prefs.getStringSet("people",Collections.emptySet())){
-            if(!canonical.equals(ContactImport.identity(id)))continue;
+            if(!canonical.equals(PhoneBook.identity(id)))continue;
             if(!match.isEmpty())throw new Unavailable("More than one contact matches this number.");
             match=id;
         }

@@ -1,11 +1,8 @@
 package app.iris;
 
 import android.Manifest;
-import android.app.AlertDialog;
-import android.hardware.biometrics.BiometricPrompt;
 import android.os.*;
 import android.telecom.*;
-import android.widget.*;
 import app.iris.data.Vault;
 import app.iris.domain.*;
 import static app.iris.domain.Session.Event.*;
@@ -59,11 +56,6 @@ final class Voicemail extends MailControl {
         if(rx)c.rx=Capabilities.State.ACTIVE_CALL_REQUIRED;
         else if(live && p.capable(true))c.rx=Capabilities.State.DEVELOPER_TEST;
         if(!now.granted(Manifest.permission.RECORD_AUDIO))c.rx=Capabilities.State.ORDINARY_PERMISSION;
-    }
-    static void settings(Main m){TestPanel.show(m);}
-    static void paused(Main m){TestPanel.pause(m);}
-    static void opened(Main m){
-        if(UsbTrial.live!=null)TestPanel.show(m);
     }
     private UsbTrial session;
     private void closeTrial(String reason){
@@ -138,18 +130,17 @@ final class Voicemail extends MailControl {
     }
     @Override void cancel(){if(active!=null)active.abort("Voicemail stopped");}
     @Override boolean owns(Call call){return active!=null && active.plan.call==call;}
-    @Override void controls(Phone phone,LinearLayout panel){active.controls(phone,panel);}
+    @Override Progress progress(){return active;}
     @Override String label(Call call){
         if(owns(call))return "Connecting · Cancel";
         if(busy)return "Checking call · Cancel";
         return "Send to voicemail";
     }
-    @Override void ringing(Phone phone,LinearLayout panel){
-        if(session==null || session.permit.stage!=TrialPermit.Stage.BOUND || busy)return;
-        TextView note=phone.center(session.permit.replies?"Send plays your greeting and records a reply with consent.":
-            "Greeting only · no reply recording",14,phone.INK,false);
-        if(preview!=null)note.append("\n"+preview.reason);
-        note.setSingleLine(false);phone.put(panel,note,-2);
+    @Override String note(){
+        if(session==null || session.permit.stage!=TrialPermit.Stage.BOUND || busy)return "";
+        String text=session.permit.replies?"Send plays your greeting and records a reply with consent.":
+            "Greeting only · no reply recording";
+        return preview==null?text:text+"\n"+preview.reason;
     }
     private void clearRequest(String reason){
         main.removeCallbacks(timeout);main.removeCallbacks(watchOffer);
@@ -158,7 +149,7 @@ final class Voicemail extends MailControl {
         if(!reason.isEmpty() && active==null)closeTrial(reason);
         if(!reason.isEmpty() && Calls.screen!=null && Calls.current!=null)Calls.screen.toast(reason);
     }
-    @Override void request(Phone phone,Call target,boolean explicitTap){
+    @Override void request(CallScreen phone,Call target,boolean explicitTap){
         if(owns(target)){cancel();return;}
         if(target==fresh && !CallPlan.eligible(target)){
             closeTrial("Caller identity, SIM or call type is not eligible");
@@ -168,7 +159,7 @@ final class Voicemail extends MailControl {
             phone.toast("Only a new, single incoming SIM call is eligible");return;
         }
         if(busy){closeTrial("Cancelled during checks");clearRequest("");return;}
-        if(!phone.focused || Calls.screen!=phone){closeTrial("Call screen closed");return;}
+        if(!phone.ready() || Calls.screen!=phone){closeTrial("Call screen closed");return;}
         try{
             DeviceChecks checks=new DeviceChecks(calls,target);
             String missing=Providers.choose(false,true,false,checks).reason;
@@ -196,22 +187,15 @@ final class Voicemail extends MailControl {
             else prepare(phone,plan);
         }catch(RuntimeException denied){clearRequest("Could not verify phone access");}
     }
-    private void authenticate(Phone phone,CallPlan plan){
-        unlock=new CancellationSignal();
-        new BiometricPrompt.Builder(phone).setTitle("Unlock voicemail").setDeviceCredentialAllowed(true).build()
-            .authenticate(unlock,phone.getMainExecutor(),new BiometricPrompt.AuthenticationCallback(){
-                public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result){
-                    if(pending!=plan)return;
-                    unlock=null;
-                    main.postDelayed(()->{if(pending==plan)prepare(phone,plan);},350);
-                }
-                public void onAuthenticationError(int code,CharSequence message){
-                    if(pending==plan)clearRequest("Voicemail locked");
-                }
-            });
+    private void authenticate(CallScreen phone,CallPlan plan){
+        unlock=phone.unlock(()->{
+            if(pending!=plan)return;
+            unlock=null;
+            main.postDelayed(()->{if(pending==plan)prepare(phone,plan);},350);
+        },()->{if(pending==plan)clearRequest("Voicemail locked");});
     }
-    private void prepare(Phone phone,CallPlan plan){
-        if(!phone.focused || phone!=Calls.screen || !plan.current(calls)){clearRequest("Ringing screen, route or identity changed");return;}
+    private void prepare(CallScreen phone,CallPlan plan){
+        if(!phone.ready() || phone!=Calls.screen || !plan.current(calls)){clearRequest("Ringing screen, route or identity changed");return;}
         busy=true;render();
         LocalMail.IO.execute(()->{
             try{
@@ -238,10 +222,10 @@ final class Voicemail extends MailControl {
             }
         });
     }
-    void validated(Phone phone,CallPlan plan,Session.Choice choice,Vault vault,DeviceChecks checks){
+    void validated(CallScreen phone,CallPlan plan,Session.Choice choice,Vault vault,DeviceChecks checks){
         if(plan!=pending || !busy || plan==null)return;
         Call call=plan.call;
-        if(fresh!=call || !plan.current(calls) || Calls.screen!=phone || !phone.focused ||
+        if(fresh!=call || !plan.current(calls) || Calls.screen!=phone || !phone.ready() ||
             SystemClock.elapsedRealtime()>=expires || !checks.unlocked()){clearRequest("Call changed");return;}
         if(preview!=null && (!choice.greetingId.equals(preview.greetingId) ||
             !choice.audio.equals(preview.audio) || choice.replies!=preview.replies)){

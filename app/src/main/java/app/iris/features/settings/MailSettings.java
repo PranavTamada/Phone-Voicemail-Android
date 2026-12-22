@@ -83,7 +83,7 @@ final class MailSettings {
             else mail.update(c->c.calendar=true,this::show);
         });
     }
-    void diagnostics(){Voicemail.settings(m);}
+    void diagnostics(){VoicemailScreens.settings(m);}
     String space(long bytes){return android.text.format.Formatter.formatShortFileSize(m,bytes);}
     void storage(){
         if(!mail.available())return;

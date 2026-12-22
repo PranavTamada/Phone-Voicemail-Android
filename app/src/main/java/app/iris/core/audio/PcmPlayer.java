@@ -65,7 +65,7 @@ final class PcmPlayer {
             }
             if(!error.isEmpty()){
                 last=error;
-                if(greeting)PhoneChecks.failed(m,app.iris.domain.Setup.Failure.PLAYBACK);
+                if(greeting)LocalFailures.save(m,app.iris.domain.Setup.Failure.PLAYBACK);
             }
             listener.stopped(completed,error);
         }

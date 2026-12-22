@@ -9,6 +9,8 @@ import static app.iris.TrialPermit.Stage.*;
 
 /** Self-targeted Android instrumentation. No exported activity can create a session. */
 public final class UsbTrial extends Instrumentation {
+    // Same values as Activity.RESULT_CANCELED and RESULT_OK. The PC script reads them.
+    private static final int CANCELED=0,OK=-1;
     static volatile UsbTrial live;
     TrialPermit permit;
     TrialReport report;
@@ -40,7 +42,7 @@ public final class UsbTrial extends Instrumentation {
         boolean diagnostic=args!=null && "CHECK_ONLY".equals(args.getString("approval"));
         if(ticket==null || !ticket.matches("[0-9]{6}") || mode==null || !mode.matches("[123][GR]") ||
             (!diagnostic && !"ONE_TRIAL".equals(args.getString("approval"))) || !"app.iris.device".equals(app.getPackageName()) || live!=null){
-            finish(Activity.RESULT_CANCELED,new Bundle());return;
+            finish(CANCELED,new Bundle());return;
         }
         permit=new TrialPermit(now(),mode.charAt(0)-'0',mode.charAt(1)=='R',diagnostic);
         report=new TrialReport(app,permit);
@@ -149,7 +151,7 @@ public final class UsbTrial extends Instrumentation {
             String problem=prerequisite();
             if(!problem.isEmpty())permit.end(problem);
             else if(checks.power()<=0)permit.end("No USB power detected at startup");
-            app.startActivity(new Intent(app,Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP));
+            app.startActivity(Screens.main(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP));
             loop();
         }catch(java.util.concurrent.TimeoutException slow){permit.end("Encrypted library check timed out");}
         catch(SecurityException denied){permit.end("Android denied instrumentation access");}
@@ -171,7 +173,7 @@ public final class UsbTrial extends Instrumentation {
             if(live==this)live=null;
             Bundle result=new Bundle();
             result.putString("cleanup",permit.cleanup);
-            finish(permit.cleanupFailed || !(permit.completed || permit.diagnosticPassed)?Activity.RESULT_CANCELED:Activity.RESULT_OK,result);
+            finish(permit.cleanupFailed || !(permit.completed || permit.diagnosticPassed)?CANCELED:OK,result);
         }
     }
     @Override public void onDestroy(){

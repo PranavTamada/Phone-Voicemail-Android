@@ -109,7 +109,7 @@ final class InboxTools {
                 case 9:m.tab=1;m.detail=row.contact;m.render();break;
                 case 10:m.dial=row.contact;m.open(2);break;
                 case 11:mail.choose("Remind me",Arrays.asList("In 15 minutes","In one hour","Tomorrow","Cancel reminder"),
-                    n->CallbackReminder.plan(m,row.contact,n));break;
+                    n->m.directory.remind(row.contact,n));break;
             }
         });
     }
@@ -178,7 +178,7 @@ final class InboxTools {
             JSONArray log=new JSONArray(m.prefs.getString("events","[]"));
             for(int i=0;i<log.length();i++){
                 JSONObject event=log.getJSONObject(i);
-                if(!Directory.key(id).equals(Directory.key(event.optString("id"))) || Directory.key(id).isEmpty())continue;
+                if(!PhoneBook.key(id).equals(PhoneBook.key(event.optString("id"))) || PhoneBook.key(id).isEmpty())continue;
                 calls++;m.wrap(m.page,event.optString("kind")+" · "+android.text.format.DateFormat.format("MMM d, h:mm a",event.optLong("date"))+" · "+m.time(event.optInt("sec")),15,m.INK);
             }
         }catch(JSONException ignored){}

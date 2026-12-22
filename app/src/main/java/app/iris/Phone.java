@@ -10,7 +10,7 @@ import android.view.*;
 import android.widget.*;
 import java.util.List;
 
-public class Phone extends Base {
+public class Phone extends Base implements CallScreen {
     String id;
     View instructions,portraitStage;
     
@@ -132,12 +132,29 @@ public class Phone extends Base {
             });
         },"Iris caller photo").start();
     }
-    void renameCaller(String key,String value){
+    @Override public boolean ready(){return focused && !isFinishing() && !isDestroyed();}
+    @Override public void keepOn(boolean on){
+        int flag=WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        if(on)getWindow().addFlags(flag);else getWindow().clearFlags(flag);
+    }
+    @Override public void explain(String title,String message){
+        sheet().setTitle(title).setMessage(message).setPositiveButton("Back to call",null).show();
+    }
+    @Override public CancellationSignal unlock(Runnable done,Runnable failed){
+        CancellationSignal signal=new CancellationSignal();
+        new android.hardware.biometrics.BiometricPrompt.Builder(this).setTitle("Unlock voicemail").setDeviceCredentialAllowed(true).build()
+            .authenticate(signal,getMainExecutor(),new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback(){
+                @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result){done.run();}
+                @Override public void onAuthenticationError(int code,CharSequence message){failed.run();}
+            });
+        return signal;
+    }
+    public void renameCaller(String key,String value){
         if(isDestroyed()||isFinishing()||shown!=Calls.current||Calls.group(shown)||!key.equals(id))return;
         if(lastTitle!=null)lastTitle.setText(value);
         if(currentCard!=null)currentCard.setInitials(monogram(value));
     }
-    void refresh(){
+    public void refresh(){
         Call c=Calls.current;
         if(c==null || Calls.service==null){closeSims();finish();return;}
         updateSims(c);
@@ -275,7 +292,11 @@ public class Phone extends Base {
             TextView reject=button("Decline",()->{if(shown==ringingCall)answer(false);});reject.setTextColor(danger());
             TextView pickUp=button("Answer",()->{if(shown==ringingCall)answer(true);});styleButton(pickUp,ui.hue,true);
             add(answers,reject,0,48,1);gap(answers,8);add(answers,pickUp,0,48,1);put(body,answers,48);
-            flow.ringing(this,body);
+            String mailNote=flow.note();
+            if(!mailNote.isEmpty()){
+                TextView note=center(mailNote,14,INK,false);
+                note.setSingleLine(false);put(body,note,-2);
+            }
             TextView mail=button(flow.label(shown),()->{if(shown==ringingCall)voicemail(true);});
             mail.setSingleLine(false);mail.setMaxLines(3);mail.setMinimumHeight(dp(48));put(body,mail,-2);
             CallGuide hint=new CallGuide(this,compact);instructions=hint;
@@ -300,7 +321,7 @@ public class Phone extends Base {
         }else{
             if(flow.owns(shown)){
                 closeOutputs();audioSlot=null;
-                flow.controls(this,panel);
+                MailPanel.draw(this,panel,flow.progress());
             }else{
                 CallOutputs audio=outputs();
                 if(audio!=null)mute=audio.muted;
@@ -364,7 +385,7 @@ public class Phone extends Base {
     CallOutputs outputs(){
         return Calls.service==null?null:Calls.service.outputs;
     }
-    void audioChanged(){
+    public void audioChanged(){
         if(isFinishing()||isDestroyed()||Calls.current==null||!talking)return;
         CallOutputs audio=outputs();
         if(audio==null)return;
