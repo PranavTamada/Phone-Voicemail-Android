@@ -1,6 +1,7 @@
 package app.iris.data;
 
 import app.iris.core.audio.Wave;
+import app.iris.core.security.Damaged;
 import app.iris.core.security.Sealed;
 import app.iris.domain.Catalog;
 import java.io.*;
@@ -27,12 +28,12 @@ public final class Vault {
     private byte[] read(String name) throws Exception {
         try(DataInputStream in=new DataInputStream(new BufferedInputStream(Files.newInputStream(path(name))))) {
             byte[] result=Sealed.read(in,key,"iris/1/"+name);
-            if(in.read()!=-1) throw new IOException();
+            if(in.read()!=-1) throw new Damaged("Extra data");
             return result;
         }
     }
     private void write(String name,byte[] data) throws Exception {
-        if(dir.toFile().getUsableSpace()<data.length+1024*1024) throw new IOException("Storage low");
+        if(free.getAsLong()<data.length+1024*1024) throw new IOException("Storage low");
         Path tmp=Files.createTempFile(dir,"pending-",".part");
         try {
             try(FileOutputStream file=new FileOutputStream(tmp.toFile());
@@ -124,30 +125,101 @@ public final class Vault {
         write("ready",CatalogCodec.encode(one));
     }
     public void publish(Catalog c,Catalog.Message message)throws Exception{
+        // An earlier save may have been interrupted. Finish it first so neither message is lost.
+        Catalog.Message earlier=settle(message.audio);
+        if(earlier!=null)c.messages.putIfAbsent(earlier.id,earlier);
         checkpoint(message);
         c.messages.put(message.id,message);commit(c);
         Files.deleteIfExists(path("ready"));
     }
     public void recover()throws Exception{
-        if(Files.exists(path("ready"))){
-            Catalog pending=CatalogCodec.decode(read("ready"));
-            if(pending.messages.size()!=1)throw new IOException("Invalid recovery record");
-            Catalog.Message msg=pending.messages.values().iterator().next();
-            Catalog current=load();
-            if(!current.messages.containsKey(msg.id)){
-                try(PcmFile.Source audio=source(msg.audio)){
-                    if(audio.millis()!=msg.duration || !audio.verify())throw new IOException("Invalid recovery audio");
-                }
-                current.messages.put(msg.id,msg);commit(current);
-            }
-            Files.deleteIfExists(path("ready"));
-        }
+        settle("");
         try(DirectoryStream<Path> files=Files.newDirectoryStream(dir,"*.work")){
             for(Path f:files){
                 String name=f.getFileName().toString();
                 if(name.matches("[0-9a-f-]{36}[.]work") && !PcmFile.open(name.substring(0,36)))Files.deleteIfExists(f);
             }
         }
+    }
+    /**
+     * Finishes one interrupted save. Returns its message, or null when there is none or it was set aside.
+     * saving is the audio of a reply that is being published right now.
+     */
+    private Catalog.Message settle(String saving)throws Exception{
+        if(Files.notExists(path("ready")))return null;
+        // This proves that the key works and the library is healthy. If it throws, nothing is moved.
+        Catalog current=load();
+        Catalog.Message message=null;
+        try{
+            message=pending();
+            if(!current.messages.containsKey(message.id))checkAudio(message);
+        }catch(Exception failure){
+            if(!damaged(failure))throw failure;
+            quarantine(current,message,saving);
+            return null;
+        }
+        if(!current.messages.containsKey(message.id)){
+            current.messages.put(message.id,message);
+            commit(current);
+        }
+        Files.deleteIfExists(path("ready"));
+        return message;
+    }
+    private Catalog.Message pending()throws Exception{
+        byte[] data=read("ready");
+        Catalog one;
+        try{one=CatalogCodec.decode(data);}
+        catch(IOException invalid){throw new Damaged("Recovery record");}
+        if(one.messages.size()!=1)throw new Damaged("Recovery record");
+        return one.messages.values().iterator().next();
+    }
+    private void checkAudio(Catalog.Message message)throws Exception{
+        String id=message.audio;
+        if(Files.notExists(part(id,".pcm")) && Files.notExists(part(id,".work")) && Files.notExists(path(id)))
+            throw new Damaged("Missing audio");
+        try(PcmFile.Source audio=source(id)){
+            if(audio.millis()!=message.duration || !audio.verify())throw new Damaged("Recovery audio");
+        }
+    }
+    /** An allow list. Anything unknown, including key and disk errors, is treated as temporary. */
+    private static boolean damaged(Exception failure){
+        return failure instanceof Damaged || failure instanceof EOFException
+            || failure instanceof javax.crypto.AEADBadTagException;
+    }
+    private Path held(){return dir.resolve("quarantine");}
+    private void quarantine(Catalog current,Catalog.Message message,String saving)throws IOException{
+        Set<String> ids=new HashSet<>();
+        if(message!=null)ids.add(message.audio);
+        else ids.addAll(orphans(saving));
+        // Never move audio that a saved item still uses.
+        ids.removeAll(current.audio());
+        Files.createDirectories(held());
+        for(String id:ids){
+            for(Path file:new Path[]{part(id,".work"),part(id,".pcm"),path(id)})
+                if(Files.exists(file))Files.move(file,held().resolve(file.getFileName()),StandardCopyOption.ATOMIC_MOVE);
+            PcmFile.release(id);
+        }
+        // Last on purpose. If this is interrupted, the next open still finds the record and
+        // does not delete the audio as an abandoned recording.
+        Files.move(path("ready"),held().resolve("ready-"+Catalog.id()+".iris"),StandardCopyOption.ATOMIC_MOVE);
+    }
+    /** An unreadable record cannot name its audio, so keep every finished or abandoned recording. */
+    private Set<String> orphans(String saving)throws IOException{
+        Set<String> ids=new HashSet<>();
+        try(DirectoryStream<Path> files=Files.newDirectoryStream(dir,"*.{work,pcm}")){
+            for(Path file:files){
+                String name=file.getFileName().toString();
+                if(!name.matches("[0-9a-f-]{36}[.](work|pcm)"))continue;
+                String id=name.substring(0,36);
+                if(!id.equals(saving) && !PcmFile.open(id))ids.add(id);
+            }
+        }
+        return ids;
+    }
+    /** Damaged pending messages kept beside the library. They are not part of backups. */
+    public int quarantined(){
+        File[] files=held().toFile().listFiles((folder,name)->name.startsWith("ready-"));
+        return files==null?0:files.length;
     }
     public void commit(Catalog c) throws Exception {
         byte[] data=CatalogCodec.encode(c);
@@ -171,7 +243,9 @@ public final class Vault {
     }
     public long bytes() {
         long n=0;File[] files=dir.toFile().listFiles();
-        if(files!=null) for(File f:files) n+=f.length();
+        if(files!=null) for(File f:files) if(f.isFile()) n+=f.length();
+        File[] kept=held().toFile().listFiles();
+        if(kept!=null) for(File f:kept) n+=f.length();
         return n;
     }
     public void backup(OutputStream target,char[] password)throws Exception{

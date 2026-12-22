@@ -1,6 +1,7 @@
 package app.iris.data;
 
 import app.iris.core.audio.Wave;
+import app.iris.core.security.Damaged;
 import app.iris.core.security.Sealed;
 import app.iris.domain.Catalog;
 import java.io.*;
@@ -166,9 +167,9 @@ public final class PcmFile {
                 ByteBuffer meta=ByteBuffer.wrap(Sealed.read(file,key,purpose(id,-1),OFFSET-32));
                 rate=meta.getInt();frames=meta.getLong();span=meta.getLong();
                 if(rate<8000 || rate>48000 || frames<=0 || frames>Long.MAX_VALUE/1000 || span<=0 ||
-                    span>Long.MAX_VALUE/BARS || frames>span*BARS || meta.remaining()!=2*BARS)throw new IOException();
+                    span>Long.MAX_VALUE/BARS || frames>span*BARS || meta.remaining()!=2*BARS)throw new Damaged("Audio header");
                 peaks=new int[BARS];for(int i=0;i<BARS;i++)peaks[i]=meta.getShort()&65535;
-                if(file.length()!=OFFSET+frames*2+blocks(frames*2)*32)throw new IOException("Incomplete audio");
+                if(file.length()!=OFFSET+frames*2+blocks(frames*2)*32)throw new Damaged("Incomplete audio");
             }catch(Exception e){file.close();throw e;}
         }
         public long millis(){return frames*1000/rate;}
@@ -177,7 +178,7 @@ public final class PcmFile {
                 if(cache!=null)Arrays.fill(cache,(byte)0);
                 cache=null;file.seek(position(n));
                 byte[] data=Sealed.read(file,key,purpose(id,n),BLOCK);
-                if(data.length!=Math.min(BLOCK,frames*2-n*BLOCK))throw new IOException();
+                if(data.length!=Math.min(BLOCK,frames*2-n*BLOCK))throw new Damaged("Audio block");
                 cache=data;index=n;
             }
             return cache;

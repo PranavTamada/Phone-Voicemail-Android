@@ -40,8 +40,18 @@ final class InboxTools {
         m.add(tools,m.tool("More","Search and manage voicemail",this::menu),48,48,0);
         m.put(m.page,tools,48);
         if(!search.isEmpty())m.put(m.page,m.button("Clear search · "+search,()->{search="";m.render();}),48);
+        if(mail.held>m.prefs.getInt("heldSeen",0))m.item("Damaged message set aside","Your other messages are safe. Tap for details.",this::damaged);
         if(!mail.warning.isEmpty())m.item("Earlier recordings",mail.warning,mail.settings::legacy);
         if(mail.free<16*1024*1024)m.item("Storage running low","Review saved messages",mail.settings::storage);
+    }
+    void damaged(){
+        int count=mail.held;
+        m.sheet().setTitle("Damaged message set aside").setMessage("Saving was interrupted, and Iris could not verify "+
+            (count==1?"one voicemail":count+" voicemails")+" afterwards. The encrypted files are kept on this phone but cannot be played. "+
+            "They are not included in backups. Your other messages are not affected.")
+            .setNegativeButton("Close",null).setPositiveButton("Hide notice",(d,i)->{
+                m.prefs.edit().putInt("heldSeen",count).apply();m.render();
+            }).show();
     }
     void menu(){
         mail.choose("Local voicemail",Arrays.asList("Search by name, number, date or label","Select messages","Recycle bin","Storage and privacy","What will they hear?","Import an Iris reply"),i->{

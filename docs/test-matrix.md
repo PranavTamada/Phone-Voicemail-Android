@@ -18,6 +18,9 @@
 | test.ps1 · ProviderTest | Seven readiness classes, missing scope, native and public priority, no eligible adapter and fresh selection | No real OEM integration |
 | test-views.ps1 · OrdinaryViews | Six visible pages with no unsupported authorization offer, skip, progress, debugging off, role loss, diagnostics, Bluetooth removal, direct dialing, permission deferral, stale snapshot rejection, preview, export and redaction | Separate ordinary JVM on API 34 and 35 |
 | test-views.ps1 · IrisViews | Simulated expiry, incomplete cleanup, hostile text redaction, instrumentation loss while bound, stale provider, replaced Bluetooth endpoint and pending route | No actual reboot or radio |
+| test.ps1 · NoiseTest | Quiet steady caller, noise after speech, empty and noisy empty calls, clicks, pauses, a softer second speaker, lost packets and a 30-minute reply | Generated noise and levels, no real phone line |
+| test.ps1 · RecoveryTest | Damaged, truncated and missing pending audio, damaged ready record, wrong and temporarily failing key, low storage, repeated opens and a save after an interrupted save | JVM files and an AES test key |
+| test-views.ps1 · call screen | Proximity by state, output, hardware support and voicemail ownership. SIM picker choice, cancel, rotation, call end and empty list | Shadow Telecom and wake lock |
 | build.ps1 | Packaging, alignment and debug signature verification | No device installation |
 | Historical server tests | Original backend regression suite | Disconnected from the Android app |
 

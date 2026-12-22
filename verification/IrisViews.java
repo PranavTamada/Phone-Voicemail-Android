@@ -223,6 +223,21 @@ public class IrisViews {
         assertTrue(PcmPlayer.allowed(buds,true));assertTrue(PcmPlayer.allowed(speaker,true));
         assertFalse(PcmPlayer.allowed(speaker,false));assertFalse(PcmPlayer.allowed(null,true));
     }
+    @Test public void damagedMessageNoticeCanBeHidden()throws Exception{
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            Main m=host.get();flush();
+            m.mail.vault=new app.iris.data.Vault(new java.io.File(m.getCacheDir(),"damaged"),
+                javax.crypto.KeyGenerator.getInstance("AES").generateKey());
+            m.mail.ready=true;m.mail.failed=false;m.mail.publish(m.mail.vault.load(),true);
+            assertNull(find(m.page,"Damaged message set aside"));
+            m.mail.held=1;m.render();
+            click(m.page,"Damaged message set aside");
+            ShadowAlertDialog.getLatestAlertDialog().getButton(-1).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertNull(find(m.page,"Damaged message set aside"));
+            m.mail.held=2;m.render();assertNotNull("a new one shows again",find(m.page,"Damaged message set aside"));
+        }
+    }
   public static class DownloadStore extends ContentProvider {
       java.io.File target;boolean deny,deleted,ready,pending;
       @Override public boolean onCreate(){return true;}

@@ -23,7 +23,7 @@ public final class Sealed {
     }
     public static byte[] read(DataInput in,SecretKey key,String purpose,int limit) throws Exception {
         byte[] iv=new byte[12];in.readFully(iv);
-        int length=in.readInt();if(length<16 || length>Math.min(MAX,limit)+16) throw new IOException();
+        int length=in.readInt();if(length<16 || length>Math.min(MAX,limit)+16) throw new Damaged("Record length");
         byte[] data=new byte[length];in.readFully(data);
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE,key,new GCMParameterSpec(128,iv));

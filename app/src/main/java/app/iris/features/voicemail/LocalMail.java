@@ -30,6 +30,8 @@ final class LocalMail {
     boolean ready,failed,opening;
     volatile boolean resumed;
     long used,free;
+    /** Damaged pending messages that were set aside. */
+    int held;
     String warning="";
     LocalMail(Main owner) {
         m=owner;greetings=new GreetingLibrary(this);rules=new RuleEditor(this);
@@ -66,6 +68,7 @@ final class LocalMail {
         },c->publish(c,true),()->{failed=true;ready=false;m.render();});
     }
     Catalog snapshot(Catalog c){
+        held=vault.quarantined();
         used=vault.bytes();free=m.getNoBackupFilesDir().getUsableSpace();return c;
     }
     void publish(Catalog c,boolean redraw){
