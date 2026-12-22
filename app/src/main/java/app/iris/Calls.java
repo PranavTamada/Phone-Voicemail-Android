@@ -98,9 +98,11 @@ public class Calls extends InCallService {
         mail.shutdown();stopAnnouncement();outputs.clear();
         for(Call call:active)call.unregisterCallback(changes);
         if(service==this){service=null;current=null;session="";if(screen!=null)screen.finish();}
+        proximity.release(0);
         super.onDestroy();
     }
     final CallOutputs outputs=new CallOutputs(this);
+    final Proximity proximity=new Proximity(this);
     public void onCallAudioStateChanged(CallAudioState state){outputs.audio(state);}
     public void onMuteStateChanged(boolean muted){outputs.setMuted(muted);}
     @android.annotation.TargetApi(34)
@@ -221,6 +223,7 @@ public class Calls extends InCallService {
         if(current!=null&&!number(current).equals(callerNumber))identify(number(current));
         if(current==null||current.getState()!=Call.STATE_RINGING)stopAnnouncement();
         mail.changed();
+        proximity.update();
         if(screen!=null)screen.refresh();
         if(current==null){nm.cancel(11);return;}
 

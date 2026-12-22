@@ -7,6 +7,7 @@ No supported phone-only feature needs Developer Options, a pairing key or a chan
 | Phone role, BIND_INCALL_SERVICE, CALL_PHONE | Telecom controls and ordinary outgoing calls. Use the selected phone app when Iris lacks the role. |
 | Notifications and full-screen intent | Call alerts, optional drafts and reminders. Respect keyguard, DND and silent mode. |
 | READ_PHONE_STATE and device-only READ_PHONE_NUMBERS | Enumerate actual SIM accounts and verify an incoming account. Missing access blocks the device flow. |
+| WAKE_LOCK | Turns the screen off at the ear during a dialing or connected earpiece call. Granted at install. Unused on devices without proximity support. |
 | READ_CONTACTS and WRITE_CONTACTS | Explicit contact import, name refresh and user-selected duplicate linking. Local cards remain usable independently. |
 | READ_CALL_LOG | Optional system history. Iris has separate local recent calls. |
 | READ_VOICEMAIL and ADD_VOICEMAIL | Existing read-only Android provider integration. Carrier availability varies. |

@@ -12,6 +12,8 @@
 <uses-permission android:name="com.android.voicemail.permission.READ_VOICEMAIL"/>
 <uses-permission android:name="com.android.voicemail.permission.ADD_VOICEMAIL"/>
 <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+<!-- Turns the screen off at the ear during a call. -->
+<uses-permission android:name="android.permission.WAKE_LOCK"/>
 <uses-permission android:name="android.permission.READ_CALENDAR"/>
 <uses-permission android:name="android.permission.RECORD_AUDIO"/>
 <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>

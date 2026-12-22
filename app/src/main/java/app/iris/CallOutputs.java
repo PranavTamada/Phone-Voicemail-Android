@@ -63,6 +63,7 @@ final class CallOutputs {
         }
         if(Calls.service==service){
             service.mail.changed();
+            service.proximity.update();
             if(Calls.screen!=null)Calls.screen.audioChanged();
         }
     }

@@ -22,6 +22,8 @@ abstract class MailControl {
     void controls(Phone phone,LinearLayout panel){}
     void render(){
         revision++;
+        // Starting or ending voicemail changes who may turn the screen off.
+        calls.proximity.update();
         Phone screen=Calls.screen;
         if(screen!=null && Calls.service==calls && !screen.isFinishing())screen.refresh();
     }

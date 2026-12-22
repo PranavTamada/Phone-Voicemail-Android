@@ -346,6 +346,67 @@ public class IrisViews {
         assertFalse(CallPlan.eligible(Calls.current));
         assertEquals(0,line.answered);
     }
+    static CallOutputs.Option output(int route){return CallOutputs.legacy(route);}
+    static boolean dark(){
+        android.os.PowerManager.WakeLock lock=ShadowPowerManager.getLatestWakeLock();
+        return lock!=null && lock.isHeld();
+    }
+    static void state(Line line,int state){line.state=state;Calls.service.update(false);}
+    static void route(int route){
+        Calls.service.outputs.active=output(route);
+        Calls.service.outputs.changed();
+    }
+    @Test public void proximityOnlyAtTheEar(){
+        android.os.PowerManager power=RuntimeEnvironment.getApplication().getSystemService(android.os.PowerManager.class);
+        Shadows.shadowOf(power).setIsWakeLockLevelSupported(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,true);
+        int ear=android.telecom.CallAudioState.ROUTE_EARPIECE;
+        Line line=incoming();
+        Calls service=Calls.service;
+        route(ear);assertFalse("ringing",dark());
+        state(line,Call.STATE_SELECT_PHONE_ACCOUNT);assertFalse("choosing a SIM",dark());
+        state(line,Call.STATE_DIALING);assertTrue(dark());
+        state(line,Call.STATE_ACTIVE);assertTrue(dark());
+        state(line,Call.STATE_HOLDING);assertTrue(dark());
+        for(int other:new int[]{android.telecom.CallAudioState.ROUTE_SPEAKER,
+            android.telecom.CallAudioState.ROUTE_BLUETOOTH,android.telecom.CallAudioState.ROUTE_WIRED_HEADSET}){
+            route(other);assertFalse("route "+other,dark());
+            route(ear);assertTrue(dark());
+        }
+        service.outputs.active=null;service.outputs.changed();assertFalse("unknown output",dark());
+        route(ear);assertTrue(dark());
+        state(line,Call.STATE_RINGING);assertFalse(dark());
+        state(line,Call.STATE_ACTIVE);assertTrue(dark());
+        service.onCallRemoved(Calls.current);assertFalse("ended",dark());
+        line=incoming();state(line,Call.STATE_ACTIVE);route(ear);assertTrue(dark());
+        Calls.service.onDestroy();assertFalse("service closed",dark());
+    }
+    @Test public void proximityNeedsHardwareSupport(){
+        android.os.PowerManager power=RuntimeEnvironment.getApplication().getSystemService(android.os.PowerManager.class);
+        Shadows.shadowOf(power).setIsWakeLockLevelSupported(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,false);
+        ShadowPowerManager.reset();
+        Line line=incoming();
+        state(line,Call.STATE_ACTIVE);route(android.telecom.CallAudioState.ROUTE_EARPIECE);
+        assertFalse(dark());
+    }
+    @Test public void proximityNeverDuringVoicemail(){
+        android.os.PowerManager power=RuntimeEnvironment.getApplication().getSystemService(android.os.PowerManager.class);
+        Shadows.shadowOf(power).setIsWakeLockLevelSupported(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,true);
+        Line line=incoming();
+        Calls service=Calls.service;
+        state(line,Call.STATE_ACTIVE);route(android.telecom.CallAudioState.ROUTE_EARPIECE);
+        assertTrue(dark());
+        app.iris.domain.Catalog.Greeting greeting=new app.iris.domain.Catalog.Greeting();
+        greeting.audio="fixture";
+        ActiveMail flow=new ActiveMail((Voicemail)service.mail,new CallPlan(service,Calls.current),
+            new app.iris.domain.Session.Choice(greeting,""),null,null,null);
+        ReflectionHelpers.setField(service.mail,"active",flow);
+        service.mail.render();
+        assertTrue(service.mail.owns(Calls.current));assertFalse(dark());
+        service.outputs.changed();assertFalse(dark());
+        // Takeover ends ownership without a Telecom callback.
+        ((Voicemail)service.mail).complete(flow);
+        assertTrue(dark());
+    }
     @Test public void cannotClaimOrdinaryOrForeignCall(){
         Line line=incoming();
         assertFalse(Calls.service.answerForMail(Calls.current));
