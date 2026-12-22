@@ -59,7 +59,7 @@ uv run --python 3.12 tools/test_iris_trial.py -v
 uv run --python 3.12 tools/iris_trial.py check
 ```
 
-Keep the original build/debug.jks for compatible updates. Never distribute it. The build outputs are build/Iris.apk and build/Iris-Device.apk. The 0.31 delivery includes identical versioned copies, the Android source archive and a separate Windows Device kit. Omitting -Device builds only the ordinary app. A fresh checkout generates a local test key. View tests render synthetic previews under build. No install or real call is part of these commands.
+Keep the original build/debug.jks for compatible updates. Never distribute it. The build outputs are build/Iris.apk and build/Iris-Device.apk. The 0.31 delivery includes identical versioned copies, the Android source archive and a separate Windows Device kit. Omitting -Device builds only the ordinary app. The build stops if the key is missing. Restore your backup, or pass -NewKey once on a fresh checkout. A new key cannot update apps signed with the old one. View tests render synthetic previews under build. No install or real call is part of these commands.
 
 ## Project guide
 

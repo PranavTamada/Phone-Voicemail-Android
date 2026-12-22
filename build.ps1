@@ -1,4 +1,4 @@
-param([switch]$Device)
+param([switch]$Device,[switch]$NewKey)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $sdk=if($env:ANDROID_HOME){$env:ANDROID_HOME}else{"$env:LOCALAPPDATA\Android\Sdk"}
@@ -10,9 +10,16 @@ function Invoke-Checked($exe){ & $exe @args; if($LASTEXITCODE){throw "$exe faile
 $src="app/src/main"
 $qr="build/zxing-core-3.5.3.jar"
 New-Item -ItemType Directory build -Force|Out-Null
+# Android only updates an installed app when the signing key matches. Never replace a key silently.
+$key='build/debug.jks'
+$hasKey=Test-Path -LiteralPath $key
+if($NewKey -and $hasKey){throw "$key already exists. It was not changed. Run build.ps1 without -NewKey."}
+if(!$NewKey -and !$hasKey){
+    throw "Signing key $key is missing. Restore your backup to keep updating installed copies of Iris. Use -NewKey only for a first build: apps signed with a new key cannot update existing installations."
+}
+if($NewKey){Invoke-Checked keytool -genkeypair -keystore $key -storepass android -keypass android -alias iris -dname "CN=Iris Test" -keyalg RSA -validity 10000}
 if(!(Test-Path $qr)){Invoke-WebRequest 'https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar' -OutFile $qr}
 if((Get-FileHash $qr).Hash -ne '8D8064C1636FDAEF7189DD9055C7D59950A8940A12F2293956446EC3C109FD82'){throw 'Unexpected ZXing archive'}
-if(!(Test-Path build/debug.jks)){Invoke-Checked keytool -genkeypair -keystore build/debug.jks -storepass android -keypass android -alias iris -dname "CN=Iris Test" -keyalg RSA -validity 10000}
 
 function Build-IrisPackage([bool]$device) {
     $b="build/"+[guid]::NewGuid()
