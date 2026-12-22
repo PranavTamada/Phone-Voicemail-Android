@@ -208,6 +208,26 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
     }
     @Override public long total(){return session.state()==RECORDING_REPLY?0:session.choice().durationMs;}
     @Override public void saveNow(){if(canSave())trial.saveNow();}
+    /**
+     * Answer or Decline, however late. Declining ends voicemail and the call. Answering hands the call over,
+     * unmuted only once voicemail has let go of the audio.
+     */
+    boolean ownerChose(boolean answering){
+        if(finishing || remote || cancelled)return true;
+        if(!answering){abort("Ordinary answer or decline selected");return true;}
+        if(takingOver)return true;
+        if(trial!=null){takeOver();return true;}
+        cancelled=true;visible=false;finishing=true;
+        control.main.removeCallbacks(poll);
+        session.send(token,plan.session,END,new Session.Access());
+        try{if(muteRequested)service.setMuted(priorMute);}
+        catch(RuntimeException failure){phone.toast("Unmute the call manually");}
+        if(awake!=null && awake.isHeld())awake.release();
+        permit.end("Ordinary answer or decline selected");
+        checks.test.step(TrialReport.Step.CANCELLED);
+        control.complete(this);
+        return true;
+    }
     /** A second call is ringing. Keep the verified part of a reply, then end this call. */
     void anotherCall(){
         if(cancelled || finishing || remote || takingOver || second)return;

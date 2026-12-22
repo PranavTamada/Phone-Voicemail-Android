@@ -41,3 +41,19 @@ The 0.26 handset denial was reported by the owner. The 0.27 terminal report is a
 - [ ] Inspect light and dark themes, font scaling, TalkBack, hardware back gestures and frame pacing.
 - [ ] Only in a separately authorized research environment, independently measure caller delivery, actual downlink, muted owner, room leakage, echo, clipping before and after the beep, quiet starts, noise, long pauses and disconnect ordering. Use agreed first and last words. Never log identifying information.
 - [ ] Validate capture release before owner speech, private monitoring route loss and maximum duration independently during supervised takeover testing. Automated pickup and locked operation remain disabled.
+
+## 0.34 automatic voicemail
+
+PC tests with stand-ins. Not proven on a real call.
+
+| Case | Expected |
+| --- | --- |
+| Off (default) | Rings |
+| 10, 15, 20, 25 s, unknown value | Answers at the chosen time, unknown means 20 |
+| Answer or Decline before the time | The owner's choice, no voicemail |
+| Answer or Decline after voicemail asked to answer | The owner's choice; answering releases voicemail unmuted |
+| Caller hangs up | Nothing happens |
+| Second call, before or after the claim | Voicemail gives way |
+| Locked screen | Answers |
+| Session ended, setting turned off, app lock on | Rings |
+| Greeting without recording notice, or no library | Rings |

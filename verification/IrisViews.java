@@ -26,13 +26,15 @@ public class IrisViews {
     @Implements(Call.class)
     public static class Line {
         int state=Call.STATE_RINGING,answered,rejected,disconnected;
+        /** Telecom has been asked to answer and has not done it yet. */
+        boolean slow;
         Call.Details details;
         @Implementation protected Call.Details getDetails(){return details;}
         @Implementation protected int getState(){return state;}
         @Implementation protected Call getParent(){return null;}
         @Implementation protected java.util.List<Call> getChildren(){return java.util.Collections.emptyList();}
         @Implementation protected java.util.List<Call> getConferenceableCalls(){return java.util.Collections.emptyList();}
-        @Implementation protected void answer(int video){answered++;state=Call.STATE_ACTIVE;}
+        @Implementation protected void answer(int video){answered++;if(!slow)state=Call.STATE_ACTIVE;}
         @Implementation protected void reject(boolean message,String text){rejected++;state=Call.STATE_DISCONNECTED;}
         @Implementation protected void disconnect(){disconnected++;state=Call.STATE_DISCONNECTED;}
         PhoneAccountHandle picked;boolean defaulted;
@@ -1018,6 +1020,227 @@ public class IrisViews {
             assertFalse(Calls.service.answerForMail(Calls.current));
             assertSame(SessionPermit.Stage.READY,test.session.stage);
             assertNull(test.permit());
+        }finally{UsbTrial.live=null;}
+    }
+    /** One ringing call with automatic voicemail on. Library work waits until the test says so. */
+    private static final class Unanswered implements AutoCloseable {
+        final java.util.concurrent.CountDownLatch library=new java.util.concurrent.CountDownLatch(1);
+        final Lender lender=new Lender();
+        final UsbTrial test;
+        Line line;Calls service;Call call;Voicemail owner;
+        Unanswered(Integer delay){
+            test=ready(lender);
+            android.content.SharedPreferences.Editor edit=phone().getSharedPreferences("iris",0).edit();
+            if(delay!=null)edit.putBoolean("autoAnswer",true).putInt("autoAnswerDelay",delay);
+            edit.commit();
+            MailStore.IO.execute(()->{
+                try{library.await();}catch(InterruptedException stopped){Thread.currentThread().interrupt();}
+            });
+        }
+        Unanswered ring(){
+            line=incoming();service=Calls.service;call=Calls.current;headset(service);
+            owner=(Voicemail)service.mail;
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            return this;
+        }
+        void wait(int ms){Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms));}
+        CallPlan pending(){return ReflectionHelpers.getField(owner,"pending");}
+        /** Delivers the library's answer the way the worker would. */
+        void deliver(Session.Choice choice){
+            CallPlan plan=pending();
+            assertNotNull(plan);
+            DeviceChecks checks=new DeviceChecks(service,call);
+            assertTrue(owner.authorize(checks,plan,choice));
+            owner.validated(ReflectionHelpers.getField(owner,"quiet"),plan,choice,null,checks);
+        }
+        /** Nothing picked the call up, and it is still the owner's to answer. */
+        void rings(){
+            assertEquals(0,line.answered);assertEquals(0,line.rejected);assertEquals(0,line.disconnected);
+            assertEquals(Call.STATE_RINGING,line.state);
+            assertNull(pending());assertFalse(owner.owns(call));
+        }
+        @Override public void close()throws Exception{
+            library.countDown();flush();UsbTrial.live=null;
+        }
+    }
+    @Test public void automaticVoicemailIsOffUntilChosen()throws Exception{
+        try(Unanswered u=new Unanswered(null).ring()){
+            u.wait(60000);
+            u.rings();
+        }
+    }
+    @Test public void automaticVoicemailWaitsForTheChosenDelay()throws Exception{
+        for(int[] delay:new int[][]{{10,10},{15,15},{20,20},{25,25},{7,20}}){
+            try(Unanswered u=new Unanswered(delay[0]).ring()){
+                u.wait(delay[1]*1000-500);
+                u.rings();
+                u.wait(500);
+                assertNotNull("after "+delay[1],u.pending());
+                assertEquals(0,u.line.answered);
+                u.deliver(greeting());
+                assertEquals(1,u.line.answered);
+                assertTrue(u.owner.owns(u.call));
+                u.owner.cancel();
+                u.service.onCallRemoved(u.call);
+                assertTrue(u.test.ready());assertEquals(0,u.lender.held);
+            }
+        }
+    }
+    @Test public void automaticVoicemailAnswersALockedPhone()throws Exception{
+        Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.app.KeyguardManager.class)).setIsDeviceLocked(true);
+        try(Unanswered u=new Unanswered(10).ring()){
+            u.wait(10000);
+            u.deliver(greeting());
+            assertEquals(1,u.line.answered);
+        }
+    }
+    @Test public void ownerAndCallerBeatTheTimer()throws Exception{
+        for(String how:new String[]{"answer","decline","hangup","second","off","session","applock","tap"}){
+            try(Unanswered u=new Unanswered(10).ring()){
+                u.wait(9999);
+                Call target=u.call;
+                if(how.equals("answer"))u.service.respond(target,true,null);
+                if(how.equals("decline"))u.service.respond(target,false,null);
+                if(how.equals("hangup")){u.line.state=Call.STATE_DISCONNECTED;u.service.onCallRemoved(target);}
+                if(how.equals("second")){
+                    Call second=Shadow.newInstanceOf(Call.class);
+                    Line waiting=Shadow.extract(second);waiting.details=u.line.details;
+                    u.service.onCallAdded(second);
+                    u.wait(30000);
+                    assertEquals(0,waiting.answered);
+                }
+                if(how.equals("off"))phone().getSharedPreferences("iris",0).edit().putBoolean("autoAnswer",false).commit();
+                if(how.equals("session"))u.test.session.end("Android session connection was lost");
+                if(how.equals("applock"))phone().getSharedPreferences("iris",0).edit().putBoolean("privateLock",true).commit();
+                if(how.equals("tap")){
+                    // Send, then cancel: the owner wants this one to ring.
+                    u.owner.request((CallScreen)ReflectionHelpers.getField(u.owner,"quiet"),target,true);
+                    if(u.pending()!=null)u.owner.request((CallScreen)ReflectionHelpers.getField(u.owner,"quiet"),target,true);
+                    phone().getSharedPreferences("iris",0).edit().putBoolean("privateLock",false).commit();
+                }
+                u.wait(30000);
+                assertNull(how,u.pending());assertFalse(how,u.owner.owns(target));
+                assertEquals(how,how.equals("answer")?1:0,u.line.answered);
+                assertEquals(how,0,u.line.disconnected);
+            }finally{phone().getSharedPreferences("iris",0).edit().clear().commit();}
+        }
+    }
+    @Test public void answerAtTheLastMomentTakesTheCall()throws Exception{
+        for(boolean requested:new boolean[]{false,true}){
+            try(Unanswered u=new Unanswered(10).ring()){
+                u.line.slow=true;
+                u.wait(10000);
+                // Before and after voicemail has asked Telecom to answer.
+                if(requested)u.deliver(greeting());
+                u.service.respond(u.call,true,null);
+                assertEquals(requested?2:1,u.line.answered);
+                assertEquals(0,u.line.disconnected);
+                assertFalse(u.owner.owns(u.call));assertNull(u.pending());
+                u.line.state=Call.STATE_ACTIVE;
+                u.owner.changed();u.wait(10000);
+                assertEquals(0,u.line.disconnected);
+                assertTrue(u.test.ready());assertEquals(0,u.lender.held);
+            }
+        }
+    }
+    @Test public void answerWhileTheRouteIsCheckedKeepsTheCall()throws Exception{
+        try(Unanswered u=new Unanswered(10).ring()){
+            u.wait(10000);u.deliver(greeting());
+            u.wait(100);
+            assertEquals(Call.STATE_ACTIVE,u.line.state);
+            u.service.respond(u.call,true,null);
+            assertEquals(1,u.line.answered);assertEquals(0,u.line.disconnected);
+            assertFalse(u.owner.owns(u.call));
+            u.wait(10000);
+            assertEquals(0,u.line.disconnected);assertTrue(u.test.ready());
+        }
+    }
+    @Test public void declineAtTheLastMomentEndsTheCall()throws Exception{
+        try(Unanswered u=new Unanswered(10).ring()){
+            u.line.slow=true;
+            u.wait(10000);u.deliver(greeting());
+            u.service.respond(u.call,false,null);
+            assertEquals(1,u.line.answered);
+            assertTrue(u.line.disconnected>0);
+            assertFalse(u.owner.owns(u.call));
+            assertTrue(u.test.ready());assertEquals(0,u.lender.held);
+        }
+    }
+    @Test public void secondCallAtTheLastMomentWins()throws Exception{
+        try(Unanswered u=new Unanswered(10).ring()){
+            u.line.slow=true;
+            u.wait(10000);u.deliver(greeting());
+            Call second=Shadow.newInstanceOf(Call.class);
+            Line waiting=Shadow.extract(second);waiting.details=u.line.details;
+            u.service.onCallAdded(second);
+            assertEquals(1,u.line.disconnected);
+            u.wait(30000);
+            assertEquals(0,waiting.answered);assertEquals(0,waiting.rejected);
+            assertEquals(Call.STATE_RINGING,waiting.state);
+        }
+    }
+    @Test public void automaticVoicemailNeedsADisclosedGreeting()throws Exception{
+        try(Unanswered u=new Unanswered(10).ring()){
+            u.wait(10000);
+            app.iris.domain.Catalog.Greeting g=new app.iris.domain.Catalog.Greeting();
+            g.audio="fixture";
+            u.deliver(new Session.Choice(g,""));
+            u.rings();
+        }
+    }
+    @Test public void missingGreetingLeavesTheCallRinging()throws Exception{
+        try(Unanswered u=new Unanswered(10).ring()){
+            u.wait(10000);
+            // The real library work runs. There is no greeting, and no Keystore to open one with.
+            u.library.countDown();flush();flush();
+            u.rings();
+            assertTrue(u.test.ready());
+        }
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void voicemailPageGuidesAndSetsAutomaticAnswer()throws Exception{
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            flush();
+            Main m=host.get();
+            assertTrue(java.util.Arrays.asList(VoicemailScreens.permissions(m))
+                .contains(android.Manifest.permission.READ_PHONE_NUMBERS));
+            phone();
+            Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(
+                android.Manifest.permission.CALL_PHONE,android.Manifest.permission.POST_NOTIFICATIONS);
+            assertEquals(0,VoicemailScreens.permissions(m).length);
+            m.mail.lock.open=true;m.mail.ready=true;m.mail.failed=false;m.tab=0;m.render();
+            View root=m.getWindow().getDecorView();
+            assertNotNull(find(root,"Create a greeting"));
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            snapshot(root,"voicemail-card");
+            assertNotNull(find(root,"Voicemail session"));
+            assertNotNull(find(root,"Automatic voicemail · Off\nNot proven on a real call"));
+            assertFalse(m.prefs.getBoolean("autoAnswer",false));
+            click(root,"Automatic voicemail");
+            AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();
+            dialog.getListView().performItemClick(null,3,3);
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(m.prefs.getBoolean("autoAnswer",false));
+            assertEquals(20,m.prefs.getInt("autoAnswerDelay",0));
+            assertNotNull(find(m.getWindow().getDecorView(),"Automatic voicemail · After 20 seconds\nNot proven on a real call"));
+        }
+    }
+    @Test public void readySessionSheetLetsTheScreenSleep()throws Exception{
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            flush();
+            Main m=host.get();m.mail.ready=true;m.mail.failed=false;
+            phone();
+            UsbTrial test=new UsbTrial();test.ticket="123456";test.attach(m);
+            test.session=new SessionPermit(UsbTrial.now());
+            UsbTrial.live=test;
+            VoicemailScreens.opened(m);
+            AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();
+            int keep=WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+            assertTrue((dialog.getWindow().getAttributes().flags & keep)!=0);
+            assertTrue(test.session.approve(UsbTrial.now()));
+            assertTrue(test.session.check(new Lender(),UsbTrial.now()));
+            advance(1100);
+            assertEquals(0,dialog.getWindow().getAttributes().flags & keep);
         }finally{UsbTrial.live=null;}
     }
     @Test public void redactedTimeline()throws Exception{

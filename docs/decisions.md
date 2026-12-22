@@ -14,7 +14,9 @@ What does not change:
 * The route is instrumentation started over ADB, with shell permissions borrowed only for the step that needs them. No root, Shizuku, exploit, accessibility service, loudspeaker, call forwarding or cloud.
 * A caller is recorded only after a greeting that says so, followed by the beep. Never a normal conversation, never the room microphone.
 * Emergency, conference, VoIP, hidden and blocked callers are never answered automatically.
-* Automatic answer is off by default and is built only after manual voicemail has passed on a real call.
+* Automatic answer is off by default. In 0.33 it was to be built only after manual voicemail passed on a real call. The owner overrode that for 0.34: it is built, labelled **Not proven on a real call**, and left off.
+* Automatic answer keeps its choice in preferences, not the library, so the 0.33 code rebuilt as version code 35 can still read every message and greeting.
+* Automatic answer does not run while app lock is on. The lock cannot be asked for on an unanswered call, so the phone rings.
 
 The open question from 0.32 about interrupted voicemail is answered for **one case only**: when a second call arrives, Iris saves the verified part marked Incomplete, ends the first call and lets the second ring. Nothing is saved if mute, source, route, permission or disclosure was in doubt. Take over and other interruptions keep today's behavior.
 

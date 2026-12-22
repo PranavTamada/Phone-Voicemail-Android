@@ -139,6 +139,9 @@ final class SafeReasons {
             case "Audio stopped · writeError":
             case "Audio stopped · writeFailed":
             case "Audio stopped · zeroWrites":
+            case "Automatic voicemail does not run while app lock is on":
+            case "Automatic voicemail needs a greeting that explains recording":
+            case "Automatic voicemail was turned off":
             case "Available with reply":
             case "Battery too low or unavailable":
             case "Beep completed":

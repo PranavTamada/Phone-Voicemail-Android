@@ -10,6 +10,8 @@ if($LASTEXITCODE){throw 'Host test compilation failed'}
 if($LASTEXITCODE){throw 'Host tests failed'}
 & java -ea -cp build/tests app.iris.SessionPermitTest
 if($LASTEXITCODE){throw 'Voicemail session checks failed'}
+& java -ea -cp build/tests app.iris.tests.AutoAnswerTest
+if($LASTEXITCODE){throw 'Automatic voicemail checks failed'}
 & java -ea -cp build/tests app.iris.tests.NoiseTest
 if($LASTEXITCODE){throw 'Speech detection checks failed'}
 & java -ea -cp build/tests app.iris.data.RecoveryTest

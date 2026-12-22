@@ -78,7 +78,4 @@ The PC script now names a missing phone permission before it launches anything, 
 
 Device observation on the same phone after granting the permission: the session reached Ready, showed the Voicemail ready notice and stayed ready with the screen off while on USB. No call was made. No greeting exists yet.
 
-Still open in the app:
-
-* Phone setup does not request `READ_PHONE_NUMBERS`.
-* A session sheet opened before Ready keeps the screen on until it is closed.
+Both gaps found that night, the missing permission request in Phone setup and the sheet that kept the screen on, are fixed in 0.34.

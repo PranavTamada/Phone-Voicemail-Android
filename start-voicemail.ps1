@@ -14,7 +14,8 @@ param(
     [int]$WaitSeconds = 180
 )
 
-$Version = '33'
+# 34 is the current build. 35 is 0.33 rebuilt as a fallback, and 33 is what it replaced.
+$Versions = @('33', '34', '35')
 $Package = 'app.iris.device'
 
 # Every message here is fixed text. Phone output is never echoed, except a refused install.
@@ -117,8 +118,8 @@ function Show-State([string]$State) {
 function Start-Session {
     if (-not (Test-Installed)) { Stop-Here 'Iris Device is not installed on this phone. Run: .\start-voicemail.ps1 install' }
     $details = Invoke-Phone shell "dumpsys package $Package | grep versionCode="
-    if ($details -notmatch "versionCode=$Version(\D|$)") {
-        Stop-Here "This script is for Iris version code $Version. Run: .\start-voicemail.ps1 install"
+    if ($details -notmatch "versionCode=($($Versions -join '|'))(\D|$)") {
+        Stop-Here "This script is for Iris version codes $($Versions -join ', '). Run: .\start-voicemail.ps1 install"
     }
     $dialer = Invoke-Phone shell 'telecom get-default-dialer 2>/dev/null'
     if ($dialer -match '^[\w.]+$' -and $dialer -ne $Package) {

@@ -48,7 +48,7 @@ final class TestPanel {
         }
     }
     static String diagnostics(DeviceChecks checks,UsbTrial test){
-        StringBuilder out=new StringBuilder("Iris Device 0.33 · API ").append(Build.VERSION.SDK_INT);
+        StringBuilder out=new StringBuilder("Iris Device 0.34 · API ").append(Build.VERSION.SDK_INT);
         try{
             out.append("\nDefault dialer · ").append(yes(checks.dialer()));
             out.append("\nPhone state / numbers · ").append(yes(checks.granted(Manifest.permission.READ_PHONE_STATE)))
@@ -61,6 +61,9 @@ final class TestPanel {
             SessionPermit s=test==null?null:test.session;
             CallPermit p=test==null?null:test.permit();
             boolean live=test!=null && test.ready();
+            out.append("\nAutomatic voicemail · ").append(checks.context.getSharedPreferences("iris",0).getBoolean("autoAnswer",false)?
+                "On · "+app.iris.domain.AutoAnswer.delay(checks.context.getSharedPreferences("iris",0).getInt("autoAnswerDelay",0))+" s":"Off")
+                .append(" · Not proven on a real call");
             out.append("\nSession · ").append(s==null?"Inactive":s.stage.name());
             out.append("\nReady for the next call · ").append(yes(live));
             if(s!=null)out.append("\nCalls handled this session · ").append(s.calls);
@@ -155,6 +158,9 @@ final class TestPanel {
         if(test!=UsbTrial.live){dialog.dismiss();return;}
         state.setText(status(test));report.setText(detail());
         if(test!=null && test.session.stage==ENDED)dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText("Close");
+        // Only setting up needs the screen. A ready session works with it off.
+        if(test!=null && test.session.stage!=APPROVAL && test.session.stage!=CHECKING)
+            dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if(approve!=null)approve.setVisibility(test.session.stage==APPROVAL?View.VISIBLE:View.GONE);
         handler.removeCallbacks(tick);handler.postDelayed(tick,1000);
     }

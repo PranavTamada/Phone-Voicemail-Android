@@ -18,6 +18,25 @@ final class Voicemail extends MailControl {
     private boolean busy;
     private long expires;
     private ActiveMail active;
+    /** The ringing call that automatic voicemail is waiting on, and whether the open request is automatic. */
+    private Call armed;
+    private boolean automatic;
+    private PowerManager.WakeLock waiting;
+    private String unavailable="";
+    private final Runnable fire=this::answerUnanswered;
+    /** Automatic answering needs no screen. Messages go to whichever call screen is open. */
+    private final CallScreen quiet=new CallScreen(){
+        public void toast(String message){if(Calls.screen!=null)Calls.screen.toast(message);}
+        public void finish(){}
+        public boolean isFinishing(){return false;}
+        public void refresh(){}
+        public void audioChanged(){}
+        public void renameCaller(String key,String name){}
+        public boolean ready(){return true;}
+        public void keepOn(boolean on){}
+        public void explain(String title,String message){toast(message);}
+        public CancellationSignal unlock(Runnable done,Runnable failed){failed.run();return new CancellationSignal();}
+    };
     private final Runnable watchOffer=new Runnable(){
         @Override public void run(){
             if(pending==null)return;
@@ -81,9 +100,39 @@ final class Voicemail extends MailControl {
             running.step(TrialReport.Step.CANCELLED);
         }
     }
+    private boolean setting(String key){return calls.getSharedPreferences("iris",0).getBoolean(key,false);}
+    private int delay(){return AutoAnswer.delay(calls.getSharedPreferences("iris",0).getInt("autoAnswerDelay",0));}
+    /** Starts the owner's wait for one ringing call. Every check is made again when it ends. */
+    private void arm(Call c){
+        disarm();
+        if(!setting("autoAnswer"))return;
+        armed=c;
+        long wait=delay()*1000L;
+        // Ringing does not promise a running processor, and the wait must end on time.
+        waiting=calls.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"iris:auto-answer");
+        waiting.setReferenceCounted(false);
+        waiting.acquire(wait+5000);
+        main.postDelayed(fire,wait);
+    }
+    private void disarm(){
+        main.removeCallbacks(fire);armed=null;
+        if(waiting!=null && waiting.isHeld())waiting.release();
+        waiting=null;
+    }
+    private void answerUnanswered(){
+        Call c=armed;
+        disarm();
+        try{
+            if(c==null || c!=fresh || pending!=null || active!=null || !ready() || !setting("autoAnswer") ||
+                calls.active.size()!=1 || Calls.current!=c || c.getState()!=Call.STATE_RINGING)return;
+            if(setting("privateLock")){reason("Automatic voicemail does not run while app lock is on");return;}
+            begin(quiet,c,true);
+        }catch(RuntimeException denied){clearRequest("Could not verify phone access");}
+    }
     @Override void added(Call c){
         if(c==fresh && calls.active.size()==1)return;
-        fresh=null;preview=null;resolving=false;
+        disarm();
+        fresh=null;preview=null;resolving=false;unavailable="";
         // A second call saves what was verified, ends the first and is left to ring.
         if(active!=null){active.anotherCall();return;}
         if(pending!=null)clearRequest("Another call arrived");
@@ -92,6 +141,7 @@ final class Voicemail extends MailControl {
         fresh=c;
         if(ready()){
             note(TrialReport.Step.RINGING);
+            arm(c);
             main.post(()->preview(c));
         }else if(calls.getSharedPreferences("iris",0).getBoolean("voicemailSessionUsed",false)){
             SessionNotice.off(calls);
@@ -104,14 +154,17 @@ final class Voicemail extends MailControl {
         resolving=true;
         MailStore.IO.execute(()->{
             Session.Choice choice=null;
+            String why="";
             try{choice=plan.resolve(calls,MailStore.storage(calls),new DeviceChecks(calls,c),false);}
+            catch(CallPlan.Unavailable refused){why=refused.getMessage();}
             catch(Exception ignored){/* A tap rechecks the actual caller, permissions and audio. */}
             Session.Choice result=choice;
+            String refusal=why;
             main.post(()->{
                 if(c!=fresh)return;
                 resolving=false;
-                if(pending==null && result!=null && plan.sameCaller(calls)){
-                    preview=result;render();
+                if(pending==null && plan.sameCaller(calls)){
+                    preview=result;unavailable=refusal;render();
                 }
             });
         });
@@ -119,11 +172,16 @@ final class Voicemail extends MailControl {
     @Override void normal(Call c){
         // Answering the second call must not disturb the first one while it is being saved.
         if(active!=null && active.plan.call!=c)return;
-        fresh=null;
+        fresh=null;disarm();
         if(pending!=null)clearRequest("");
         closeCall("Ordinary answer or decline selected");
     }
+    /** Answer or Decline on a call that voicemail has already claimed. The owner wins. */
+    @Override boolean ownerChose(Call call,boolean answering){
+        return owns(call) && active.ownerChose(answering);
+    }
     @Override void removed(Call c){
+        if(c==armed)disarm();
         if(c==fresh)fresh=null;
         if(owns(c)){active.disconnected();return;}
         if(pending!=null && pending.call==c)clearRequest("");
@@ -131,14 +189,14 @@ final class Voicemail extends MailControl {
     }
     @Override void changed(){
         if(fresh!=null && (fresh.getState()!=Call.STATE_RINGING || calls.active.size()!=1 || Calls.group(fresh))){
-            fresh=null;
+            fresh=null;disarm();
             if(pending==null)closeCall("Ringing call changed");
         }
         if(active!=null){active.check();return;}
         if(pending!=null && (pending.call!=fresh || !pending.current(calls)))clearRequest("Call changed");
     }
     @Override void shutdown(){
-        fresh=null;clearRequest("");
+        fresh=null;disarm();clearRequest("");
         if(active!=null){if(!active.remote)active.abort("Phone service closed");}
         else closeCall("Phone service closed");
     }
@@ -153,13 +211,17 @@ final class Voicemail extends MailControl {
     }
     @Override String note(){
         if(fresh==null || busy || !ready())return "";
-        if(preview==null)return "Send plays your greeting.";
-        return preview.replies?"Send plays your greeting and records a reply with consent.":"Greeting only · no reply recording";
+        if(preview==null)return unavailable.isEmpty()?"Send plays your greeting.":unavailable;
+        String manual=preview.replies?"Send plays your greeting and records a reply with consent.":"Greeting only · no reply recording";
+        if(armed!=fresh)return manual;
+        return manual+"\n"+(preview.replies && !setting("privateLock")?
+            "Iris answers after "+delay()+" seconds. Not proven on a real call.":
+            "Iris will not answer by itself. "+(preview.replies?"App lock is on.":"The greeting does not explain recording."));
     }
     private void clearRequest(String why){
         main.removeCallbacks(timeout);main.removeCallbacks(watchOffer);
         if(unlock!=null){unlock.cancel();unlock=null;}
-        pending=null;busy=false;render();
+        pending=null;busy=false;automatic=false;render();
         if(!why.isEmpty()){
             reason(why);
             closeCall(why);
@@ -171,7 +233,14 @@ final class Voicemail extends MailControl {
         if(active!=null || target!=fresh){
             phone.toast("Only a new, single incoming SIM call is eligible");return;
         }
-        if(busy){clearRequest("Cancelled during checks");return;}
+        if(busy){disarm();clearRequest("Cancelled during checks");return;}
+        // The owner's own tap replaces the wait. A swipe only does so when it means voicemail.
+        if(explicitTap || setting("declineToMail"))disarm();
+        begin(phone,target,false,explicitTap);
+    }
+    private void begin(CallScreen phone,Call target,boolean auto){begin(phone,target,auto,false);}
+    /** One path for the button and for automatic voicemail, with the same checks and permission probe. */
+    private void begin(CallScreen phone,Call target,boolean auto,boolean explicitTap){
         if(!CallPlan.eligible(target)){
             reason("Caller identity, SIM or call type is not eligible");
             phone.toast("Caller identity, SIM or call type is not eligible");return;
@@ -183,7 +252,7 @@ final class Voicemail extends MailControl {
                 reason(missing);
                 phone.toast(missing);return;
             }
-            if(!explicitTap && !calls.getSharedPreferences("iris",0).getBoolean("declineToMail",false))return;
+            if(!auto && !explicitTap && !setting("declineToMail"))return;
             if(pending!=null)return;
             if(DeviceChecks.endpoint(calls.outputs)==0){
                 reason("A confirmed earpiece or headset is required");
@@ -191,9 +260,9 @@ final class Voicemail extends MailControl {
             }
             CallPlan plan=new CallPlan(calls,target);
             note(TrialReport.Step.VALIDATING);
-            pending=plan;busy=true;expires=SystemClock.elapsedRealtime()+20000;
+            pending=plan;busy=true;automatic=auto;expires=SystemClock.elapsedRealtime()+20000;
             main.postDelayed(timeout,20000);main.postDelayed(watchOffer,300);render();
-            if(calls.getSharedPreferences("iris",0).getBoolean("privateLock",false))authenticate(phone,plan);
+            if(!auto && setting("privateLock"))authenticate(phone,plan);
             else prepare(phone,plan);
         }catch(RuntimeException denied){clearRequest("Could not verify phone access");}
     }
@@ -208,11 +277,13 @@ final class Voicemail extends MailControl {
     private void prepare(CallScreen phone,CallPlan plan){
         if(!plan.current(calls)){clearRequest("Call changed");return;}
         busy=true;render();
+        boolean auto=automatic;
         MailStore.IO.execute(()->{
             try{
                 DeviceChecks checks=new DeviceChecks(calls,plan.call);
                 Vault vault=MailStore.storage(calls);
                 Session.Choice choice=plan.resolve(calls,vault,checks,true);
+                if(auto && !choice.replies)throw new CallPlan.Unavailable(NO_DISCLOSURE);
                 if(!authorize(checks,plan,choice))throw new CallPlan.Unavailable("Session access changed. Call keeps ringing.");
                 main.post(()->{
                     if(pending!=plan)return;
@@ -228,6 +299,7 @@ final class Voicemail extends MailControl {
             }
         });
     }
+    private static final String NO_DISCLOSURE="Automatic voicemail needs a greeting that explains recording";
     /** A fresh permit for this call, with both permissions borrowed once and given back. */
     boolean authorize(DeviceChecks checks,CallPlan plan,Session.Choice choice){
         UsbTrial running=checks.test;
@@ -254,6 +326,8 @@ final class Voicemail extends MailControl {
             !choice.audio.equals(preview.audio) || choice.replies!=preview.replies)){
             clearRequest("Greeting changed before pickup");return;
         }
+        if(automatic && !choice.replies){clearRequest(NO_DISCLOSURE);return;}
+        if(automatic && (!setting("autoAnswer") || setting("privateLock"))){clearRequest("Automatic voicemail was turned off");return;}
         Session.Access a=checks.access(choice.replies,call.getState()==Call.STATE_RINGING,false);
         if(!Pickup.canClaim(a,choice.replies,plan.current(calls),plan.account.equals(call.getDetails().getAccountHandle()),
             plan.route.equals(calls.outputs.active.id),true)){clearRequest("Call or audio access changed");return;}

@@ -2,7 +2,7 @@
 
 Iris Device answers a call you choose, plays your greeting and records a reply after a beep. It runs on your own phone, on normal SIM calls, with no Internet.
 
-**Status: not yet proven on a real call with the 0.33 code.** See [live results](live-results.md). Until a call works on your phone, do not rely on it.
+**Status: not yet proven on a real call with the 0.33 or 0.34 code.** See [live results](live-results.md). Until a call works on your phone, do not rely on it.
 
 ## What you need
 
@@ -26,7 +26,8 @@ powershell -ExecutionPolicy Bypass -File .\start-voicemail.ps1 install
 The script updates in place and keeps your data. If Android refuses the update, stop and send the message it shows. Do not uninstall to force it.
 
 4. Open Iris Device, follow Phone setup and make it the phone app.
-5. In Voicemail → Greetings, create a greeting that says the message will be recorded after the tone. Set it as default.
+5. Allow every permission that Phone setup or the Voicemail page asks for.
+6. In Voicemail → Greetings, create a greeting that says the message will be recorded after the tone. Set it as default.
 
 ## Moving greetings and messages from ordinary Iris
 
@@ -48,11 +49,19 @@ powershell -ExecutionPolicy Bypass -File .\start-voicemail.ps1
 * The button only appears while voicemail is ready. If it is not there, the call rings as usual.
 * **Answer** always wins. During a voicemail you can tap **Take over** to talk to the caller. Recording stops before your microphone opens.
 * If a second person calls during a reply, the first reply is saved as *Incomplete*, that call ends and the second one rings. During the greeting nothing is saved.
-* Calls are never sent to voicemail by themselves. Automatic answer is not built yet.
+* Calls are not sent to voicemail by themselves unless you turn on **Automatic voicemail**. See below.
 * Hidden, emergency, conference, internet and blocked callers are not eligible.
 * The sound goes through the earpiece, a wired headset or Bluetooth. Never the loudspeaker.
 
 The Voicemail page shows **Voicemail ready** or **Voicemail off**. A quiet notification shows the same. If the session dies, the ready notice disappears within a few minutes.
+
+## Automatic voicemail
+
+**Not proven on a real call.** Off until you turn it on. In Voicemail → **Automatic voicemail** choose 10, 15, 20 or 25 seconds. If you do not answer in that time, Iris answers, plays the right greeting, beeps and records.
+
+It answers only while voicemail is ready, only for an eligible caller, and only with a greeting that explains recording. Otherwise the phone just rings. It does not run while app lock is on. Answer, Decline and a second call always win. **Send to voicemail** and **Take over** work as before.
+
+Your carrier may send an unanswered call to its own voicemail first. If it does, choose a shorter delay.
 
 ## After a restart
 

@@ -78,6 +78,7 @@ public class Calls extends InCallService {
     }
     private final Set<Call> handled=Collections.newSetFromMap(new IdentityHashMap<>());
     void respond(Call target,boolean answer,String sms){
+        if(target!=null && current==target && mail.owns(target)){respondOverVoicemail(target,answer,sms);return;}
         if(target==null || current!=target || target.getState()!=Call.STATE_RINGING || !handled.add(target))return;
         mail.normal(target);
         try{
@@ -85,6 +86,21 @@ public class Calls extends InCallService {
             else target.reject(sms!=null,sms);
         }catch(RuntimeException failure){
             handled.remove(target);
+            if(screen!=null)screen.toast("Call control unavailable");
+        }
+    }
+    /** The owner's Answer or Decline beats voicemail, even after voicemail asked Telecom to answer. */
+    private void respondOverVoicemail(Call target,boolean answer,String sms){
+        boolean ringing=target.getState()==Call.STATE_RINGING;
+        if(!mail.ownerChose(target,answer))return;
+        try{
+            if(answer){if(ringing)target.answer(VideoProfile.STATE_AUDIO_ONLY);}
+            else{
+                if(ringing && sms!=null)target.reject(true,sms);
+                // An answer may already be on its way, and reject does nothing to an answered call.
+                target.disconnect();
+            }
+        }catch(RuntimeException failure){
             if(screen!=null)screen.toast("Call control unavailable");
         }
     }

@@ -271,6 +271,12 @@ public class Phone extends Base implements CallScreen {
         GradientDrawable surface=glass(17);surface.setStroke(1,ui.border);panel.setBackground(surface);
         if(ring){
             if(flow.owns(shown)){
+                // Voicemail has asked to answer. Answer and Decline stay until the call is connected.
+                final Call claimed=shown;
+                LinearLayout owner=box(true);
+                TextView no=button("Decline",()->{if(shown==claimed)answer(false);});no.setTextColor(danger());
+                TextView yes=button("Answer",()->{if(shown==claimed)answer(true);});styleButton(yes,ui.hue,true);
+                add(owner,no,0,48,1);gap(owner,8);add(owner,yes,0,48,1);put(body,owner,48);
                 put(body,button("Cancel voicemail",flow::cancel),48);
                 return;
             }

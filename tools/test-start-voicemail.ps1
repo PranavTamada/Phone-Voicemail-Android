@@ -72,6 +72,10 @@ try {
     Check ($exit -eq 1 -and $asked -notmatch 'am instrument') 'needs the app'
     $out = Run start @{ version = '32' } '2800'
     Check ($exit -eq 1 -and $asked -notmatch 'am instrument') 'needs the matching version'
+    foreach ($code in '34', '35') {
+        $out = Run start @{ version = $code } '2800', '2801', '2803'
+        Check ($exit -eq 0 -and $out -match 'You can unplug now') "starts version code $code"
+    }
     $out = Run start @{ dialer = 'com.example.dialer' } '2800'
     Check ($exit -eq 1 -and $asked -notmatch 'am instrument') 'needs the phone role'
     $out = Run start $null '2806'

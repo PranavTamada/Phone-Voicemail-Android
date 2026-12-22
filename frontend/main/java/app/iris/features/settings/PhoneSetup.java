@@ -119,13 +119,15 @@ final class PhoneSetup {
                 if(!m.isDialer())note("No calling permissions are needed to organize or preview greetings. You can set up calls later.");
                 else if(permissions.length==0)note("The ordinary permissions for calling are in place. Check call alerts in your summary.");
                 else{
-                    note("Allow outgoing calls and call alerts for features you use. You can decline and continue.");
+                    note(Voicemail.device()?"Allow calls, call alerts, phone state, phone numbers and the microphone. Voicemail needs all of them.":
+                        "Allow outgoing calls and call alerts for features you use. You can decline and continue.");
                     action("Review call permissions",()->{
                         String[] current=permissions();
                         if(current.length>0)m.requestPermissions(current,PERMISSIONS);else render();
                     });
                 }
-                note("Microphone access is requested when you choose to record a greeting. Contacts and calendar access are optional.");
+                note(Voicemail.device()?"Contacts and calendar access are optional.":
+                    "Microphone access is requested when you choose to record a greeting. Contacts and calendar access are optional.");
                 break;
             case 3:case 6:check(request);break;
             case 4:greetings();break;
@@ -138,6 +140,7 @@ final class PhoneSetup {
             if(m.checkSelfPermission(Manifest.permission.CALL_PHONE)!=0)missing.add(Manifest.permission.CALL_PHONE);
             if(Build.VERSION.SDK_INT>=33 && m.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=0)
                 missing.add(Manifest.permission.POST_NOTIFICATIONS);
+            for(String name:VoicemailScreens.permissions(m))if(!missing.contains(name))missing.add(name);
         }
         return missing.toArray(new String[0]);
     }
@@ -155,7 +158,9 @@ final class PhoneSetup {
             action("Review authorization requirements",()->PhoneChecks.requirements(m));
         }
         action("Phone diagnostics",m.checks::show);
-        if(step==6)note("Iris never answers automatically. Your carrier’s handling of unanswered calls stays unchanged.");
+        if(step==6)note(VoicemailScreens.setupNote()+" Your carrier’s handling of unanswered calls stays unchanged.");
+        if(step==6 && Voicemail.device() && m.mail.ready && !m.mail.data.greetings.containsKey(m.mail.data.fallback))
+            note("No default greeting yet. Voicemail cannot answer until you choose one.");
     }
     private boolean library(){
         if(m.mail.ready)return true;

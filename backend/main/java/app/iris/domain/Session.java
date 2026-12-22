@@ -73,7 +73,11 @@ public final class Session {
                 break;
             case PREPARING_VOICEMAIL: if(e==Event.CONNECT) return a.ringing?ANSWERING:CANCELLED; break;
             case ANSWERING: if(e==Event.ACTIVE) return !a.ringing?VERIFYING_AUDIO:FAILED; break;
-            case VERIFYING_AUDIO: if(e==Event.VERIFIED) return PLAYING_GREETING; break;
+            case VERIFYING_AUDIO:
+                if(e==Event.VERIFIED) return PLAYING_GREETING;
+                // The owner may answer while the muted route is still being checked.
+                if(e==Event.TAKE_OVER) return TAKING_OVER;
+                break;
             case PLAYING_GREETING:
                 if(e==Event.GREETED) return frozen.replies?PLAYING_BEEP:COMPLETED;
                 if(e==Event.TAKE_OVER) return TAKING_OVER;

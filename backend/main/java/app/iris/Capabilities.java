@@ -28,7 +28,7 @@ final class Capabilities {
     String localFailure="",trialFailure="",cleanup="No temporary access used",defaultAudio;
     boolean canCall,phoneState,mic;
     long capacity;
-    static final String VERSION="0.33";
+    static final String VERSION="0.34";
     String problem="",defaultStatus="Library unavailable",processing="",devices="";
     final String checked=java.time.Instant.now().toString();
     private void platform(Context context){

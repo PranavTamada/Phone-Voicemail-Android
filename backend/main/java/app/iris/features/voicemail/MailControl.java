@@ -25,6 +25,8 @@ abstract class MailControl {
     void changed(){}
     void removed(Call call){}
     void normal(Call call){}
+    /** True when voicemail held this call and has now given it to the owner's choice. */
+    boolean ownerChose(Call call,boolean answering){return false;}
     void cancel(){}
     void shutdown(){cancel();}
     boolean owns(Call call){return false;}

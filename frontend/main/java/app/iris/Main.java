@@ -245,7 +245,7 @@ public class Main extends Pages {
         TextView forward=button("+10 s",()->skip[0].accept(10000));forward.setContentDescription("Forward 10 seconds");
         add(jumps,back,0,48,1);gap(jumps,8);add(jumps,forward,0,48,1);
         if(callable(m)){
-            gap(jumps,8);add(jumps,button("Call",()->{dial=m.id;open(2);}),0,48,1);
+            gap(jumps,8);TextView callBack=button("Call",()->{dial=m.id;open(2);});callBack.setContentDescription("Call back");add(jumps,callBack,0,48,1);
             gap(jumps,8);add(jumps,button("Text",()->message(m.id)),0,48,1);
         }
         put(card,jumps,48);gap(card,12);
@@ -508,6 +508,7 @@ public class Main extends Pages {
     public void onRequestPermissionsResult(int req,String[] perms,int[] results){
         super.onRequestPermissionsResult(req,perms,results);
         if(req==PhoneSetup.PERMISSIONS){guide.resume();return;}
+        if(req==VoicemailScreens.PERMISSIONS){render();return;}
         if(req==87){mail.lock.returned=mail.settings::diagnostics;mail.lock.deliver();return;}
         if(req==84){
             if(results.length>0&&results[0]==0)mail.update(c->c.calendar=true,mail.settings::show);
