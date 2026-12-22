@@ -10,6 +10,8 @@ if($LASTEXITCODE){throw 'Host test compilation failed'}
 if($LASTEXITCODE){throw 'Host tests failed'}
 & java -ea -cp build/tests app.iris.TrialPermitTest
 if($LASTEXITCODE){throw 'Instrumentation lifecycle checks failed'}
+& java -ea -cp build/tests app.iris.tests.NoiseTest
+if($LASTEXITCODE){throw 'Speech detection checks failed'}
 & java -Xmx32m -ea -cp build/tests app.iris.tests.LongAudio
 if($LASTEXITCODE){throw 'Streaming regression tests failed'}
 & java -ea -cp build/tests app.iris.tests.ProviderTest
