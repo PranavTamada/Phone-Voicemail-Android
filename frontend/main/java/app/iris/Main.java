@@ -149,7 +149,7 @@ public class Main extends Pages {
             View dot=new View(this);dot.setBackground(bg(1,read(m)?0:V));add(row,dot,7,7,0);gap(row,8);
             add(row,avatar(m.id,17,26),46,46,0);gap(row,12);
             LinearLayout info=box(false);put(info,text(name(m.id),17,INK,true),25);
-            put(info,text(source(m)+(summaryAvailable(m)?"  ·  "+m.body:""),14,SUB,false),23);add(row,info,0,-2,1);gap(row,8);
+            put(info,text((read(m)?"":"New · ")+source(m)+(summaryAvailable(m)?"  ·  "+m.body:""),14,SUB,false),23);add(row,info,0,-2,1);gap(row,8);
             LinearLayout meta=box(false);
             for(String s:new String[]{stamp(m),time(m.duration)}){
                 TextView t=mono(s,12,SUB);t.setGravity(Gravity.END|16);put(meta,t,22);
@@ -237,6 +237,17 @@ public class Main extends Pages {
         LinearLayout stamps=box(true);TextView elapsed=mono("0:00",12,INK);add(stamps,elapsed,0,19,1);
         TextView total=mono(time(m.duration),12,SUB);add(stamps,total,-2,19,0);put(track,stamps,19);
         add(controls,track,0,-2,1);put(card,controls,72);
+        // The player below fills this in: milliseconds back or forward from where it is.
+        java.util.function.IntConsumer[] skip={ms->{}};
+        LinearLayout jumps=box(true);
+        TextView back=button("−10 s",()->skip[0].accept(-10000));back.setContentDescription("Back 10 seconds");
+        TextView forward=button("+10 s",()->skip[0].accept(10000));forward.setContentDescription("Forward 10 seconds");
+        add(jumps,back,0,48,1);gap(jumps,8);add(jumps,forward,0,48,1);
+        if(callable(m)){
+            gap(jumps,8);add(jumps,button("Call",()->{dial=m.id;open(2);}),0,48,1);
+            gap(jumps,8);add(jumps,button("Text",()->message(m.id)),0,48,1);
+        }
+        put(card,jumps,48);gap(card,12);
         LinearLayout actions=box(true);
         class Flag extends View {
             final Paint p=new Paint(3);final Path path=new Path();float fill=saved(m)?1:0;
@@ -263,7 +274,11 @@ public class Main extends Pages {
         click(remove,()->removeMessage(m));add(actions,remove,48,48,0);gap(card,12);put(card,actions,48);
         card.setTag("player");put(page,card,-2);enter(card);fx.sweep(card,ui.hue);
         AudioGlyph glyph=new AudioGlyph(this);toggle.addView(glyph);
-        if(m.local!=null){localPlayer(m,toggle,glyph,(VoiceTrack)seek,elapsed,total);return;}
+        if(m.local!=null){localPlayer(m,toggle,glyph,(VoiceTrack)seek,elapsed,total,skip);return;}
+        skip[0]=ms->{
+            MediaPlayer playing=mail.playback.player;
+            if(playing!=null)playing.seekTo(Math.max(0,Math.min(playing.getDuration(),playing.getCurrentPosition()+ms)));
+        };
         Runnable icons=()->{((VoiceTrack)seek).playing=mail.playback.player!=null&&mail.playback.player.isPlaying();seek.invalidate();toggle.setContentDescription(mail.playback.player!=null&&mail.playback.player.isPlaying()?"Pause voicemail":"Play voicemail");glyph.setPlaying(mail.playback.player!=null&&mail.playback.player.isPlaying());};
         icons.run();
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
@@ -294,7 +309,7 @@ public class Main extends Pages {
             },icons));
         });
     }
-    void localPlayer(InboxItem m,View toggle,AudioGlyph glyph,VoiceTrack seek,TextView elapsed,TextView remaining){
+    void localPlayer(InboxItem m,View toggle,AudioGlyph glyph,VoiceTrack seek,TextView elapsed,TextView remaining,java.util.function.IntConsumer[] skip){
         PcmPlayer pcm=mail.playback.pcm;
         class Controls implements PcmPlayer.Listener,SeekBar.OnSeekBarChangeListener {
             long at;
@@ -328,8 +343,13 @@ public class Main extends Pages {
                 }
             }
             public void onStopTrackingTouch(SeekBar s){if(running)play();}
+            void jump(int ms){
+                at=Math.max(0,Math.min(m.local.duration,at+ms));
+                seek.setProgress((int)(1000L*at/Math.max(1,m.local.duration)));elapsed.setText(time(at/1000));
+                if(running)play();
+            }
         }
-        Controls controls=new Controls();controls.icons(false);seek.setOnSeekBarChangeListener(controls);
+        Controls controls=new Controls();controls.icons(false);seek.setOnSeekBarChangeListener(controls);skip[0]=controls::jump;
         click(toggle,()->{if(controls.running)pcm.stop();else controls.play();});
     }
     void options(InboxItem m){
@@ -349,6 +369,11 @@ public class Main extends Pages {
             });put(menu,option,52);
         }
         dlg.show();
+    }
+    /** Opens the texting app with the number filled in. Nothing is written or sent. */
+    void message(String number){
+        try{startActivity(new Intent(Intent.ACTION_SENDTO,Uri.fromParts("smsto",number,null)));}
+        catch(Exception e){toast("No texting app available");}
     }
     void removeMessage(InboxItem m){
         if(m.local!=null){mail.inbox.trash(Collections.singleton(m.local.id));return;}

@@ -118,7 +118,7 @@ final class Runner {
             saveGuard();evidence.phase("saving");
             PcmFile.Item saved=writer.finish(retained);
             Catalog.Message msg=new Catalog.Message();
-            msg.contact=choice.contact;msg.label=incomplete?"Voicemail · Incomplete":"Voicemail";
+            msg.contact=choice.contact;msg.label=incomplete||limited?"Voicemail · Incomplete":"Voicemail";
             msg.duration=saved.millis;msg.audio=saved.id;
             try{saveGuard();}catch(Exception failure){vault.discard(msg.audio);throw failure;}
             vault.publish(library,msg);

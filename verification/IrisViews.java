@@ -151,6 +151,23 @@ public class IrisViews {
             assertEquals(caller,m.selected.id);
             assertNotNull(find(m.page,"Play voicemail"));
             snapshot(m.stage,"Iris-Inbox");
+            InboxItem open=m.selected;
+            android.widget.SeekBar bar=(android.widget.SeekBar)seekBar(m.page);
+            click(m.page,"+10 s");assertEquals(1000,bar.getProgress());
+            click(m.page,"−10 s");assertEquals(0,bar.getProgress());
+            if(m.callable(open)){
+                click(m.page,"Text");
+                android.content.Intent text=Shadows.shadowOf(m).getNextStartedActivity();
+                assertEquals(android.content.Intent.ACTION_SENDTO,text.getAction());
+                assertEquals("smsto",text.getData().getScheme());
+                assertNotNull(find(m.page,"Call"));
+            }else assertNull(find(m.page,"Text"));
+            // One message is always open, so a second row shows how a closed, unplayed one reads.
+            InboxItem closed=new InboxItem("lsecond",open.id,open.body,open.date,null,open.duration);
+            closed.local=open.local;
+            m.messages.add(closed);m.render();
+            assertNotNull(find(m.page,"New · Voicemail"));
+            m.messages.remove(closed);m.render();
             byte[] audio=mail.vault.audio(m.selected.local.audio);
             String greeting=mail.data.greetings.get(key).audio;
             try(app.iris.data.PcmFile.Source src=mail.vault.source(greeting)){
@@ -634,6 +651,14 @@ public class IrisViews {
         Calls.service.respond(Calls.current,false,null);
         Calls.service.respond(Calls.current,true,null);
         assertEquals(1,line.rejected);assertEquals(0,line.answered);
+    }
+    static View seekBar(View root){
+        if(root instanceof android.widget.SeekBar)return root;
+        if(root instanceof android.view.ViewGroup){
+            android.view.ViewGroup group=(android.view.ViewGroup)root;
+            for(int i=0;i<group.getChildCount();i++){View found=seekBar(group.getChildAt(i));if(found!=null)return found;}
+        }
+        return null;
     }
     static View find(View root,String label){
         if(label.contentEquals(root.getContentDescription()==null?"":root.getContentDescription()))return root;

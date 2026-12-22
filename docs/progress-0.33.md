@@ -14,9 +14,12 @@ Read this first when continuing the work. Branch: `iris-0.33`, started from `94a
 
 * Phase 4, the part that needs no phone: one session serves many calls, a fresh permit per call, screen off and locked, second call saved as Incomplete, status line and notification, button hidden unless ready, [start-voicemail.ps1](../start-voicemail.ps1), [personal voicemail](personal-voicemail.md).
 
+* Phase 5: back and forward 10 seconds, Call and Text from the open message, "New" on unplayed rows, "Incomplete" for cut-off replies. Speed was already remembered, and export already asks first.
+* Transcripts: **skipped**. Android's on-device recognizer is a separate app. Whether it takes our audio, works without Internet and leaves no plain copy can only be established on the phone, so nothing was built on an assumption.
+
 ## Next
 
-* Phase 5: inbox. Then Phase 6 and 7.
+* Phase 6 (Google Phone features), then Phase 7 (UI clean-up).
 * Automatic answer (Phase 4 item 6), after manual voicemail passes on a real call.
 
 ## Waiting for a phone test
