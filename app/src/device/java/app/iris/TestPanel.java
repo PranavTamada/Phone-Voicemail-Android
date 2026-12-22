@@ -61,7 +61,7 @@ final class TestPanel {
         }
     }
     static String diagnostics(DeviceChecks checks,UsbTrial test){
-        StringBuilder out=new StringBuilder("Iris Device 0.31 · API ").append(Build.VERSION.SDK_INT);
+        StringBuilder out=new StringBuilder("Iris Device 0.32 · API ").append(Build.VERSION.SDK_INT);
         try{
             out.append("\nDefault dialer · ").append(yes(checks.dialer()));
             out.append("\nPhone state / numbers · ").append(yes(checks.granted(Manifest.permission.READ_PHONE_STATE)))

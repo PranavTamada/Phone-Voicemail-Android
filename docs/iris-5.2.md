@@ -1,6 +1,6 @@
-# Iris 0.31 • Device test guide
+# Iris 0.32 • Device test guide
 
-**0.31 physical validation pending.** The owner reported successful 0.28 no-call permission probes and release on realme RMX3750 with Android 15. The earlier Bluetooth call was in 5.1. A fresh Device run is required for every attempt. Ordinary Iris has no standalone SIM audio access. See [platform feasibility](standalone-authorization.md).
+**0.32 physical validation pending.** The owner reported successful 0.28 no-call permission probes and release on realme RMX3750 with Android 15. The earlier Bluetooth call was in 5.1. A fresh Device run is required for every attempt. Ordinary Iris has no standalone SIM audio access. See [platform feasibility](standalone-authorization.md).
 
 This optional laboratory procedure requires a computer. Do not use it as ordinary onboarding on a primary financial phone. See [banking risks](banking-compatibility.md). The [ordinary phone checks](device-compatibility.md) need no debugging or external device and make no claim about live audio.
 
@@ -17,8 +17,8 @@ uv run --python 3.12 iris_trial.py doctor
 ```
 
 * **check** reads the local APK, validates ZIP entries, checks device code and compares the SHA-256 sidecar. It does not use ADB. Compare the digest with the verification report from a trusted copy.
-* **install** is optional for an already updated phone. It asks for INSTALL, verifies USB identity and idle evidence again and uses an in-place update. Stop on signature mismatch. Do not uninstall, clear data or force a downgrade. Only app.iris.device can update the earlier 0.28, 0.29 or 0.30 Device installation in place. The ordinary app has a separate package.
-* **doctor** checks the installed version code 31, registration, dialer role and package flags. The runner compares the installed base APK SHA-256 with the kit when readable. A mismatch blocks launch. An unconfirmed Android process report alone is inconclusive. The independent Iris session report must say idle before launch. A previous test marked ended can still be finishing. Close the test and wait until idle before reconnecting.
+* **install** is optional for an already updated phone. It asks for INSTALL, verifies USB identity and idle evidence again and uses an in-place update. Stop on signature mismatch. Do not uninstall, clear data or force a downgrade. Only app.iris.device can update the earlier 0.28, 0.29, 0.30 or 0.31 Device installation in place. The ordinary app has a separate package.
+* **doctor** checks the installed version code 32, registration, dialer role and package flags. The runner compares the installed base APK SHA-256 with the kit when readable. A mismatch blocks launch. An unconfirmed Android process report alone is inconclusive. The independent Iris session report must say idle before launch. A previous test marked ended can still be finishing. Close the test and wait until idle before reconnecting.
 * If needed append `--adb 'D:\Downloads\platform-tools-latest-windows\platform-tools\adb.exe'` to a USB command. The script never changes roles, developer settings or permission grants.
 
 Opening Iris Device from the launcher may show Phone setup. Complete it once or skip it. It never starts instrumentation or an incoming call. Open **Iris Device → Status → Settings → Voicemail controls → Advanced · Device test access**. On **Device readiness**, use **Run readiness check** for local checks. Check ordinary phone, recording and notification access and the default phone role. Stop if required access is missing. The ordinary role and app-level permission flags cannot establish test authorization.

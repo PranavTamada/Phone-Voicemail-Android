@@ -35,7 +35,7 @@ function Build-IrisPackage([bool]$device) {
         $xml=Get-Content -Raw -Encoding UTF8 -LiteralPath $manifest
         $xml=$xml.Replace('package="app.iris"','package="app.iris.device"').Replace('android:name=".','android:name="app.iris.')
         $xml=$xml.Replace('app.iris.vcards','app.iris.device.vcards').Replace('android:label="Iris"','android:label="Iris Device"')
-        $xml=$xml.Replace('minSdkVersion="29"','minSdkVersion="34"').Replace('versionName="0.31"','versionName="0.31-device"')
+        $xml=$xml.Replace('minSdkVersion="29"','minSdkVersion="34"').Replace('versionName="0.32"','versionName="0.32-device"')
         $extra='<uses-permission android:name="android.permission.MODIFY_PHONE_STATE"/><uses-permission android:name="android.permission.CAPTURE_AUDIO_OUTPUT"/><uses-permission android:name="android.permission.READ_PHONE_NUMBERS"/>'
         $xml=$xml.Replace('<queries>',"$extra<queries>")
         $xml=$xml.Replace('<application ', '<instrumentation android:name="app.iris.UsbTrial" android:targetPackage="app.iris.device" android:label="Iris one-call test"/><application ')

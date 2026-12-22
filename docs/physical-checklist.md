@@ -1,10 +1,10 @@
-# Physical acceptance checklist • Iris 0.31
+# Physical acceptance checklist • Iris 0.32
 
 All items below are pending. Begin with the [phone-only guide](device-compatibility.md). Only a separately approved Device test uses the [Windows steps](iris-5.2.md). Record only the build, OS level, route class, timing, reason and pass or fail. Never send caller details, codes or private audio. Use another explicitly authorized session for every independent call. Never test emergency lines.
 
 ## Phone-only acceptance on realme RMX3750, Android 15, India
 
-1. Keep Developer Options, USB and wireless debugging off. Use only a trusted copy of **Iris-0.31.apk** for ordinary use. Compare its SHA-256 with the [verified release record](verification.md). Respect any Android installation block. Use an in-place update only for the matching package and signer. Do not remove the existing Device app to install ordinary Iris.
+1. Keep Developer Options, USB and wireless debugging off. Use only a trusted copy of **build/Iris.apk** (version 0.32) for ordinary use. Compare its SHA-256 with the [verified release record](verification.md). Respect any Android installation block. Use an in-place update only for the matching package and signer. Do not remove the existing Device app to install ordinary Iris.
 2. Follow the [launcher guide](device-compatibility.md). Skip the role initially if testing the library only. No pairing, external device or developer command is involved. Avoid financial apps entirely during these tests.
 3. Open **Status → Settings → Phone diagnostics**. Select Check compatibility, then Review authorization requirements. Expect the SIM restriction and no active provider. Do not request a live call from a tester to check this.
 4. Create or import a neutral greeting, review disclosure and set the default. Run Check greeting. Select Test greeting playback, check the output and tap Play. Listen to the beginning and end. Check microphone denial still permits import and playback.
@@ -28,10 +28,19 @@ All items below are pending. Begin with the [phone-only guide](device-compatibil
 - [ ] On a disposable test library, check a long local import, seeking, export, backup and restore to an empty library. Simulate limited resources only on a dedicated test device. Never clear the original phone or fill its disk.
 - [ ] Restart and reboot between sessions. Confirm role and audio devices are queried again and a stale report never authorizes an attempt.
 
+## New in 0.32
+
+Use ordinary Iris as the default phone app. Call a person who has agreed to help. Never test an emergency number.
+
+- [ ] **Proximity.** Make an ordinary call on the earpiece. Cover the sensor: the screen turns off. Uncover it: the screen returns. Switch to speaker, then Bluetooth: covering the sensor leaves the screen on. End the call while covered: the screen works normally afterwards. An incoming call that is still ringing must not turn the screen off.
+- [ ] **Both SIMs.** Set Android to ask for a SIM on every call and start a call from another app. Iris shows both SIMs. Call once with each and check the number the other person sees. Rotate the phone while the picker is open. Cancel once: the call ends. Confirm Android's default SIM setting has not changed.
+- [ ] **Earpiece playback.** Disconnect every headset and open an inbox message. Choose the earpiece: sound comes only from the earpiece. Check that the loudspeaker is not offered. Connect a headset during playback: sound stays on the earpiece or stops. Let a call arrive during playback: playback stops. Nothing may ever come from the loudspeaker. If the phone refuses the earpiece, Iris shows an error and plays nothing.
+- [ ] **Existing library.** Update in place over 0.31. Earlier greetings, messages and rules still open. No damaged-message notice should appear for a healthy library.
+
 ## Device build without a call
 
-- [ ] Back up the encrypted library. Confirm an in-place update from 0.30 Device with existing messages and greetings intact.
-- [ ] Check APK digest, package app.iris.device, version code 31, registered instrumentation and idle handset report. Confirm ordinary dialer access and notifications. No setup command should grant permissions or change settings.
+- [ ] Back up the encrypted library. Confirm an in-place update from 0.30 or 0.31 Device with existing messages and greetings intact.
+- [ ] Check APK digest, package app.iris.device, version code 32, registered instrumentation and idle handset report. Confirm ordinary dialer access and notifications. No setup command should grant permissions or change settings.
 - [ ] Set a safe neutral default. Preview a saved contact, an unsaved number, an unassigned time and the intended SIM. Confirm private assignments cannot win for a different caller.
 - [ ] Run local readiness, then the PC preflight. Verify a matching six-digit code, owner approval, stable unplug, probes and release. Expect DONE after this no-call check. No call should be armed.
 - [ ] Copy the two protected reports. Check UTC stage and failure information. Confirm absence of numbers, codes, names, SIM identifiers, routes by name and audio.

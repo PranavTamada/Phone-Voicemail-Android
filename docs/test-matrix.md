@@ -28,7 +28,7 @@ The host demonstration creates a synthetic greeting, schedules a matching contac
 
 ## Later physical-device checklist
 
-The 0.26 handset denial was reported by the owner. The 0.27 terminal report is analyzed in [the diagnosis](0.27-root-cause.md). The owner reported successful 0.28 no-call preflight. No physical steps were run for 0.31. Follow the [device checklist](physical-checklist.md). Obtain separate authorization and participant consent before device or live-call testing. Use only the [authorized device procedure](iris-5.2.md) for physical tests.
+The 0.26 handset denial was reported by the owner. The 0.27 terminal report is analyzed in [the diagnosis](0.27-root-cause.md). The owner reported successful 0.28 no-call preflight. No physical steps were run for 0.31 or 0.32. Follow the [device checklist](physical-checklist.md). Obtain separate authorization and participant consent before device or live-call testing. Use only the [authorized device procedure](iris-5.2.md) for physical tests.
 
 - [ ] Verify install identity and upgrade safety with a disposable synthetic library. Test Android 10, 14, 15, 16 and 17 across several manufacturers.
 - [ ] Exercise default phone selection, ordinary inbound and outbound calls, actual answer and rejection, missed calls, SMS rejection, hold, swap, merge, DTMF and dual-SIM account changes. Exercise emergency exclusions only with controlled simulated inputs.

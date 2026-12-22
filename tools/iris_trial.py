@@ -143,7 +143,7 @@ class Phone:
             if stopped == "1":
                 return
         if state == "unconfirmed":
-            raise Blocked("No Iris 0.31 status reply. Check installation and open Iris Device while idle.")
+            raise Blocked("No Iris 0.32 status reply. Check installation and open Iris Device while idle.")
         raise Blocked("Cannot restart Iris Device. Current handset state is " + state + ".")
 
     def installed(self):
@@ -196,8 +196,8 @@ class Phone:
             raise Blocked("The one-call test is not registered. Check the installed Iris Device build.")
         if role == "no":
             raise Blocked("Iris Device is not the default dialer. Setup stopped.")
-        if not version or version[1] != "31":
-            raise Blocked("Version mismatch. Use the matching 0.31 kit.")
+        if not version or version[1] != "32":
+            raise Blocked("Version mismatch. Use the matching 0.32 kit.")
 
     def install(self, path):
         check_apk(path)
@@ -250,13 +250,13 @@ class Phone:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Iris Device 0.31 USB diagnostics and one supervised call")
+    parser = argparse.ArgumentParser(description="Iris Device 0.32 USB diagnostics and one supervised call")
     parser.add_argument("command", nargs="?", default="doctor", choices=["check", "doctor", "install", "preflight", "start"])
     parser.add_argument("--adb", help="Path to Android SDK adb.exe")
     parser.add_argument("--route", choices=list(ROUTES), default="bluetooth")
     parser.add_argument("--greeting-only", action="store_true", help="No recording requested")
     args = parser.parse_args()
-    print(datetime.now(timezone.utc).isoformat(timespec="seconds"), "Iris 0.31", args.command)
+    print(datetime.now(timezone.utc).isoformat(timespec="seconds"), "Iris 0.32", args.command)
     try:
         if args.command == "check":
             check_apk(APK)

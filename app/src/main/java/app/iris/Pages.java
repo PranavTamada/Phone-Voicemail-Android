@@ -338,7 +338,7 @@ class Pages extends StatusPage {
             prefs.edit().remove("events").putLong("lastEvent",System.currentTimeMillis()).apply();toast("History cleared");
         }).show());
         prefGroup("About");
-        group=null;put(m.page,mono("IRIS   /   0.31",12,SUB),56);
+        group=null;put(m.page,mono("IRIS   /   0.32",12,SUB),56);
     }
     void tints(String s){
         LinearLayout l=box(false);pad(l,18,8);

@@ -23,7 +23,7 @@ This assessment revisits the specific change in requirements on 22 December 2026
 
 ## Supported setup and boundaries
 
-* Share **Iris-0.31.apk** only through a trusted channel. Keep protections enabled. The ordinary app supports Android 10+. Follow the [on-phone instructions](device-compatibility.md). No laptop, cable, companion, pairing, command, account or developer setting is required for its supported features.
+* Share the ordinary **Iris.apk** only through a trusted channel. Keep protections enabled. The ordinary app supports Android 10+. Follow the [on-phone instructions](device-compatibility.md). No laptop, cable, companion, pairing, command, account or developer setting is required for its supported features.
 * The welcome, optional phone role, ordinary permission review, compatibility, personalized greeting and summary are visible. No extra configuration can unlock SIM audio under the reviewed contracts, so the guide skips that optional step. The user can inspect authorization requirements on demand.
 * From Status → Settings → Phone diagnostics, check capability, check the default greeting, explicitly preview it, inspect routes and examine the current provider, last failure and release result. Keep debugging off. A successful check cannot prove call delivery.
 * **Iris Device** remains isolated on Android 14+. Its legacy experiment still requires fresh external preparation and consent for each trial. It is excluded from the supported phone-only workflow. An unplugged 5.1 test and 0.28 probes were historical user reports. No physical test was run on 0.31.

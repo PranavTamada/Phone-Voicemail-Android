@@ -1,9 +1,9 @@
-# Iris 0.31
+# Iris 0.32
 
 Iris is a Java Views Android dialer with a private voicemail library. Neither application includes simulated calls, synthetic caller audio, virtual endpoints or automatic pickup.
 
 * **Iris** (app.iris, Android 10+) provides ordinary calling, local greetings, assignments, playback, imports and encrypted storage. Cellular transmission and recording are excluded.
-* **Iris Device** (app.iris.device, Android 14+) adds one consented SIM call through device-only Android instrumentation. Read the [setup and acceptance test](docs/iris-5.2.md). A normal APK install cannot obtain the two protected system permissions. The reported 0.28 realme no-call probes succeeded and ended. Live 0.31 testing remains pending.
+* **Iris Device** (app.iris.device, Android 14+) adds one consented SIM call through device-only Android instrumentation. Read the [setup and acceptance test](docs/iris-5.2.md). A normal APK install cannot obtain the two protected system permissions. The reported 0.28 realme no-call probes succeeded and ended. Neither 0.31 nor 0.32 has been tested on a phone.
 
 Read the [0.27 failure analysis](docs/0.27-root-cause.md), [no-call preflight](docs/iris-5.2.md), [physical checklist](docs/physical-checklist.md) and [verified results](docs/verification.md). One session covers either a no-call check or a single explicitly authorized trial. No-call success never authorizes an incoming call.
 
@@ -13,7 +13,7 @@ Read the [0.27 failure analysis](docs/0.27-root-cause.md), [no-call preflight](d
 
 See the [standalone findings](docs/standalone-authorization.md), [JemRec, AfterBeep and public Iris comparison](docs/project-comparison.md), [Android 15–17 review](docs/android-api-compatibility.md), [manufacturer matrix](docs/manufacturer-matrix.md) and [authorization design](docs/authorization-architecture.md). Eligible Pixel and Galaxy owners can check independent native features in their own Phone apps.
 
-## Using 0.31 on a banking phone
+## Using 0.32 on a banking phone
 
 The [phone-only study](docs/phone-only-setup.md) reviews temporary pairing on the phone. Ordinary Iris does not require or change Developer Options, USB debugging or Wireless debugging. Keep them off. [ICICI's iMobile guidance](https://www.icici.bank.in/developer-option) explicitly addresses Developer Options. Read the [banking and UPI assessment](docs/banking-compatibility.md) and [reboot and recovery guide](docs/reboot-recovery.md). No payment app compatibility has been certified.
 
@@ -31,7 +31,7 @@ Read the [duration investigation](docs/greeting-duration.md), [preview diagnosis
 2. Open Voicemail → Greetings → New greeting. Record outside calls, import local audio or use an offline voice. Choose Play greeting, check the displayed local output, then Play. Pause, seek or change output here. This works without a phone role. Use Set as default only for a neutral clip. Confirm the recording notice or select greeting only. Use Export greeting as WAV to save an unencrypted copy in a private local folder.
 3. Select Schedules and assign a greeting to an Iris contact, group, time window or SIM. What will they hear? checks the rule table.
 4. **Device testing only.** After the [Windows runner](tools/iris_trial.py) and on-device approval have confirmed a one-call session, tap Send to voicemail while a single consenting tester calls. One deliberate tap runs validation and starts the call flow. Configure disclosure in Greetings beforehand. An access failure before pickup leaves the call ringing. Normal Answer and Decline remain available.
-5. Manage stored replies in Voicemail or under the associated contact. Export creates a separate unencrypted copy.
+5. Manage stored replies in Voicemail or under the associated contact. Playback uses a private headset. Without one, Iris offers the earpiece and never the loudspeaker. Export creates a separate unencrypted copy.
 
 Status → Settings → Voicemail controls groups the default greeting, assignments, calendar, recording policy, storage, notifications and device support. The ordinary app explains why live SIM voicemail is unavailable. On Device, leave Enable voicemail and Reply recording on for a supervised reply test. Advanced audio diagnostics checks the current device and offers Refresh and Copy Diagnostics. The report includes the model, API and UTC time. Advanced · Device test access opens the separate test panel.
 
@@ -59,10 +59,10 @@ uv run --python 3.12 tools/test_iris_trial.py -v
 uv run --python 3.12 tools/iris_trial.py check
 ```
 
-Keep the original build/debug.jks for compatible updates. Never distribute it. The build outputs are build/Iris.apk and build/Iris-Device.apk. The 0.31 delivery includes identical versioned copies, the Android source archive and a separate Windows Device kit. Omitting -Device builds only the ordinary app. The build stops if the key is missing. Restore your backup, or pass -NewKey once on a fresh checkout. A new key cannot update apps signed with the old one. View tests render synthetic previews under build. No install or real call is part of these commands.
+Keep the original build/debug.jks for compatible updates. Never distribute it. The build outputs are build/Iris.apk and build/Iris-Device.apk. Omitting -Device builds only the ordinary app. The build stops if the key is missing. Restore your backup, or pass -NewKey once on a fresh checkout. A new key cannot update apps signed with the old one. View tests render synthetic previews under build. No install or real call is part of these commands.
 
 ## Project guide
 
-Start with [AGENTS.md](AGENTS.md) and [architecture](docs/architecture.md). Read the [5.2 integration map](docs/iris-5.2.md), [voicemail engine](docs/voicemail-engine.md), [state machine](docs/state-machine.md), [audio](docs/audio-engine.md), [database and recovery](docs/database.md), [permissions](docs/permissions.md), [UI](docs/ui-guidelines.md), [validation](docs/test-matrix.md), [decisions](docs/decisions.md) and [roadmap](docs/roadmap.md).
+Start with [AGENTS.md](AGENTS.md) and [architecture](docs/architecture.md). Read the [5.2 integration map](docs/iris-5.2.md), [voicemail engine](docs/voicemail-engine.md), [state machine](docs/state-machine.md), [audio](docs/audio-engine.md), [database and recovery](docs/database.md), [permissions](docs/permissions.md), [UI](docs/ui-guidelines.md), [validation](docs/test-matrix.md), [decisions](docs/decisions.md), [dialer review](docs/dialer-review.md) and [roadmap](docs/roadmap.md).
 
 The archived test photo is a cropped and resized version of [Fronalpstock, Switzerland](https://commons.wikimedia.org/wiki/File:Fronalpstock_big.jpg) by Hannes Röst, licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). ZXing Core is distributed with its license and attribution in app assets.

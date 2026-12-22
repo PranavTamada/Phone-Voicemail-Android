@@ -17,7 +17,7 @@ class Phone(kit.Phone):
         self.devices = None
         self.holder = kit.PACKAGE
         self.instrumentation = "instrumentation:" + kit.COMPONENT + " (target=" + kit.PACKAGE + ")"
-        self.version = "31"
+        self.version = "32"
         self.reply = None
         self.states = "0\n0"
         self.active = "0"
