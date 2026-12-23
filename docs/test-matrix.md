@@ -59,6 +59,20 @@ PC tests with stand-ins for Android and the phone's shell. Not tried on a phone.
 | Nine failures in a row | Watcher ends and notifies |
 | Hang up, decline and cancel, 12 rounds | Session stays ready |
 
+## 0.35 call screens
+
+PC tests with a simulated call at 320x480, 360x640, 360x740 and 640x320 dp, up to 2x text. Not tried on a phone.
+
+| Case | Expected |
+| --- | --- |
+| Drag 72 dp or more up, down, left, right, then lift | Answer, Decline, choose a text, voicemail |
+| Short, diagonal, returned to the centre, cancelled or second finger | Nothing |
+| Drag that starts outside the circle | Nothing |
+| Voicemail not ready, or no texts for this call | Dimmed, gives the reason, the call keeps ringing |
+| Call or voicemail changes during a drag | The drag survives, the screen redraws after it |
+| TalkBack | Four actions, and a list on a double tap |
+| Dialing, connected, on hold | Seven controls in the same places, unavailable ones say why |
+
 ## 0.34 automatic voicemail
 
 PC tests with stand-ins. Automatic voicemail also worked on live calls on 23 December 2026.

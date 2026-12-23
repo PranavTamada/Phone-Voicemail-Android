@@ -266,7 +266,7 @@ final class SafeReasons {
             case "Ringing screen, route or identity changed":
             case "Screen locked or switched off":
             case "Select Iris Device as the default phone app.":
-            case "Send plays your greeting and records a reply with consent.":
+            case "Voicemail plays your greeting and records a reply with consent.":
             case "Send to voicemail":
             case "Session expired or greeting mode changed":
             case "Session unavailable":

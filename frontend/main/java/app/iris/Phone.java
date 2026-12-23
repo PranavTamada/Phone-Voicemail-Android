@@ -12,8 +12,10 @@ import java.util.List;
 
 public class Phone extends Base implements CallScreen {
     String id;
-    View instructions,portraitStage;
-    
+    CallWheel wheel;
+    /** A sheet that only makes sense while this call rings. */
+    AlertDialog ringSheet;
+    private boolean stale;
     void backdrop(){
         if(ui.black){stage.setBackgroundColor(Color.BLACK);return;}
         stage.setBackground(new android.graphics.drawable.Drawable(){
@@ -80,16 +82,48 @@ public class Phone extends Base implements CallScreen {
             if(Calls.service.mail.owns(shown))Calls.service.mail.cancel();else shown.disconnect();
         }
     }
-    public void onDestroy(){closeOutputs();closeSims();if(Calls.screen==this)Calls.screen=null;timer.removeCallbacksAndMessages(null);super.onDestroy();}
+    public void onDestroy(){closeOutputs();closeRing();closeSims();if(Calls.screen==this)Calls.screen=null;timer.removeCallbacksAndMessages(null);super.onDestroy();}
     TextView lastTitle;boolean wasRing,previousMute;
-    boolean mailGesture(){return Voicemail.ready() && prefs.getBoolean("declineToMail",false);}
-    void voicemail(boolean explicitTap){
-        if(Calls.service!=null && shown!=null && shown==Calls.current && shown.getState()==Call.STATE_RINGING)
-            Calls.service.mail.request(this,shown,explicitTap);
+    private void closeRing(){if(ringSheet!=null)ringSheet.dismiss();ringSheet=null;}
+    private boolean ringing(Call target){
+        return shown==target && target==Calls.current && Calls.service!=null && target.getState()==Call.STATE_RINGING;
+    }
+    /** The four choices for one ringing call. Each one checks that the same call is still ringing. */
+    private CallWheel wheel(MailControl flow){
+        final Call target=shown;
+        String mail=flow.label(target);
+        boolean cancel=mail.endsWith("Cancel"),text=target.getDetails().can(Call.Details.CAPABILITY_RESPOND_VIA_TEXT);
+        String noMail=!mail.isEmpty()?null:!Voicemail.device()?"This version has no voicemail for calls":
+            !Voicemail.ready()?"Voicemail is not running":"This call cannot use voicemail";
+        return new CallWheel(this,
+            new String[]{"Answer","Decline","Message",cancel?"Cancel voicemail":"Voicemail"},
+            new String[]{"Answer","Decline","Message",cancel?"Cancel voicemail":"Voicemail"},
+            new String[]{null,null,text?null:"The phone cannot send a text for this call",noMail},way->{
+                if(!ringing(target))return;
+                if(way==CallWheel.UP)answer(true);
+                else if(way==CallWheel.DOWN)answer(false);
+                else if(way==CallWheel.LEFT)message(target);
+                else flow.request(this,target);
+            },()->{if(stale){stale=false;refresh();}});
+    }
+    private void message(Call target){
+        closeRing();
+        String[] replies=QuickReplies.list(prefs);
+        ringSheet=sheet().setTitle("Decline and send SMS").setItems(replies,(d,k)->{
+            if(ringing(target))Calls.service.respond(target,false,replies[k]);
+        }).setNegativeButton("Cancel",null).create();
+        ringSheet.show();
+    }
+    /** For TalkBack, switches and keyboards, which cannot drag. */
+    void listChoices(CallWheel from){
+        closeRing();
+        String[] rows=new String[4];
+        for(int i=0;i<4;i++)rows[i]=from.why[i]==null?from.spoken[i]:from.spoken[i]+" · unavailable";
+        ringSheet=sheet().setTitle("Incoming call").setItems(rows,(d,i)->from.choose(i)).setNegativeButton("Back",null).create();
+        ringSheet.show();
     }
     void answer(boolean yes){
-        float x=ox>0?ox:stage.getWidth()/2f,y=oy>0?oy+delta:stage.getHeight()*.7f;
-        fx.bloom(yes?ui.accent():danger(),x,y,!yes);
+        fx.bloom(yes?ui.accent():danger(),stage.getWidth()/2f,stage.getHeight()*.7f,!yes);
         if(shown!=null && shown==Calls.current && Calls.service!=null)Calls.service.respond(shown,yes,null);
     }
     // A state change can rebuild the card before a decode finishes.
@@ -156,11 +190,14 @@ public class Phone extends Base implements CallScreen {
     }
     public void refresh(){
         Call c=Calls.current;
-        if(c==null || Calls.service==null){closeSims();finish();return;}
+        if(c==null || Calls.service==null){closeSims();closeRing();finish();return;}
         updateSims(c);
         MailControl flow=Calls.service.mail;
         String layout=layoutKey(c)+"|"+flow.revision,callerId=lookup(Calls.number(c));
         if(last==c.getState()&&shown==c&&layout.equals(lastLayout)&&java.util.Objects.equals(id,callerId))return;
+        if(shown!=c||c.getState()!=Call.STATE_RINGING)closeRing();
+        // Redrawing under the finger would throw the drag away. The same ringing call can wait for it.
+        else if(wheel!=null&&wheel.dragging&&wheel.isAttachedToWindow()){stale=true;return;}
         if(digitsDialog!=null&&(shown!=c||!Calls.connected(c)))digitsDialog.dismiss();
         lastLayout=layout;shown=c;last=c.getState();id=callerId;talking=last!=Call.STATE_RINGING;
         start=c.getDetails().getConnectTimeMillis();
@@ -174,11 +211,13 @@ public class Phone extends Base implements CallScreen {
         if(transition&&currentCard!=null)currentCard.getLocationInWindow(priorCard);
         int priorSize=currentCard==null?0:currentCard.getWidth();
         root.removeAllViews();timer.removeCallbacksAndMessages(null);
-        if(overlay!=null){root.getOverlay().remove(overlay);overlay=null;}tracking=false;
+        wheel=null;stale=false;
         boolean ring=!talking;wasRing=ring;
         if(ring)closeOutputs();
         audioSlot=null;
         int height=getResources().getConfiguration().screenHeightDp;
+        // A short, wide screen has no room for two rows.
+        boolean wide=getResources().getConfiguration().screenWidthDp>=560&&height<480;
         boolean compact=height<(inSession?640:710)||getResources().getConfiguration().fontScale>1.6f;
         while(stage.getChildCount()>1)stage.removeViewAt(0);
         boolean anonymous=id.equals(displayName)&&(!Rules.number(id).isEmpty()||id.matches("[+0-9 ]+"));
@@ -189,7 +228,7 @@ public class Phone extends Base implements CallScreen {
         }else bindPhoto(card);
 
         View monogram=!compact&&ring&&fx.rich()?new OrbitScene(this,card):card;
-        portraitStage=monogram;instructions=null;backdrop();
+        backdrop();
         boolean day=ui.light;
         V=ui.accent();INK=ui.ink;SUB=ui.muted;
         if(Build.VERSION.SDK_INT>=30){
@@ -197,7 +236,17 @@ public class Phone extends Base implements CallScreen {
             getWindow().getInsetsController().setSystemBarsAppearance(day?mask:0,mask);
         }else getWindow().getDecorView().setSystemUiVisibility(1792|(day?8208:0));
         
-        LinearLayout body=box(false);pad(body,16,compact?4:height<655?12:24);add(root,body,-1,0,1);
+        LinearLayout page=box(false);pad(page,16,compact?4:height<655?12:24);add(root,page,-1,0,1);
+        LinearLayout body=page;
+        if(ring){
+            // The circle keeps its own space. Long names, warnings and large text scroll above it.
+            body=box(false);
+            ScrollView above=scroll(body);above.setFillViewport(true);above.setVerticalFadingEdgeEnabled(true);
+            add(page,above,-1,0,1);
+            wheel=wheel(flow);
+            float scale=getResources().getConfiguration().fontScale;
+            add(page,wheel,-1,Math.max(Math.min(300,height*2/5),Math.round(160+36*Math.min(1.6f,scale))),0);
+        }
         LinearLayout tag=box(true);tag.setGravity(17);
         if(!compact){
             GradientDrawable badge=glass(11);
@@ -226,7 +275,7 @@ public class Phone extends Base implements CallScreen {
         }
         else{
             int side=inSession?Math.min(176,height/5):Math.min(213,height*23/100);
-            if(monogram instanceof OrbitScene)add(body,monogram,-1,Math.min(294,height*29/100),0);
+            if(monogram instanceof OrbitScene)add(body,monogram,-1,Math.min(260,height*25/100),0);
             else add(body,monogram,side,side,0);
         }
         TextView title=center(displayName,compact?29:40,INK,true);title.setLetterSpacing(-.04f);
@@ -270,59 +319,17 @@ public class Phone extends Base implements CallScreen {
         LinearLayout panel=box(false);pad(panel,8,compact?4:11);
         GradientDrawable surface=glass(17);surface.setStroke(1,ui.border);panel.setBackground(surface);
         if(ring){
-            if(flow.owns(shown)){
-                // Voicemail has asked to answer. Answer and Decline stay until the call is connected.
-                final Call claimed=shown;
-                LinearLayout owner=box(true);
-                TextView no=button("Decline",()->{if(shown==claimed)answer(false);});no.setTextColor(danger());
-                TextView yes=button("Answer",()->{if(shown==claimed)answer(true);});styleButton(yes,ui.hue,true);
-                add(owner,no,0,48,1);gap(owner,8);add(owner,yes,0,48,1);put(body,owner,48);
-                put(body,button("Cancel voicemail",flow::cancel),48);
-                return;
+            String warning=Calls.repeat?"Repeat trusted call":Calls.service.warning;
+            if(warning!=null)put(body,lines(center(warning,14,Calls.repeat?V:danger(),true)),-2);
+            // While voicemail checks or connects, its state takes the place of the explanation.
+            String mail=flow.label(shown),note=mail.endsWith("Cancel")?mail.replace(" · Cancel","")+"…":flow.note();
+            if(!note.isEmpty()){
+                TextView text=lines(center(note,14,INK,false));
+                text.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                put(body,text,-2);
             }
-            if(Calls.service!=null){
-                String warning=Calls.repeat?"Repeat trusted call":Calls.service.warning;
-                if(warning!=null)put(body,center(warning,14,Calls.repeat?V:danger(),true),25);
-                if(shown.getDetails().can(Call.Details.CAPABILITY_RESPOND_VIA_TEXT)){
-                    Call target=shown;
-                    put(body,button("Decline with SMS",()->{
-                        String[] replies=QuickReplies.list(prefs);
-                        sheet().setTitle("Decline and send SMS").setItems(replies,(d,k)->{
-                            if(target==Calls.current&&target.getState()==Call.STATE_RINGING){if(Calls.service!=null)Calls.service.respond(target,false,replies[k]);}
-                        }).setNegativeButton("Cancel",null).show();
-                    }),48);
-                }
-            }
-            LinearLayout answers=box(true);
-            final Call ringingCall=shown;
-            TextView reject=button("Decline",()->{if(shown==ringingCall)answer(false);});reject.setTextColor(danger());
-            TextView pickUp=button("Answer",()->{if(shown==ringingCall)answer(true);});styleButton(pickUp,ui.hue,true);
-            add(answers,reject,0,48,1);gap(answers,8);add(answers,pickUp,0,48,1);put(body,answers,48);
-            String mailNote=flow.note();
-            if(!mailNote.isEmpty()){
-                TextView note=center(mailNote,14,INK,false);
-                note.setSingleLine(false);put(body,note,-2);
-            }
-            TextView mail=button(flow.label(shown),()->{if(shown==ringingCall)voicemail(true);});
-            mail.setSingleLine(false);mail.setMaxLines(3);mail.setMinimumHeight(dp(48));if(mail.getText().length()>0)put(body,mail,-2);
-            CallGuide hint=new CallGuide(this,compact);instructions=hint;
-            hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            hint.setFocusable(true);
-            hint.setAccessibilityDelegate(new View.AccessibilityDelegate(){
-                final int accept=0x01020001,reject=0x01020002;
-                public void onInitializeAccessibilityNodeInfo(View v,android.view.accessibility.AccessibilityNodeInfo info){
-                    super.onInitializeAccessibilityNodeInfo(v,info);
-                    info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(accept,"Answer call"));
-                    info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(reject,"Decline call"));
-                }
-                public boolean performAccessibilityAction(View v,int action,Bundle args){
-                    if(action==accept||action==reject){if(shown==ringingCall)answer(action==accept);return true;}
-                    return super.performAccessibilityAction(v,action,args);
-                }
-            });
-            if(height>=465 && (height>=590 || getResources().getConfiguration().fontScale<=1.3f))add(body,hint,Math.min(246,getResources().getConfiguration().screenWidthDp-34),-2,0);
-            add(body,new Space(this),1,0,compact?2.8f:height<680?.4f:.24f);
-            if(motion()&&!compact)fx.appear(hint,125,12);
+            gap(body,6);
+            if(motion()&&!compact)fx.appear(wheel,125,12);
             return;
         }else{
             if(flow.owns(shown)){
@@ -331,28 +338,26 @@ public class Phone extends Base implements CallScreen {
             }else{
                 CallOutputs audio=outputs();
                 if(audio!=null)mute=audio.muted;
-                LinearLayout row=box(true);
+                // Every control keeps its place for the whole call. One that cannot be used says why.
+                boolean held=last==Call.STATE_HOLDING,holdable=held||shown.getDetails().can(Call.Details.CAPABILITY_HOLD);
+                boolean swappable=peer!=null&&peer.getState()==Call.STATE_HOLDING&&peer.getDetails().can(Call.Details.CAPABILITY_HOLD);
+                String wait="The call is not connected yet";
+                LinearLayout row=box(true),lines=wide?row:box(true);
                 add(row,control("Mute",mute?"Unmute":"Mute",mute,()->{if(Calls.service!=null)Calls.service.setMuted(!mute);}),0,-2,1);
+                add(row,control("Keypad","Keypad",false,this::tones,
+                    last==Call.STATE_ACTIVE?null:held?"Resume the call to use the keypad":wait),0,-2,1);
                 audioSlot=box(false);add(row,audioSlot,0,-2,1);drawOutput();
-                add(row,control("Keypad","Keys",false,this::tones),0,-2,1);
-                if((last==Call.STATE_HOLDING||shown.getDetails().can(Call.Details.CAPABILITY_HOLD))){
-                    add(row,control("Pause",last==Call.STATE_HOLDING?"Resume":"Hold",last==Call.STATE_HOLDING,()->{if(last==Call.STATE_HOLDING)shown.unhold();else shown.hold();}),0,-2,1);
-                }
-                previousMute=mute;put(panel,row,-2);gap(panel,compact?3:9);
-                if(inSession&&(addable||mergeable||peer!=null)){
-                    LinearLayout lines=box(true);
-                    if(addable)add(lines,button("Add call",()->numberPad(true)),0,48,1);
-                    if(peer!=null&&peer.getState()==Call.STATE_HOLDING&&peer.getDetails().can(Call.Details.CAPABILITY_HOLD)){
-                        add(lines,button("Swap",()->{if(Calls.partner(shown,false)==peer&&peer.getState()==Call.STATE_HOLDING)peer.unhold();}),0,48,1);
-                    }
-                    if(mergeable||peer!=null){
-                        TextView merge=button("Merge",this::requestMerge);
-                        styleButton(merge,ui.hue,true);merge.setEnabled(mergeable);merge.setAlpha(mergeable?1:.45f);
-                        add(lines,merge,0,48,1);
-                    }
-                    put(panel,lines,-2);gap(panel,4);
-                    if(peer!=null&&!mergeable&&!compact)put(panel,center("Merge unavailable for these calls",12,SUB,false),23);
-                }
+                add(row,control("Pause",held?"Resume":"Hold",held,()->{if(last==Call.STATE_HOLDING)shown.unhold();else shown.hold();},
+                    holdable?null:!inSession?wait:"The network does not allow hold for this call"),0,-2,1);
+                add(lines,control("Add","Add call",false,()->numberPad(true),
+                    addable?null:!inSession?wait:peer!=null?"There are already two calls":"The phone cannot add a call now"),0,-2,1);
+                add(lines,control("Merge","Merge",false,this::requestMerge,
+                    mergeable?null:!inSession?wait:peer==null?"Add a second call first":"The network cannot merge these calls"),0,-2,1);
+                add(lines,control("Swap","Swap",false,()->{if(Calls.partner(shown,false)==peer&&peer.getState()==Call.STATE_HOLDING)peer.unhold();},
+                    swappable?null:!inSession?wait:peer==null?"There is no second call":"The other call is not on hold"),0,-2,1);
+                previousMute=mute;put(panel,row,-2);
+                if(!wide){gap(panel,compact?2:6);put(panel,lines,-2);}
+                gap(panel,compact?3:9);
             }
             Runnable finishCall=()->{
                 fx.bloom(danger(),stage.getWidth()*.5f,stage.getHeight()*.87f,true);
@@ -368,8 +373,17 @@ public class Phone extends Base implements CallScreen {
             endBar.setContentDescription(flow.owns(shown)?"Stop voicemail":conference?"End conference":"End call");
             click(endBar,finishCall);put(panel,endBar,50);
         }
-        dock.addView(panel,new FrameLayout.LayoutParams(-1,-2));add(body,dock,Math.min(306,Math.max(200,getResources().getConfiguration().screenWidthDp-40)),-2,0);
+        dock.addView(panel,new FrameLayout.LayoutParams(-1,-2));add(body,dock,Math.min(wide?600:340,Math.max(200,getResources().getConfiguration().screenWidthDp-32)),-2,0);
         if(motion()&&!compact&&(transition||prior[1]==0)){enter(dock);fx.sweep(dock,V);}
+    }
+    /** Unavailable controls stay in place, dimmed. A tap or TalkBack gives the reason. */
+    View control(String type,String label,boolean on,Runnable r,String why){
+        if(why==null)return control(type,label,on,r);
+        View v=control(type,label,false,()->toast(why+"."));
+        ((ViewGroup)v).getChildAt(0).setAlpha(.38f);
+        ((TextView)((ViewGroup)v).getChildAt(1)).setTextColor(SUB);
+        v.setContentDescription(label+", unavailable. "+why);
+        return v;
     }
     View control(String type,String label,boolean on,Runnable r){
         LinearLayout col=box(false);View v=icon(type,on?V:INK);v.setSelected(on);
@@ -383,7 +397,9 @@ public class Phone extends Base implements CallScreen {
             if(on)fx.sweep(v,V);
         }
         v.setBackground(disc(1,on?V:INK,on));add(col,v,39,39,0);
-        put(col,center(label,13,INK,false),23);col.setSelected(on);col.setContentDescription(label);click(col,r);return col;
+        TextView caption=center(label,13,INK,false);
+        caption.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        put(col,caption,23);col.setSelected(on);col.setContentDescription(label);click(col,r);return col;
     }
     AlertDialog outputDialog;
     LinearLayout outputList,audioSlot;
@@ -412,8 +428,6 @@ public class Phone extends Base implements CallScreen {
         String label=pending?"Switching…":route==CallAudioState.ROUTE_BLUETOOTH?"Bluetooth":
             route==CallAudioState.ROUTE_WIRED_HEADSET?"Headset":external?"Speaker":"Audio";
         View control=control(external?current.icon():"Speaker",label,external,this::openOutputs);
-        TextView caption=(TextView)((LinearLayout)control).getChildAt(1);
-        caption.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         control.setContentDescription("Choose audio output"+(current==null?"":", current output "+current.label));
         put(audioSlot,control,-2);
     }
@@ -565,106 +579,5 @@ public class Phone extends Base implements CallScreen {
                 dialog.dismiss();
             }catch(RuntimeException ex){toast("Could not add this call");}
         });
-    }
-    float ox,oy,delta,speed;long lastMove;
-    boolean tracking,armed;
-    View overlay;
-    public boolean dispatchTouchEvent(MotionEvent e){
-        if(talking||root.getHeight()==0)return super.dispatchTouchEvent(e);
-        int act=e.getActionMasked();
-        if(act==0){
-            tracking=true;ox=e.getX();oy=e.getY();delta=0;armed=false;lastMove=e.getEventTime();speed=0;
-        }else if(tracking&&act==2){
-            float newDelta=e.getY()-oy;
-            speed=.6f*speed+.4f*Math.min(1,Math.abs(newDelta-delta)*35/(dp(48)*Math.max(1,e.getEventTime()-lastMove)));
-            delta=newDelta;lastMove=e.getEventTime();
-            if(overlay==null&&Math.abs(delta)>dp(10)){
-                MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(3);super.dispatchTouchEvent(cancel);cancel.recycle();
-                overlay=new Rail();root.getOverlay().add(overlay);overlay.layout(0,0,root.getWidth(),root.getHeight());
-            }
-            if(overlay!=null){
-                boolean ready=Math.abs(delta)>=dp(96);
-                if(ready!=armed)root.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                armed=ready;
-                if(instructions!=null){
-                    instructions.animate().cancel();instructions.setAlpha(0);
-                    if(fx.rich()){
-                        instructions.setTranslationY(Math.max(-dp(7),Math.min(dp(7),delta*.1f)));
-                        portraitStage.animate().cancel();portraitStage.setTranslationY(Math.max(-dp(10),Math.min(dp(10),delta*.08f)));
-                    }
-                }
-                ((Rail)overlay).move(delta,speed);return true;
-            }
-        }else if(act==1||act==3){
-            tracking=false;
-            if(overlay!=null){
-                Rail orb=(Rail)overlay;overlay=null;
-                if(instructions!=null){
-                    int duration=fx.rich()?220:0;
-                    if(!(act==1&&armed)){
-                        instructions.animate().setStartDelay(duration==0?0:115).translationY(0).alpha(1).setDuration(duration)
-                            .setInterpolator(IrisMotion.OUT).withEndAction(()->{if(instructions!=null)instructions.animate().setStartDelay(0);}).start();
-                    }
-                    portraitStage.animate().translationY(0).setDuration(duration).setInterpolator(IrisMotion.OUT).start();
-                }
-                if((act==1&&armed)||!fx.rich())root.getOverlay().remove(orb);
-                else{
-                    float startDelta=delta;
-                    fx.run(root,205,IrisMotion.OUT,t->{orb.move(startDelta*(1-.96f*t),0);orb.setAlpha(1-t);},()->root.getOverlay().remove(orb));
-                }
-                if(act==1&&armed){root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);if(delta>0&&mailGesture())voicemail(false);else answer(delta<0);}
-                return true;
-            }
-        }
-        super.dispatchTouchEvent(e);return true;
-    }
-    final class Rail extends View {
-        final Paint p=new Paint(3);
-        final View accept=icon("Phone",Aurora.PEARL),decline=icon("End",Aurora.PEARL);
-        final Path detail=new Path(),loop=new Path(),fill=new Path();
-        final PathMeasure perimeter=new PathMeasure();
-        final Typeface medium=Typeface.create("sans-serif-medium",0);
-        final Shader[] haze=new Shader[2],tile=new Shader[2];
-        final int[] pos=new int[2];float travel,velocity,cx,cy;
-        Rail(){super(Phone.this);
-            Facet.build(loop,-1,-1,1,1,.34f);perimeter.setPath(loop,true);
-            for(int i=0;i<2;i++){
-                int color=i==0?ui.accent():danger();
-                haze[i]=new RadialGradient(0,0,1,color,0,Shader.TileMode.CLAMP);
-                tile[i]=new LinearGradient(-1,-1,1,1,new int[]{Aurora.mix(color,Color.WHITE,.52f),Aurora.mix(color,Aurora.OBS,.53f),Aurora.mix(color,Aurora.OBS,.78f)},null,Shader.TileMode.CLAMP);
-            }
-            root.getLocationInWindow(pos);cx=ox-pos[0];cy=oy-pos[1];
-            accept.layout(0,0,dp(52),dp(52));decline.layout(0,0,dp(52),dp(52));}
-        void move(float delta,float speed){travel=delta;velocity=speed;invalidate();}
-        protected void onDraw(Canvas c){
-            float amount=Math.min(1,Math.abs(travel)/dp(96));
-            boolean up=travel<0;
-            int color=up?ui.accent():danger();
-            float x=Math.min(getWidth()-dp(43),Math.max(dp(43),cx));
-            float y=Math.min(getHeight()-dp(46),Math.max(dp(46),cy+travel));
-            float r=dp(29)+dp(5)*amount;
-            c.drawColor(Aurora.alpha(Aurora.VOID,90+(int)(34*amount)));
-            p.setStyle(Paint.Style.FILL);
-            c.save();c.translate(x,y);float extent=getWidth()*.92f;c.scale(extent,extent);
-            p.setShader(haze[up?0:1]);p.setAlpha(52+(int)(72*amount));c.drawRect(-1,-1,1,1,p);c.restore();p.setShader(null);
-            p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(dp(2));p.setColor(Aurora.alpha(color,93));
-            c.drawLine(x,cy,x,y,p);
-            p.setColor(Aurora.PEARL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(15));p.setTypeface(medium);
-            float ly=y<dp(120)?y+dp(77):y-dp(64);
-            String action=!up&&mailGesture()?(amount>=1?"Release for voicemail":"↓  Voicemail"):amount>=1?(up?"Release to answer":"Release to decline"):(up?"↑  Answer":"↓  Decline");
-            float tw=p.measureText(action)/2+dp(12),lx=Math.max(tw+4,Math.min(x,getWidth()-tw-4));
-            p.setColor(Aurora.alpha(ui.card,239));Facet.paint(c,detail,lx-tw,ly-dp(21),lx+tw,ly+dp(11),dp(17),p);
-            p.setColor(Aurora.mix(color,INK,.50f));c.drawText(action,lx,ly,p);
-            c.translate(x,y);
-            float rise=fx.rich()?.72f+.28f*Math.min(1,amount*3):1;c.scale(rise,rise);
-            float stretch=fx.rich()?velocity*.21f*(1-.65f*amount):0;
-            c.scale(1-stretch*.46f,1+stretch);
-            c.save();c.scale(r,r);p.setShader(tile[up?0:1]);p.setAlpha(255);c.drawPath(loop,p);p.setShader(null);
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f/r);p.setColor(0x9affffff);c.drawPath(loop,p);c.restore();
-            float outer=r+dp(6);c.save();c.scale(outer,outer);p.setStrokeWidth(dp(2)/outer);p.setColor(0x44ffffff);c.drawPath(loop,p);
-            fill.rewind();perimeter.getSegment(0,perimeter.getLength()*amount,fill,true);
-            p.setColor(color);p.setStrokeWidth(dp(3)/outer);c.drawPath(fill,p);c.restore();
-            c.translate(-dp(26),-dp(26));(up?accept:decline).draw(c);
-        }
     }
 }

@@ -465,15 +465,177 @@ public class IrisViews {
         Line line=incoming();
         try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
             Phone p=host.get();
-            for(String label:new String[]{"Answer","Decline"}){
-                View button=find(p.stage,label);assertNotNull(button);
-                assertTrue(label,button.getHeight()>=p.dp(48));
-                android.graphics.Rect box=new android.graphics.Rect();
-                assertTrue(label,button.getGlobalVisibleRect(box));
-                assertTrue(label,box.height()>=p.dp(48));
+            wheelFits(p,"landscape");
+            choose(p,CallWheel.UP);assertEquals(1,line.answered);host.recreate();
+            assertTrue(host.get().talking);assertNotNull(find(host.get().root,"Keypad"));
+        }
+    }
+    /** Takes a ringing choice the way TalkBack does. */
+    static void choose(Phone p,int way){
+        assertNotNull("no ringing circle",p.wheel);
+        assertTrue(p.wheel.performAccessibilityAction(CallWheel.ACTIONS[way],null));
+    }
+    static void touch(Phone p,int action,float dx,float dy){
+        View v=p.wheel;float dp=p.getResources().getDisplayMetrics().density;
+        android.view.MotionEvent e=android.view.MotionEvent.obtain(0,0,action,v.getWidth()/2f+dx*dp,v.getHeight()/2f+dy*dp,0);
+        v.dispatchTouchEvent(e);e.recycle();
+    }
+    static void drag(Phone p,float dx,float dy){
+        CallWheel v=p.wheel;
+        touch(p,0,0,0);
+        for(int i=1;i<=4;i++)touch(p,2,dx*i/4,dy*i/4);
+        assertSame(v,p.wheel);
+        touch(p,1,dx,dy);
+    }
+    /** The circle is wholly on screen and none of its labels touches another part of it. */
+    static void wheelFits(Phone p,String where){
+        android.graphics.Rect seen=new android.graphics.Rect();
+        CallWheel w=p.wheel;
+        assertTrue(where,w.getGlobalVisibleRect(seen));
+        assertEquals(where+" is cut off",w.getHeight(),seen.height());
+        assertTrue(where+" is short",w.getHeight()>=p.dp(2*CallWheel.REACH));
+        android.graphics.RectF[] parts={w.label(0),w.label(1),w.label(2),w.label(3),w.circle()};
+        for(int i=0;i<parts.length;i++){
+            assertTrue(where+" leaves its area "+i+" "+parts[i],new android.graphics.RectF(0,0,w.getWidth(),w.getHeight()+1).contains(parts[i]));
+            for(int j=i+1;j<parts.length;j++)
+                assertFalse(where+" overlaps "+i+" "+parts[i]+" "+j+" "+parts[j],android.graphics.RectF.intersects(parts[i],parts[j]));
+        }
+        assertFalse(w.getSystemGestureExclusionRects().isEmpty());
+        assertTrue(where+" text",w.textSize>=p.dp(9));
+    }
+    @Test public void dragDirections(){
+        assertEquals(CallWheel.UP,CallWheel.way(5,-80,72));
+        assertEquals(CallWheel.DOWN,CallWheel.way(-5,80,72));
+        assertEquals(CallWheel.LEFT,CallWheel.way(-80,5,72));
+        assertEquals(CallWheel.RIGHT,CallWheel.way(80,-5,72));
+        assertEquals("short",CallWheel.NONE,CallWheel.way(0,-71,72));
+        assertEquals("diagonal",CallWheel.NONE,CallWheel.way(80,80,72));
+    }
+    @Test @Config(qualifiers="w360dp-h740dp-xhdpi")
+    public void circleActsOnlyOnAClearRelease(){
+        RuntimeEnvironment.getApplication().getSharedPreferences("iris",0).edit().putInt("motion",0).commit();
+        Line line=incoming();
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            Phone p=host.get();
+            for(String old:new String[]{"Answer","Decline","Decline with SMS","Send to voicemail"})assertNull(old,find(p.root,old));
+            drag(p,0,-60);drag(p,0,60);drag(p,70,70);
+            // Far enough, then back to the centre.
+            touch(p,0,0,0);touch(p,2,0,-90);assertEquals(CallWheel.UP,p.wheel.armed);touch(p,2,0,-4);touch(p,1,0,-4);
+            // The system takes the gesture.
+            touch(p,0,0,0);touch(p,2,0,-90);touch(p,3,0,-90);touch(p,1,0,-90);
+            // A drag that starts anywhere else, as an edge swipe does.
+            touch(p,0,-150,0);touch(p,2,-20,0);touch(p,1,-20,0);
+            assertFalse(p.wheel.dragging);
+            // No session, so right does nothing but explain.
+            drag(p,90,0);
+            assertTrue(ShadowToast.getTextOfLatestToast(),ShadowToast.getTextOfLatestToast().contains("Voicemail is not running"));
+            assertEquals(0,line.answered+line.rejected+line.disconnected);
+            assertEquals(Call.STATE_RINGING,line.state);
+            // A redraw waits for the finger.
+            CallWheel before=p.wheel;
+            touch(p,0,0,0);touch(p,2,0,-90);Calls.service.mail.render();
+            assertSame(before,p.wheel);
+            touch(p,2,0,0);touch(p,1,0,0);assertNotSame(before,p.wheel);
+            assertEquals(0,line.answered);
+            drag(p,0,-90);assertEquals(1,line.answered);assertEquals(0,line.rejected);
+        }
+        line=incoming();
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            drag(host.get(),0,90);assertEquals(1,line.rejected);assertEquals(0,line.answered);
+        }
+        line=incoming();
+        ReflectionHelpers.setField(line.details,"mCallCapabilities",Call.Details.CAPABILITY_RESPOND_VIA_TEXT);
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            Phone p=host.get();drag(p,-90,0);
+            assertEquals("choosing a text is a second step",0,line.rejected);
+            assertTrue(p.ringSheet.isShowing());
+            p.ringSheet.getListView().performItemClick(null,1,1);
+            assertEquals(1,line.rejected);assertEquals(0,line.answered);
+        }
+    }
+    @Test public void circleOffersAllFourToTalkBack()throws Exception{
+        try{
+            Line line=incoming();
+            try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+                Phone p=host.get();
+                assertEquals(java.util.Arrays.asList("Answer","Decline","Message, unavailable","Voicemail, unavailable"),spoken(p.wheel));
+                assertTrue(p.wheel.getContentDescription().toString().contains("Voicemail is not running"));
+                // A double tap opens the same four as a list. It never picks one itself.
+                assertTrue(p.wheel.performClick());
+                assertEquals(4,labels(p.ringSheet).size());
+                assertEquals(0,line.answered+line.rejected);
+                AlertDialog open=p.ringSheet;
+                state(line,Call.STATE_DISCONNECTED);
+                assertFalse("the list goes with the call",open.isShowing());
             }
-            click(p.root,"Answer");assertEquals(1,line.answered);host.recreate();
-            assertTrue(host.get().talking);assertNotNull(find(host.get().root,"Keys"));
+            phone();ready(new Lender());
+            line=incoming();headset(Calls.service);
+            ReflectionHelpers.setField(line.details,"mCallCapabilities",Call.Details.CAPABILITY_RESPOND_VIA_TEXT);
+            try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+                assertEquals(java.util.Arrays.asList("Answer","Decline","Message","Voicemail"),spoken(host.get().wheel));
+            }
+        }finally{UsbTrial.live=null;}
+    }
+    private static java.util.List<String> spoken(CallWheel wheel){
+        android.view.accessibility.AccessibilityNodeInfo info=android.view.accessibility.AccessibilityNodeInfo.obtain();
+        wheel.onInitializeAccessibilityNodeInfo(info);
+        java.util.List<String> out=new java.util.ArrayList<>();
+        for(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction a:info.getActionList())
+            for(int id:CallWheel.ACTIONS)if(a.getId()==id)out.add(a.getLabel().toString());
+        return out;
+    }
+    /** Every control is in the same place in every state, and one that cannot be used says why. */
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers="w360dp-h740dp-xhdpi")
+    public void callControlsKeepTheirPlaces()throws Exception{
+        RuntimeEnvironment.getApplication().getSharedPreferences("iris",0).edit().putInt("motion",0).commit();
+        Line line=incoming();
+        String[] names={"Mute","Keypad","Audio","Hold","Add call","Merge","Swap"};
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            Phone p=host.get();
+            java.util.List<String> first=null;
+            for(int state:new int[]{Call.STATE_DIALING,Call.STATE_ACTIVE,Call.STATE_HOLDING}){
+                ReflectionHelpers.setField(line.details,"mCallCapabilities",state==Call.STATE_DIALING?0:Call.Details.CAPABILITY_HOLD);
+                state(line,state);layOut(p.stage);
+                java.util.List<String> places=new java.util.ArrayList<>();
+                for(String name:names){
+                    View v=find(p.root,state==Call.STATE_HOLDING&&name.equals("Hold")?"Resume":name);
+                    assertNotNull(name+" in state "+state,v);
+                    while(!v.isClickable())v=(View)v.getParent();
+                    int[] at=new int[2];v.getLocationInWindow(at);places.add(name+at[0]+","+at[1]);
+                }
+                if(first==null)first=places;else assertEquals(first,places);
+                if(state==Call.STATE_ACTIVE)snapshot(p.stage,"Iris-InCall");
+            }
+            state(line,Call.STATE_ACTIVE);
+            click(p.root,"Merge, unavailable. Add a second call first");
+            assertEquals("Add a second call first.",ShadowToast.getTextOfLatestToast());
+            click(p.root,"Swap, unavailable. There is no second call");
+            assertNotNull(find(p.root,"Add call, unavailable. The phone cannot add a call now"));
+        }
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers="w320dp-h480dp-xhdpi",fontScale=2f)
+    public void hugeTextRingsWithoutOverlap()throws Exception{ringFits("small and huge text");}
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers="w640dp-h320dp-land-xhdpi",fontScale=2f)
+    public void hugeTextRingsInLandscape()throws Exception{ringFits("landscape and huge text");}
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers="w360dp-h640dp-xhdpi",fontScale=1.3f)
+    public void largeTextRingsWithoutOverlap()throws Exception{ringFits("large text");}
+    private void ringFits(String where)throws Exception{
+        RuntimeEnvironment.getApplication().getSharedPreferences("iris",0).edit().putInt("motion",0)
+            .putStringSet("people",new java.util.HashSet<>(java.util.Collections.singleton("+00000")))
+            .putString("name+00000","A caller with a rather long name indeed").commit();
+        Line line=incoming();Calls.service.warning="Suspected spam, reported by the carrier";
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            Phone p=host.get();snapshot(p.stage,"Iris-Incoming-"+where.replace(' ','-'));wheelFits(p,where);
+            state(line,Call.STATE_ACTIVE);snapshot(p.stage,"Iris-InCall-"+where.replace(' ','-'));
+            java.util.List<String> faults=new java.util.ArrayList<>();
+            audit(p.stage,where,faults);
+            android.graphics.Rect seen=new android.graphics.Rect();
+            for(String name:new String[]{"Mute","Swap","End call"}){
+                View v=find(p.root,name);assertNotNull(name,v);
+                assertTrue(name+" is off screen",v.getGlobalVisibleRect(seen));
+                assertEquals(name+" is cut off",v.getHeight(),seen.height());
+            }
+            for(String fault:faults)assertFalse(fault,fault.contains("small"));
         }
     }
     @Test public void pinIdentityAndRejectRouteChange(){
@@ -1038,7 +1200,7 @@ public class IrisViews {
             service.refuses=true;
             Line line=incoming();Calls calls=Calls.service;headset(calls);
             try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
-                click(host.get().root,"Send to voicemail");
+                choose(host.get(),CallWheel.RIGHT);
                 Voicemail owner=(Voicemail)calls.mail;
                 CallPlan plan=ReflectionHelpers.getField(owner,"pending");
                 assertNotNull(plan);
@@ -1066,7 +1228,7 @@ public class IrisViews {
     private static Voicemail send(Phone p){
         Calls service=Calls.service;
         Call call=Calls.current;
-        click(p.root,"Send to voicemail");
+        choose(p,CallWheel.RIGHT);
         Voicemail owner=(Voicemail)service.mail;
         CallPlan plan=ReflectionHelpers.getField(owner,"pending");
         assertNotNull(plan);
@@ -1315,8 +1477,8 @@ public class IrisViews {
                 if(how.equals("applock"))phone().getSharedPreferences("iris",0).edit().putBoolean("privateLock",true).commit();
                 if(how.equals("tap")){
                     // Send, then cancel: the owner wants this one to ring.
-                    u.owner.request((CallScreen)ReflectionHelpers.getField(u.owner,"quiet"),target,true);
-                    if(u.pending()!=null)u.owner.request((CallScreen)ReflectionHelpers.getField(u.owner,"quiet"),target,true);
+                    u.owner.request((CallScreen)ReflectionHelpers.getField(u.owner,"quiet"),target);
+                    if(u.pending()!=null)u.owner.request((CallScreen)ReflectionHelpers.getField(u.owner,"quiet"),target);
                     phone().getSharedPreferences("iris",0).edit().putBoolean("privateLock",false).commit();
                 }
                 u.wait(30000);
@@ -1700,22 +1862,22 @@ public class IrisViews {
         Line line=incoming();
         try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
             Phone p=host.get();
-            // No session, so no button that could not work.
-            assertNull(find(p.root,"Send to voicemail"));
+            // No session, so voicemail is dimmed and says so.
+            assertNotNull(p.wheel.why[CallWheel.RIGHT]);
             snapshot(p.stage,"Iris-Incoming");
             p.onWindowFocusChanged(true);
             assertTrue(CallPlan.eligible(Calls.current));
-            Calls.service.mail.request(p,Calls.current,true);
+            Calls.service.mail.request(p,Calls.current);
             assertNotNull(ShadowToast.getTextOfLatestToast());
             assertEquals(0,line.answered);assertEquals(0,line.rejected);
             assertEquals(Call.STATE_RINGING,line.state);
-            click(p.root,"Answer");Calls.service.update(false);
+            choose(p,CallWheel.UP);Calls.service.update(false);
             assertTrue(p.talking);assertEquals(1,line.answered);
-            assertNotNull(find(p.root,"Keys"));
+            assertNotNull(find(p.root,"Keypad"));
         }
         line=incoming();
         try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
-            Phone p=host.get();click(p.root,"Decline");
+            Phone p=host.get();choose(p,CallWheel.DOWN);
             assertEquals(1,line.rejected);assertEquals(0,line.answered);
         }
     }

@@ -380,6 +380,10 @@ class Base extends Activity {
                     case "Cards":Facet.paint(c,detailCut,8,3,16,11,2,p);Facet.paint(c,detailCut,4,14,20,22,4,p);break;
                     case "Keypad":p.setStyle(Paint.Style.FILL);for(int i=0;i<9;i++)Facet.paint(c,detailCut,3+i%3*7,3+i/3*7,7+i%3*7,7+i/3*7,.7f,p);break;
                     case "Add":c.drawLine(3,12,21,12,p);c.drawLine(12,3,12,21,p);break;
+                    case "Merge":c.drawLine(5,3,12,11,p);c.drawLine(19,3,12,11,p);c.drawLine(12,11,12,21,p);
+                        c.drawLine(8,17,12,21,p);c.drawLine(16,17,12,21,p);break;
+                    case "Swap":c.drawLine(8,3,8,20,p);c.drawLine(4,7,8,3,p);c.drawLine(12,7,8,3,p);
+                        c.drawLine(16,4,16,21,p);c.drawLine(12,17,16,21,p);c.drawLine(20,17,16,21,p);break;
                     case "Pause":p.setStrokeWidth(4);c.drawLine(8,5,8,19,p);c.drawLine(16,5,16,19,p);break;
                     case "Play":Path a=shape;a.moveTo(6,3);a.lineTo(21,12);a.lineTo(6,21);a.close();p.setStyle(Paint.Style.FILL);c.drawPath(a,p);break;
                     case "More":p.setStrokeCap(Paint.Cap.SQUARE);p.setStrokeWidth(3.6f);for(int i=5;i<22;i+=7)c.drawPoint(i,12,p);break;

@@ -20,7 +20,7 @@ abstract class MailControl {
     int revision;
     MailControl(Calls calls){this.calls=calls;}
     abstract String label(Call call);
-    abstract void request(CallScreen screen,Call call,boolean explicitTap);
+    abstract void request(CallScreen screen,Call call);
     void added(Call call){}
     void changed(){}
     void removed(Call call){}

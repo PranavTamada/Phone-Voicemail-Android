@@ -78,7 +78,7 @@ abstract class MailStore {
     void publish(Catalog c,boolean redraw){
         data=c;
         context.getSharedPreferences("iris",0).edit()
-            .putBoolean("declineToMail",Voicemail.device() && c.voicemailEnabled && c.declineToMail).apply();
+            .remove("declineToMail").apply();
         published(redraw);
     }
     boolean available(){

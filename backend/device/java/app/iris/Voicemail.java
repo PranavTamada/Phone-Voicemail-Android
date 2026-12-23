@@ -217,8 +217,8 @@ final class Voicemail extends MailControl {
     }
     @Override String note(){
         if(fresh==null || busy || !ready())return "";
-        if(preview==null)return unavailable.isEmpty()?"Send plays your greeting.":unavailable;
-        String manual=preview.replies?"Send plays your greeting and records a reply with consent.":"Greeting only · no reply recording";
+        if(preview==null)return unavailable.isEmpty()?"Voicemail plays your greeting.":unavailable;
+        String manual=preview.replies?"Voicemail plays your greeting and records a reply with consent.":"Greeting only · no reply recording";
         if(armed!=fresh)return manual;
         return manual+"\n"+(preview.replies && !setting("privateLock")?
             "Iris answers after "+delay()+" seconds.":
@@ -234,19 +234,18 @@ final class Voicemail extends MailControl {
             if(Calls.screen!=null && Calls.current!=null)Calls.screen.toast(why);
         }
     }
-    @Override void request(CallScreen phone,Call target,boolean explicitTap){
+    @Override void request(CallScreen phone,Call target){
         if(owns(target)){cancel();return;}
         if(active!=null || target!=fresh){
             phone.toast("Only a new, single incoming SIM call is eligible");return;
         }
         if(busy){disarm();clearRequest("Cancelled during checks");return;}
-        // The owner's own tap replaces the wait. A swipe only does so when it means voicemail.
-        if(explicitTap || setting("declineToMail"))disarm();
-        begin(phone,target,false,explicitTap);
+        // The owner's own choice replaces the wait.
+        disarm();
+        begin(phone,target,false);
     }
-    private void begin(CallScreen phone,Call target,boolean auto){begin(phone,target,auto,false);}
-    /** One path for the button and for automatic voicemail, with the same checks and permission probe. */
-    private void begin(CallScreen phone,Call target,boolean auto,boolean explicitTap){
+    /** One path for the circle and for automatic voicemail, with the same checks and permission probe. */
+    private void begin(CallScreen phone,Call target,boolean auto){
         if(!CallPlan.eligible(target)){
             reason("Caller identity, SIM or call type is not eligible");
             phone.toast("Caller identity, SIM or call type is not eligible");return;
@@ -258,7 +257,7 @@ final class Voicemail extends MailControl {
                 reason(missing);
                 phone.toast(missing);return;
             }
-            if(!auto && !explicitTap && !setting("declineToMail"))return;
+
             if(pending!=null)return;
             if(DeviceChecks.endpoint(calls.outputs)==0){
                 reason("A confirmed earpiece or headset is required");

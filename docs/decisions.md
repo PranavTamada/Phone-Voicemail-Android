@@ -70,6 +70,10 @@ Keep the ordinary APK independent of instrumentation. Protect the actual split i
 
 Preserve manual control, authenticated storage and unlimited caller duration. [Public APIs](android-api-compatibility.md) provide no documented complete shared-APK path on the reviewed devices. Keep a [provider selection policy](authorization-architecture.md) with an empty consumer candidate set. Require a real documented interface and physical validation before enabling an adapter. Do not infer support from Samsung or Pixel branding, a carrier mailbox, API 37 labels, Developer Options, pairing or old reports. Offer the optional launcher guide once, allow direct dial intents immediately, keep local playback independent and require a deliberate export for readable greeting copies.
 
+## 0.35 one circle for a ringing call
+
+The owner asked for one control in place of the buttons and the vertical swipe. Down is always Decline, so the setting that turned a downward swipe into voicemail is gone. Its stored value is still read and written so that old libraries and backups stay valid. Actions happen only on release, because a pocket or an ear can touch the screen. A redraw waits for the finger, since voicemail preflight changes the screen while the call rings.
+
 ## Open decision · What should happen to the caller when voicemail is interrupted?
 
 **Status: open. Nothing here is implemented.** This concerns only the Device build and its supervised one-call test.

@@ -47,9 +47,7 @@ final class MailSettings {
         rows.put("Notifications",this::notifications);
         if(answers){
             rows.put("Voicemail session",this::diagnostics);
-            rows.put("Swipe down · "+(c.declineToMail?"Voicemail":"Decline"),()->mail.confirm("Change downward swipe?",
-                c.declineToMail?"Swipe down to decline calls.":"Swipe down to request voicemail. If unavailable, the call keeps ringing. Decline still rejects it.",
-                "Change",()->mail.update(x->x.declineToMail=!x.declineToMail,this::show)));
+
         }
         List<Runnable> actions=new ArrayList<>(rows.values());
         mail.choose("Voicemail settings",new ArrayList<>(rows.keySet()),i->actions.get(i).run());
