@@ -2,7 +2,7 @@ $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $src='backend/main/java/app/iris'
 $files=(Get-ChildItem "$src/domain","backend/experimental/java","backend/test/java" -Recurse -Filter '*.java').FullName
-$files+=@("$src/core/audio/Wave.java","$src/core/audio/Reply.java","$src/core/security/Sealed.java","$src/core/security/Damaged.java","$src/data/CatalogCodec.java","$src/data/Vault.java","$src/data/PcmFile.java")
+$files+=@("$src/core/audio/Wave.java","$src/core/audio/Reply.java","$src/core/audio/Loudness.java","$src/core/security/Sealed.java","$src/core/security/Damaged.java","$src/data/CatalogCodec.java","$src/data/Vault.java","$src/data/PcmFile.java")
 New-Item -ItemType Directory -Force build/tests | Out-Null
 & javac --release 8 -Xlint:-options -encoding UTF-8 -d build/tests @files
 if($LASTEXITCODE){throw 'Host test compilation failed'}
@@ -19,6 +19,7 @@ $suites=@(
     @('Voicemail session checks','java',($java+'app.iris.SessionPermitTest')),
     @('Automatic voicemail checks','java',($java+'app.iris.tests.AutoAnswerTest')),
     @('Speech detection checks','java',($java+'app.iris.tests.NoiseTest')),
+    @('Playback loudness checks','java',($java+'app.iris.tests.LoudnessTest')),
     @('Pending message recovery','java',($java+'app.iris.data.RecoveryTest')),
     @('Streaming regression tests','java',(@('-Xmx32m')+$java+'app.iris.tests.LongAudio')),
     @('Provider selection','java',($java+'app.iris.tests.ProviderTest')),

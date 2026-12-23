@@ -78,6 +78,10 @@ The owner asked for one control in place of the buttons and the vertical swipe. 
 
 ImageView.setImageURI decodes on the main thread and only catches an IOException. A contacts provider that throws anything else, such as a SecurityException, ended the app while the Phone accounts list was drawn. Portraits now reads every picture on two background threads, up to 16 MB each, and a failure leaves the initials. No crash log exists for the owner's import crash, so this is a proven crash in that area and not proof that it was the same one. Import also lost its list on rotation, and Recents compared every call with every card several times. Both are fixed.
 
+## 0.35 speaker for messages
+
+Until 0.34 a stored message could never use the loudspeaker. The owner asked for a Speaker button that only they can turn on. It covers stored messages outside calls and nothing else: live calls, voicemail in progress and automatic fallbacks still never use the loudspeaker. The question before earpiece playback is gone, because holding the phone to the ear needs no warning.
+
 ## Open decision · What should happen to the caller when voicemail is interrupted?
 
 **Status: open. Nothing here is implemented.** This concerns only the Device build and its supervised one-call test.

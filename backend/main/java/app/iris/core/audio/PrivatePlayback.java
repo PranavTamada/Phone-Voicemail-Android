@@ -14,6 +14,8 @@ class PrivatePlayback {
     private MediaPlayer active;
     private int epoch,route=-1;
     private Runnable reset;
+    /** True only while the owner's own Speaker choice is in force. Nothing else may set it. */
+    volatile boolean loud;
     final PcmPlayer pcm;
     /** The carrier message now playing, after its output was verified. */
     MediaPlayer player;
@@ -30,6 +32,9 @@ class PrivatePlayback {
     }
     static boolean earpiece(AudioDeviceInfo d){
         return d!=null && d.isSink() && d.getId()>0 && d.getType()==AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
+    }
+    static boolean speaker(AudioDeviceInfo d){
+        return d!=null && d.isSink() && d.getId()>0 && d.getType()==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER;
     }
     /** The earpiece plays as a voice stream. If Android ignores the request, that stream still avoids the loudspeaker. */
     static AudioAttributes attributes(AudioDeviceInfo output){
@@ -58,7 +63,7 @@ class PrivatePlayback {
         if(focus!=null){manager().abandonAudioFocusRequest(focus);focus=null;}
         Runnable r=reset;reset=null;if(r!=null)r.run();
     }
-    void failed(){stop();store.notice("Playback stopped. Check the headset or earpiece and try again.");}
+    void failed(){stop();store.notice("Playback stopped. Check the output and try again.");}
     void play(Uri source,AudioDeviceInfo selected,float speed,int seek,Consumer<MediaPlayer> started,Runnable clear){
         stop();
         if(!safe()){store.notice("Finish calls and unlock before playback");return;}
@@ -124,8 +129,8 @@ class PrivatePlayback {
         AudioDeviceInfo device=p.getRoutedDevice();
         return safe() && device!=null && device.getId()==route && permitted(device,route);
     }
-    /** The chosen earpiece, or the only private headset. */
+    /** The earpiece, the only private headset, or the loudspeaker after the owner turned Speaker on. */
     private boolean permitted(AudioDeviceInfo device,int id){
-        return earpiece(device) || privateDevice(device) && uniquePrivateId(manager())==id;
+        return earpiece(device) || loud && speaker(device) || privateDevice(device) && uniquePrivateId(manager())==id;
     }
 }

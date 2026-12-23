@@ -250,7 +250,19 @@ public class Main extends Pages {
             gap(jumps,8);TextView callBack=button("Call",()->{dial=m.id;open(2);});callBack.setContentDescription("Call back");add(jumps,callBack,0,48,1);
             gap(jumps,8);add(jumps,button("Text",()->message(m.id)),0,48,1);
         }
-        put(card,jumps,48);gap(card,12);
+        put(card,jumps,48);gap(card,8);
+        // Where it plays, and the only control that can turn the loudspeaker on.
+        Runnable[] moved={()->{}};
+        LinearLayout output=box(true);
+        TextView where=lines(text("",14,SUB,false)),loud=button("Speaker",()->{});
+        Runnable describe=()->{
+            boolean on=mail.playback.speaker();
+            where.setText(mail.playback.where());
+            loud.setSelected(on);styleButton(loud,ui.hue,on);loud.setContentDescription(on?"Speaker on":"Speaker off");
+        };
+        click(loud,()->{mail.playback.speaker(!mail.playback.speaker());describe.run();moved[0].run();});
+        describe.run();
+        add(output,where,0,-2,1);gap(output,8);add(output,loud,96,48,0);put(card,output,-2);gap(card,12);
         LinearLayout actions=box(true);
         class Flag extends View {
             final Paint p=new Paint(3);final Path path=new Path();float fill=saved(m)?1:0;
@@ -277,7 +289,7 @@ public class Main extends Pages {
         click(remove,()->removeMessage(m));add(actions,remove,48,48,0);gap(card,12);put(card,actions,48);
         card.setTag("player");put(page,card,-2);enter(card);fx.sweep(card,ui.hue);
         AudioGlyph glyph=new AudioGlyph(this);toggle.addView(glyph);
-        if(m.local!=null){localPlayer(m,toggle,glyph,(VoiceTrack)seek,elapsed,total,skip);return;}
+        if(m.local!=null){localPlayer(m,toggle,glyph,(VoiceTrack)seek,elapsed,total,skip,moved,describe);return;}
         skip[0]=ms->{
             MediaPlayer playing=mail.playback.player;
             if(playing!=null)playing.seekTo(Math.max(0,Math.min(playing.getDuration(),playing.getCurrentPosition()+ms)));
@@ -291,7 +303,8 @@ public class Main extends Pages {
         });
         click(toggle,()->{
             if(mail.playback.player!=null){stop();return;}
-            mail.playback.output(m.key,output->mail.playback.play(m.audio,output,mail.inbox.speed(),seek.getProgress(),current->{
+            describe.run();
+            mail.playback.output(chosen->mail.playback.play(m.audio,chosen,mail.inbox.speed(),seek.getProgress(),current->{
                 current.setOnCompletionListener(completed->{
                     if(completed!=mail.playback.player)return;
                     seek.setProgress(0);elapsed.setText(time(0));stop();
@@ -311,8 +324,10 @@ public class Main extends Pages {
                 });
             },icons));
         });
+        moved[0]=()->{if(mail.playback.player!=null){stop();toggle.performClick();}};
     }
-    void localPlayer(InboxItem m,View toggle,AudioGlyph glyph,VoiceTrack seek,TextView elapsed,TextView remaining,java.util.function.IntConsumer[] skip){
+    void localPlayer(InboxItem m,View toggle,AudioGlyph glyph,VoiceTrack seek,TextView elapsed,TextView remaining,
+            java.util.function.IntConsumer[] skip,Runnable[] moved,Runnable describe){
         PcmPlayer pcm=mail.playback.pcm;
         class Controls implements PcmPlayer.Listener,SeekBar.OnSeekBarChangeListener {
             long at;
@@ -322,8 +337,8 @@ public class Main extends Pages {
                 toggle.setContentDescription(playing?"Pause voicemail":"Play voicemail");
             }
             void play(){
-                pcm.stop();
-                mail.playback.output(m.key,chosen->{
+                pcm.stop();describe.run();
+                mail.playback.output(chosen->{
                     icons(true);pcm.start(m.local.audio,chosen,false,at,mail.inbox.speed(),this);
                 });
             }
@@ -353,6 +368,7 @@ public class Main extends Pages {
             }
         }
         Controls controls=new Controls();controls.icons(false);seek.setOnSeekBarChangeListener(controls);skip[0]=controls::jump;
+        moved[0]=()->{if(controls.running)controls.play();};
         click(toggle,()->{if(controls.running)pcm.stop();else controls.play();});
     }
     void options(InboxItem m){

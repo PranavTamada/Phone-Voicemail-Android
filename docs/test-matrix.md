@@ -86,6 +86,19 @@ PC tests with 2,000 synthetic contacts, a quarter without a usable name, and pic
 | Phone contact picture | List, contact page, Recents and calls |
 | Iris photo and phone picture | The Iris photo wins |
 
+## 0.35 listening
+
+PC tests with a stand-in audio track. No sound was heard.
+
+| Case | Expected |
+| --- | --- |
+| No headset | Earpiece, no question |
+| Android routes to the loudspeaker although the earpiece was chosen | Silence only, then stop |
+| Speaker on, off, during playback | Same message continues on the new output |
+| Leave Iris with Speaker on | Remembered, but a headset connected since stays private |
+| Quiet recording | Raised, at most 18 dB, never clipped, file unchanged |
+| Loud recording | Unchanged to the bit |
+
 ## 0.34 automatic voicemail
 
 PC tests with stand-ins. Automatic voicemail also worked on live calls on 23 December 2026.

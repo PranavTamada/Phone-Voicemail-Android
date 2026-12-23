@@ -1,39 +1,49 @@
 package app.iris;
 
-import android.app.AlertDialog;
 import android.media.*;
 import java.util.function.Consumer;
 
-/** Asks where to play an inbox message. PrivatePlayback verifies the answer. */
+/**
+ * Chooses where an inbox message plays. PrivatePlayback verifies the answer. The earpiece is the default and
+ * needs no headset. Only the owner's Speaker button allows the loudspeaker, and Iris remembers it.
+ */
 final class ListenChoice extends PrivatePlayback {
+    private static final String SPEAKER="listenSpeaker";
     private final Main m;
+    /** Speaker was turned on during this visit, so it also wins over a connected headset. */
+    private boolean pressed;
     ListenChoice(LocalMail mail){super(mail);m=mail.m;}
-    private String earpieceFor="";
-    AlertDialog listenDialog;
-    /** Finds an output for one inbox message. The earpiece needs a choice for that message. Never the loudspeaker. */
-    void output(String message,Consumer<AudioDeviceInfo> play){
-        AudioManager manager=m.getSystemService(AudioManager.class);
+    boolean speaker(){return speaker(pick());}
+    /** Called by the Speaker button and nothing else. */
+    void speaker(boolean on){
+        pressed=on;
+        m.prefs.edit().putBoolean(SPEAKER,on).apply();
+        if(!on)loud=false;
+    }
+    /** A headset connected later stays private, even when Speaker was on during an earlier visit. */
+    private AudioDeviceInfo pick(){
+        AudioManager manager=manager();
         int headset=uniquePrivateId(manager);
-        AudioDeviceInfo found=null,ear=null;
+        AudioDeviceInfo found=null,ear=null,speaker=null;
         for(AudioDeviceInfo d:manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)){
             if(headset>0 && d.getId()==headset)found=d;
             if(earpiece(d))ear=d;
+            if(speaker(d))speaker=d;
         }
-        if(found!=null){play.accept(found);return;}
-        if(ear==null){m.toast("Connect one private headset to listen.");return;}
-        AudioDeviceInfo chosen=ear;
-        if(message.equals(earpieceFor)){play.accept(chosen);return;}
-        listenDialog=m.sheet().setTitle("Listen with the earpiece?")
-            .setMessage("No single private headset is connected. Hold the phone to your ear like a call. Iris never plays messages on the loudspeaker.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Use earpiece",(d,i)->{
-                earpieceFor=message;play.accept(chosen);
-            }).show();
+        if(speaker!=null && m.prefs.getBoolean(SPEAKER,false) && (pressed || found==null))return speaker;
+        return found!=null?found:ear;
     }
-    /** Leaving Iris ends the choice, so a later visit asks again. */
-    void forget(){
-        earpieceFor="";
-        if(listenDialog!=null)listenDialog.dismiss();
-        listenDialog=null;
+    String where(){
+        AudioDeviceInfo d=pick();
+        return d==null?"Connect a headset or turn Speaker on":speaker(d)?"Plays aloud on the speaker":
+            earpiece(d)?"Plays in the earpiece. Hold the phone to your ear":"Plays in your headset";
     }
+    void output(Consumer<AudioDeviceInfo> play){
+        AudioDeviceInfo chosen=pick();
+        loud=speaker(chosen);
+        if(chosen==null){m.toast("Connect a headset or turn Speaker on to listen.");return;}
+        play.accept(chosen);
+    }
+    void leave(){pressed=false;loud=false;}
     void preview(String id){stop();GreetingPreview.show(m,id);}
 }

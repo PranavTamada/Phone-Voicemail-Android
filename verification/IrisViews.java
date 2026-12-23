@@ -279,19 +279,36 @@ public class IrisViews {
     static void outputs(Main m,android.media.AudioDeviceInfo... devices){
         Shadows.shadowOf(m.getSystemService(android.media.AudioManager.class)).setOutputDevices(java.util.Arrays.asList(devices));
     }
+    /** A digest of every audio file in a library. The catalog may change, since a message is marked as played. */
+    static String digest(java.nio.file.Path folder)throws Exception{
+        java.security.MessageDigest sum=java.security.MessageDigest.getInstance("SHA-256");
+        try(java.util.stream.Stream<java.nio.file.Path> files=java.nio.file.Files.walk(folder)){
+            for(java.nio.file.Path p:(Iterable<java.nio.file.Path>)files.filter(java.nio.file.Files::isRegularFile)
+                .filter(p->p.toFile().length()>90000).sorted()::iterator){
+                sum.update(p.toString().getBytes("UTF-8"));sum.update(java.nio.file.Files.readAllBytes(p));
+            }
+        }
+        return new java.math.BigInteger(1,sum.digest()).toString(16);
+    }
     /** Runs the player thread until it stops or real audio reaches the track. */
     static void listen(Main m,java.util.concurrent.atomic.AtomicBoolean heard)throws Exception{
         for(int i=0;i<400 && m.mail.playback.pcm.playing() && !heard.get();i++){
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20));Thread.sleep(5);
         }
     }
-    @Test @Config(shadows={Output.class}) public void inboxEarpieceIsExplicitAndNeverLoud()throws Exception{
+    @Test @Config(shadows={Output.class}) public void messagesUseTheEarpieceUntilTheOwnerTurnsSpeakerOn()throws Exception{
         android.media.AudioDeviceInfo speaker=device(2,android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
         android.media.AudioDeviceInfo ear=device(3,android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE);
         android.media.AudioDeviceInfo wired=device(4,android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET);
         android.media.AudioDeviceInfo buds=device(5,android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP);
         java.util.concurrent.atomic.AtomicBoolean heard=new java.util.concurrent.atomic.AtomicBoolean();
-        ShadowAudioTrack.OnAudioDataWrittenListener spy=(track,data,format)->{for(byte b:data)if(b!=0)heard.set(true);};
+        java.util.concurrent.atomic.AtomicInteger top=new java.util.concurrent.atomic.AtomicInteger();
+        ShadowAudioTrack.OnAudioDataWrittenListener spy=(track,data,format)->{
+            for(int i=0;i+1<data.length;i+=2){
+                int v=Math.abs((data[i]&255)|(data[i+1]<<8));
+                if(v!=0){heard.set(true);top.accumulateAndGet(v,Math::max);}
+            }
+        };
         ShadowAudioTrack.addAudioDataListener(spy);
         try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
             Main m=host.get();flush();
@@ -305,42 +322,49 @@ public class IrisViews {
             mail.message("","Voicemail",wav,id,()->mail.inbox.open("l"+id),()->fail("storage"));flush();
             ListenChoice playback=mail.playback;
 
-            // The loudspeaker alone is never offered.
+            java.nio.file.Path store=new java.io.File(m.getCacheDir(),"earpiece").toPath();
+            String before=digest(store);
+
+            // The loudspeaker is not a fallback.
             outputs(m,speaker);click(m.page,"Play voicemail");
-            assertNull(playback.listenDialog);assertFalse(playback.pcm.playing());
+            assertFalse(playback.pcm.playing());assertFalse(playback.loud);
 
-            // The earpiece needs a choice. Cancel plays nothing.
-            outputs(m,speaker,ear);click(m.page,"Play voicemail");
-            assertTrue(playback.listenDialog.isShowing());assertFalse(playback.pcm.playing());
-            playback.listenDialog.getButton(-2).performClick();Shadows.shadowOf(Looper.getMainLooper()).idle();
-            assertFalse(playback.pcm.playing());
-
-            // Android routes to the loudspeaker anyway. Only silence may have been written.
+            // The earpiece plays at once, without a headset or a question. Android routes to the
+            // loudspeaker anyway: only silence may have been written.
+            outputs(m,speaker,ear);
             ShadowAudioTrack.setRoutedDevice(speaker);
-            click(m.page,"Play voicemail");
-            playback.listenDialog.getButton(-1).performClick();Shadows.shadowOf(Looper.getMainLooper()).idle();
-            assertTrue(playback.pcm.playing());
+            click(m.page,"Play voicemail");assertTrue(playback.pcm.playing());
             listen(m,heard);
             assertFalse("audio reached the loudspeaker",heard.get());assertFalse(playback.pcm.playing());
             assertFalse(m.read(m.selected));
-
-            // The same message does not ask again, and plays once the earpiece is confirmed.
-            playback.listenDialog=null;
             ShadowAudioTrack.setRoutedDevice(ear);
-            click(m.page,"Play voicemail");assertNull(playback.listenDialog);
+            click(m.page,"Play voicemail");
+            assertNotNull(find(m.page,"Plays in the earpiece. Hold the phone to your ear"));
             listen(m,heard);assertTrue(heard.get());
-            playback.stop();
+            assertTrue("a quiet recording is raised, was 1285, now "+top.get(),top.get()>2500 && top.get()<=29001);
 
-            // A single headset wins without a question. Two are ambiguous, so the choice comes back.
+            // Speaker during playback moves the same message there, and back.
+            heard.set(false);ShadowAudioTrack.setRoutedDevice(speaker);
+            click(m.page,"Speaker off");assertTrue(playback.pcm.playing());assertTrue(playback.loud);
+            listen(m,heard);assertTrue(heard.get());
+            click(m.page,"Speaker on");assertFalse(playback.loud);
+            // The old track is stopped by now, so anything heard from here comes from the new one.
+            heard.set(false);
+            listen(m,heard);assertFalse("the loudspeaker played after Speaker was turned off",heard.get());
+            playback.stop();flush();
+            assertEquals("saved files are unchanged",before,digest(store));
+
+            // One headset wins without a question. Two are ambiguous, so the earpiece is used.
             android.media.AudioDeviceInfo[] picked=new android.media.AudioDeviceInfo[1];
-            outputs(m,speaker,ear,wired);playback.output("another",d->picked[0]=d);
-            assertSame(wired,picked[0]);assertNull(playback.listenDialog);
-            picked[0]=null;outputs(m,speaker,ear,wired,buds);playback.output("another",d->picked[0]=d);
-            assertNull(picked[0]);assertTrue(playback.listenDialog.isShowing());
-            // Leaving Iris closes the question and forgets the earlier choice.
-            host.pause();assertNull(playback.listenDialog);host.resume();flush();
-            outputs(m,speaker,ear);playback.output("l"+id,d->picked[0]=d);
-            assertNull(picked[0]);assertNotNull(playback.listenDialog);
+            outputs(m,speaker,ear,wired);playback.output(d->picked[0]=d);assertSame(wired,picked[0]);
+            outputs(m,speaker,ear,wired,buds);playback.output(d->picked[0]=d);assertSame(ear,picked[0]);
+            // Speaker is remembered after leaving Iris, but a headset connected since then stays private.
+            outputs(m,speaker,ear,wired);playback.speaker(true);
+            playback.output(d->picked[0]=d);assertSame(speaker,picked[0]);
+            host.pause();assertFalse(playback.loud);host.resume();flush();
+            playback.output(d->picked[0]=d);assertSame(wired,picked[0]);assertFalse(playback.loud);
+            outputs(m,speaker,ear);playback.output(d->picked[0]=d);assertSame(speaker,picked[0]);
+            playback.speaker(false);playback.output(d->picked[0]=d);assertSame(ear,picked[0]);
             // Lock and call checks stay in force for the earpiece.
             m.mail.lock.open=false;assertFalse(playback.safe());m.mail.lock.open=true;
             Shadows.shadowOf(m.getSystemService(android.app.KeyguardManager.class)).setIsDeviceLocked(true);

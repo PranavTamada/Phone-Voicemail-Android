@@ -25,9 +25,9 @@ final class PcmPlayer {
     PcmPlayer(MailStore store,PrivatePlayback gate){this.store=store;this.gate=gate;}
     boolean playing(){return active!=null;}
     void stop(){if(active!=null)active.end(false,"");}
-    static boolean allowed(AudioDeviceInfo d,boolean greeting){
-        // Only a greeting may use the loudspeaker. An inbox message never can.
-        return PrivatePlayback.privateDevice(d) || PrivatePlayback.earpiece(d) || greeting && d!=null &&
+    static boolean allowed(AudioDeviceInfo d,boolean speaker){
+        // A greeting may use the loudspeaker. An inbox message only while the owner has Speaker on.
+        return PrivatePlayback.privateDevice(d) || PrivatePlayback.earpiece(d) || speaker && d!=null &&
             d.getType()==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER;
     }
     void start(String id,AudioDeviceInfo selected,boolean greeting,long startMs,float speed,Listener listener){
@@ -46,6 +46,8 @@ final class PcmPlayer {
         final Listener listener;
         final AudioAttributes attributes;
         final AudioFocusRequest focus;
+        /** The owner's Speaker choice when this message started. */
+        final boolean loud=gate.loud;
         AudioTrack track;
         volatile boolean routed;
         String problem="Could not open the encrypted audio. Verify recordings in Storage.";
@@ -72,23 +74,28 @@ final class PcmPlayer {
         }
         boolean matches(AudioDeviceInfo actual){
             return actual!=null && actual.getId()==selected.getId() && actual.getType()==selected.getType() &&
-                allowed(actual,greeting) && actual.isSink();
+                allowed(actual,greeting || loud && gate.loud) && actual.isSink();
         }
         boolean safe(){
             return active==this && gate.safe() && (greeting || PrivatePlayback.earpiece(selected) ||
+                loud && gate.loud && PrivatePlayback.speaker(selected) ||
                 PrivatePlayback.uniquePrivateId(manager)==selected.getId());
         }
         public void run(){
-            byte[] buffer=new byte[8192];
+            byte[] buffer=new byte[8192],ahead={};
             boolean complete=false;
             try(PcmFile.Source src=store.vault.source(id)){
                 problem="Unlock Iris and finish calls before playing audio.";
                 if(active!=this)return;
                 if(!gate.safe())throw new IllegalStateException();
-                problem=greeting?"Choose an available output and try again.":"Connect one private headset or choose the earpiece.";
-                if(!allowed(selected,greeting) || selected.getId()<=0 || !safe())throw new IllegalStateException();
+                problem="Choose an available output and try again.";
+                if(!allowed(selected,greeting || loud && gate.loud) || selected.getId()<=0 || !safe())throw new IllegalStateException();
                 problem="Pause other media and open Iris to grant playback focus.";
                 if(manager.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED)throw new IllegalStateException();
+                // A greeting is heard exactly as a caller hears it. Only messages are raised.
+                app.iris.core.audio.Loudness level=greeting?null:app.iris.core.audio.Loudness.measure(src::read,src.frames,src.rate);
+                if(level!=null)ahead=new byte[level.step*2];
+                int whole=level==null?buffer.length:buffer.length/ahead.length*ahead.length;
                 problem="This output cannot play the recording format. Try another output or normal speed.";
                 int min=PcmRates.minimum(src.rate,false);
                 if(min<=0 || min>262144)throw new IllegalStateException();
@@ -144,9 +151,10 @@ final class PcmPlayer {
                     }
                     if(off==size){
                         problem="Audio authentication failed. Check the recording in Storage.";
-                        size=src.read(at,buffer,0,buffer.length);off=0;
+                        size=src.read(at,buffer,0,whole);off=0;
                         if(size<=0)throw new IllegalStateException();
                         at+=size;
+                        if(level!=null)level.apply(buffer,size,ahead,Math.max(0,src.read(at,ahead,0,ahead.length)));
                     }
                     problem="The selected output stopped. Check the route and resume.";
                     int n;
@@ -162,7 +170,7 @@ final class PcmPlayer {
                 complete=true;
             }catch(Exception failed){complete=false;}
             finally{
-                Arrays.fill(buffer,(byte)0);routed=false;
+                Arrays.fill(buffer,(byte)0);Arrays.fill(ahead,(byte)0);routed=false;
                 synchronized(this){
                     if(track!=null){track.release();track=null;}
                 }
