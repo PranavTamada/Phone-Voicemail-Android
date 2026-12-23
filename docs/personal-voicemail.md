@@ -47,7 +47,7 @@ powershell -ExecutionPolicy Bypass -File .\start-voicemail.ps1
 
 ## Daily use
 
-* When a call rings, tap **Send to voicemail**. Iris answers, mutes your microphone, plays the greeting, beeps and records.
+* When a call rings, drag the circle to the right. Iris answers, mutes your microphone, plays the greeting, beeps and records.
 * The button only appears while voicemail is ready. If it is not there, the call rings as usual.
 * **Answer** always wins. During a voicemail you can tap **Take over** to talk to the caller. Recording stops before your microphone opens.
 * If a second person calls during a reply, the first reply is saved as *Incomplete*, that call ends and the second one rings. During the greeting nothing is saved.

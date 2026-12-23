@@ -1,11 +1,11 @@
-# Iris 0.34
+# Iris 0.35
 
-Iris is a Java Views Android dialer with a private voicemail library. Neither application includes simulated calls, synthetic caller audio or virtual endpoints. Iris Device 0.34 can answer an unanswered call when the owner turns that on. It is off by default and not proven on a real call. Ordinary Iris never answers. No call has been answered by 0.33 or 0.34 on a phone. See [the overnight report](docs/overnight-0.34.md).
+Iris is a Java Views Android dialer with a private voicemail library. Neither application includes simulated calls, synthetic caller audio or virtual endpoints. Iris Device can answer an unanswered call when the owner turns that on. It is off by default. Manual and automatic voicemail worked on live calls in 0.34 on one phone. Version 0.35 passes PC tests and has not run on a phone. See [live results](docs/live-results.md) and [test on return](docs/test-on-return.md).
 
 * **Iris** (app.iris, Android 10+) provides ordinary calling, local greetings, assignments, playback, imports and encrypted storage. Cellular transmission and recording are excluded.
 * **Iris Device** (app.iris.device, Android 14+) is a personal build that can send SIM calls to voicemail after a PC starts a session. Read [personal voicemail](docs/personal-voicemail.md). A normal APK install cannot obtain the two protected system permissions.
 
-Read [what changed in 0.33](docs/progress-0.33.md), the [access boundary](docs/iris-5.2.md), the [physical checklist](docs/physical-checklist.md) and [verified results](docs/verification.md). One session serves many calls until it is stopped or the phone restarts.
+Read [what changed in 0.33](docs/progress-0.33.md), the [access boundary](docs/iris-5.2.md), the [physical checklist](docs/physical-checklist.md) and [verified results](docs/verification-0.35.md). One session serves many calls until it is stopped or the phone restarts.
 
 ## Can I share the APK for phone-only voicemail?
 
