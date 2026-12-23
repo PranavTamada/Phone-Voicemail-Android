@@ -61,6 +61,8 @@ public final class AndroidTrial implements Runner.Evidence {
     public boolean live(){return host.live();}
     public boolean secondCall(Object owner){return host.secondCall(owner);}
     public boolean incomplete(){return runner.incomplete;}
+    /** A complete message is being saved although the lending process died. */
+    public boolean unreleased(){return runner.unreleased;}
     public boolean consent(){return host.consent();}
     public boolean cleanRemoteEnd(Object owner){return host.cleanRemoteEnd(owner);}
     public Session.Access access(){

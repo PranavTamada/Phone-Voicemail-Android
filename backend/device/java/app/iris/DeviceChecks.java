@@ -97,11 +97,22 @@ final class DeviceChecks implements app.iris.domain.Providers.Provider {
     }
     static int endpoint(CallOutputs outputs){
         CallOutputs.Option active=outputs.active;
-        if(active==null || active.endpoint==null || outputs.pending!=null ||
-            outputs.find(active.id)==null)return 0;
+        if(active==null || outputs.pending!=null || outputs.find(active.id)==null)return 0;
+        if(active.endpoint==null){
+            // Android sometimes sends a new call only the older audio state, and its endpoints much later.
+            // Telecom named this route too. A Bluetooth device cannot be identified this way.
+            if(outputs.modern)return 0;
+            return active.route==android.telecom.CallAudioState.ROUTE_EARPIECE?CallEndpoint.TYPE_EARPIECE:
+                active.route==android.telecom.CallAudioState.ROUTE_WIRED_HEADSET?CallEndpoint.TYPE_WIRED_HEADSET:0;
+        }
         int kind=((CallEndpoint)active.endpoint).getEndpointType();
         return kind==CallEndpoint.TYPE_EARPIECE || kind==CallEndpoint.TYPE_WIRED_HEADSET ||
             kind==CallEndpoint.TYPE_BLUETOOTH?kind:0;
+    }
+    /** Names the private output of a call. Stays the same when Android replaces the older audio state with endpoints. */
+    static String output(CallOutputs outputs){
+        int kind=endpoint(outputs);
+        return kind==0?"":kind==CallEndpoint.TYPE_BLUETOOTH?outputs.active.id:"private:"+kind;
     }
     String path(int endpoint){
         if(audio.getMode()!=AudioManager.MODE_IN_CALL)return "";

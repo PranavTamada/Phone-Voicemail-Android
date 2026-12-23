@@ -193,12 +193,18 @@ final class MailSettings {
                 try{
                     if(code==92){
                         try(OutputStream out=m.getContentResolver().openOutputStream(uri,"wt")){mail.vault.backup(out,secret);}
+                        catch(Exception failed){
+                            // Half a backup looks like a whole one in the file list.
+                            try{android.provider.DocumentsContract.deleteDocument(m.getContentResolver(),uri);}catch(Exception kept){}
+                            throw failed;
+                        }
                         return null;
                     }
                     try(InputStream in=m.getContentResolver().openInputStream(uri)){return mail.snapshot(mail.vault.restore(in,secret));}
                 }finally{Arrays.fill(secret,'\0');}
             },c->{if(c!=null)mail.publish(c,true);m.toast(code==92?"Encrypted backup written":"Library restored");},
-                ()->m.toast("Operation failed. Check file, storage and passphrase."));
+                ()->m.toast(code==92?"No backup was written. Run Verify recordings and check free space.":
+                    "Operation failed. Check file, storage and passphrase."));
         });
     }
 }

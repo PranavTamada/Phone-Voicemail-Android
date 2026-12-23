@@ -35,6 +35,8 @@ final class Runner {
     private final Object owner;
     private volatile boolean stopped;
     volatile boolean saveRequested,heard,limited,incomplete;
+    /** The message is complete, but the process that lent the permission died before it could be given back. */
+    volatile boolean unreleased;
     volatile long frames,quietMs,recordedMillis;
     private long lastProgress;
     void progress(long now,long samples,int rate)throws Trial.Stop{
@@ -75,11 +77,34 @@ final class Runner {
         }
         Trial.require(!cleanEnd(),"callerFinished");
     }
-    private void saveGuard()throws Trial.Stop{
-        if(!cleanEnd()){guard();return;}
+    /** How long Telecom may take to say who ended a call whose audio Android has already closed. */
+    static final int ENDING_MS=700;
+    /**
+     * Android closes the call's audio a moment before Telecom says that the caller hung up. Nothing is read
+     * while this waits. Only that confirmation counts, so any other loss is still refused.
+     */
+    boolean remoteEnding(Trial.Stop lost)throws Exception{
+        switch(String.valueOf(lost.getMessage())){
+            case "accessLost":case "callerFinished":case "rxInactive":case "rxRouteLost":
+            case "rxWrongDevice":case "rxDeviceUnknown":case "rxReadError":break;
+            default:return false;
+        }
+        long limit=output.now()+ENDING_MS;
+        while(!cleanEnd()){
+            if(stopped || !evidence.live() || output.now()>=limit)return false;
+            output.sleep(10);
+        }
+        return true;
+    }
+    private void saveGuard()throws Exception{
+        // Nothing can be borrowed again without the lender. The recorder is closed and every block was checked.
+        if(!cleanEnd() && !unreleased){
+            try{guard();return;}
+            catch(Trial.Stop lost){if(!remoteEnding(lost))throw lost;}
+        }
         common();
         Session.Access a=evidence.access();
-        Trial.require(a!=null && a.authorized && a.dialer && !a.otherCall && !a.lowStorage
+        Trial.require(a!=null && (a.authorized || unreleased) && a.dialer && !a.otherCall && !a.lowStorage
             && !a.emergency && !a.conference && !a.blocked && !a.voip,"unsafeEnd");
         synchronized(gate){
             Trial.require(gate.checking && gate.owner==owner && gate.revision==revision && gate.barrier==null,"unsafeEnd");
@@ -110,10 +135,19 @@ final class Runner {
             if(!choice.replies)return null;
             guard();evidence.phase("opening");
             long retained;
-            try(AutoCloseable rx=evidence.permission(true)){
+            AutoCloseable rx=evidence.permission(true);
+            try{
                 guard();in.prepare();timing("Recorder ready");
                 retained=capture.receive(writer);
+            }catch(Throwable lost){
+                try{rx.close();}catch(Exception alsoLost){lost.addSuppressed(alsoLost);}
+                throw lost;
             }
+            // A failed release ends the session, and Iris ends its process to give the permission back.
+            // That is no reason to throw away what the caller said.
+            unreleased=retained>0;
+            try{rx.close();unreleased=false;}
+            catch(Exception gone){if(retained<=0)throw gone;}
             if(retained<=0)return null;
             saveGuard();evidence.phase("saving");
             PcmFile.Item saved=writer.finish(retained);

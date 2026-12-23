@@ -11,7 +11,17 @@ Reported by the owner, with the phone's crash and exit records kept off Git.
 * The phone killed Iris during live sessions at 07:30, 11:54, 12:47 and 15:50. Android recorded `o-kill(2)` with importance 125.
 * Swiping Iris away also ends the session.
 
-0.35 was written against these results. Nothing in 0.35 has run on a phone yet. See [test on return](test-on-return.md).
+0.35 was written against these results.
+
+## 24 December 2026, 0.35 Device on the same phone, no calls
+
+Read over ADB while the owner slept. No test call was made, and the test recorded and played nothing.
+
+* 0.35 replaced 0.34 with `install -r` at about 02:00 and voicemail became ready.
+* Three times Iris was removed from recents and left for three minutes, with the screen on. The same Iris process stayed alive and voicemail stayed ready. **The watcher had nothing to restart, so its restart is not proven on this phone.** The screen was not turned off, because that would have locked the phone.
+* The screens, the circle, real call audio and message playback were not checked on the phone.
+
+See [test on return](test-on-return.md).
 
 ## Planned 0.32 tests, replaced by the results above
 

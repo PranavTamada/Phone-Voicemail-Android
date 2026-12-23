@@ -1,5 +1,16 @@
 # Decisions
 
+## 0.36 no new features, only fixes
+
+Found on 24 December 2026 by running 0.35 on the Android 15 emulator and by reading the code since 0.34. Each fix has a test that fails on the old code. See [verification 0.36](verification-0.36.md).
+
+* **A finished message outlives the call.** Android can close the call's audio before Telecom says that the caller hung up. The recorder closes at once, then waits up to 0.7 s for that answer. Only a confirmed hangup by the caller keeps the message. Any other loss is refused as before.
+* **A finished message outlives the lender.** If `am instrument` dies while a caller is being recorded, the permission cannot be given back. Every block is already checked, so the message is saved. The session still ends, and Iris still ends its process to give the permission back.
+* **The older audio state counts for the earpiece and a wired headset.** On the emulator, Android gave some new calls only the older audio state and sent the endpoints seconds later, or not at all while ringing. Voicemail then refused a call that was on the earpiece. Telecom names the route in both, and the actual audio device is still checked during the call. Bluetooth still needs its own endpoint, because its type does not say which device it is. The speaker and unknown routes stay refused.
+* **The watcher waits for more.** It does not restart Iris while a greeting is recorded, a save or backup is written, or a file picker opened from Iris is in front. The last one gives way after about two minutes, like an open Iris screen.
+* **The notice is withdrawn during a call too.** Iris killed in a call used to leave "Voicemail ready" for up to 45 s. The session still says ready while a message is being finished after the lender died, until that call ends.
+* **A failed backup is deleted.** One damaged message stops a backup, and the half that was written looked like a whole one.
+
 ## 0.35 owner decision: voicemail restarts by itself
 
 Decided by the owner on 23 December 2026, for app.iris.device only. The phone kills Iris several times a day, and each kill used to end voicemail until the next PC visit.

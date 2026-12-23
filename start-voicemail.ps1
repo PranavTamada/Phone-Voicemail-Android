@@ -16,8 +16,8 @@ param(
     [int]$WaitSeconds = 180
 )
 
-# 36 is the current build, and the first one the watcher can restart.
-$Versions = @('36')
+# 37 is the current build. 36 is the first one the watcher can restart.
+$Versions = @('36', '37')
 $Watcher = '/data/local/tmp/iris-watch.sh'
 $Package = 'app.iris.device'
 

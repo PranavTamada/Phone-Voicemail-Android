@@ -42,6 +42,23 @@ The 0.26 handset denial was reported by the owner. The 0.27 terminal report is a
 - [ ] Only in a separately authorized research environment, independently measure caller delivery, actual downlink, muted owner, room leakage, echo, clipping before and after the beep, quiet starts, noise, long pauses and disconnect ordering. Use agreed first and last words. Never log identifying information.
 - [ ] Validate capture release before owner speech, private monitoring route loss and maximum duration independently during supervised takeover testing. Automated pickup and locked operation remain disabled.
 
+## 0.36 fixes
+
+Host and view tests, and simulated calls on the Android 15 emulator. No real call.
+
+| Case | Expected |
+| --- | --- |
+| Call audio closes, then Telecom confirms the caller's hangup within 0.7 s | Message saved |
+| No confirmation, a later one, or an owner's choice | Refused as before |
+| `am instrument` dies while recording | Message saved when the caller hangs up, then the session ends |
+| Only the older audio state arrives, earpiece or wired | Voicemail may answer. The endpoints arriving later are not a route change |
+| The same with the speaker, Bluetooth or an unknown route | Refused, the phone rings |
+| Watcher asks during a greeting recording, a save, a backup or a file picker | Wait |
+| Iris is killed during a call | "Voicemail ready" goes within seconds, the call stays |
+| Backup meets a damaged message | No file is left, and the message says so |
+| Two calls, one held | Swap works |
+| Session starts or dies while the Voicemail page is open | The line changes within a second |
+
 ## 0.35 voicemail stays on
 
 PC tests with stand-ins for Android and the phone's shell. Not tried on a phone.

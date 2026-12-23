@@ -306,7 +306,8 @@ public class Phone extends Base implements CallScreen {
                 if(audio!=null)mute=audio.muted;
                 // Every control keeps its place for the whole call. One that cannot be used says why.
                 boolean held=last==Call.STATE_HOLDING,holdable=held||shown.getDetails().can(Call.Details.CAPABILITY_HOLD);
-                boolean swappable=peer!=null&&peer.getState()==Call.STATE_HOLDING&&peer.getDetails().can(Call.Details.CAPABILITY_HOLD);
+                // Android takes the hold capability away from both calls while one of them is held, so it says nothing here.
+                boolean swappable=peer!=null&&peer.getState()==Call.STATE_HOLDING;
                 String wait="The call is not connected yet";
                 LinearLayout row=box(true),lines=wide?row:box(true);
                 add(row,control("Mute",mute?"Unmute":"Mute",mute,()->{if(Calls.service!=null)Calls.service.setMuted(!mute);}),0,-2,1);

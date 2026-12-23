@@ -86,6 +86,8 @@ try {
     Check ($exit -eq 0 -and $asked -match 'pkill[\s\S]*nohup' -and [regex]::Match($asked, '[0-9a-f]{32}').Value -ne $first) 'a new start replaces a waiting restart, with a new token'
     $out = Run start @{ installed = '0' } '2800'
     Check ($exit -eq 1 -and $asked -notmatch 'nohup|am instrument') 'needs the app'
+    $out = Run start @{ version = '37' } '2800', '2801', '2803'
+    Check ($exit -eq 0 -and $asked -match 'nohup') 'starts the newest build too'
     foreach ($code in '32', '34', '35', '360') {
         $out = Run start @{ version = $code } '2800'
         Check ($exit -eq 1 -and $asked -notmatch 'nohup') "does not start version code $code"

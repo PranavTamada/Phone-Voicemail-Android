@@ -61,7 +61,9 @@ public final class TrialStatus extends BroadcastReceiver {
         SessionLog.exits(context);
         SessionNotice.down(context);
         if(running!=null)return WAIT;
-        try{return !idle(context)?WAIT:Screens.front?IN_USE:GO;}
+        // The restart ends this process, whoever is looking at it.
+        if(MailStore.writing())return WAIT;
+        try{return !idle(context)?WAIT:Screens.front || Screens.away(context)?IN_USE:GO;}
         catch(RuntimeException denied){return UNKNOWN;}
     }
     static int gaveUp(Context context,String token){

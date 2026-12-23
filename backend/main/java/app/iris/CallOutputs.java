@@ -115,7 +115,18 @@ final class CallOutputs {
             }
             out.modern=true;
             out.active=option(out.service.getCurrentCallEndpoint());
+            // The list can arrive before the current endpoint. Telecom already named the route, so nothing changed.
+            if(out.active==null&&out.lastAudio!=null)out.active=named(out,out.lastAudio.getRoute());
             out.changed();
+        }
+        /** The only endpoint of this type. Bluetooth is never matched by type, as it could be another device. */
+        private static Option named(CallOutputs out,int route){
+            Option found=null;
+            for(Option item:out.options)if(item.route==route){
+                if(found!=null||route==ROUTE_BLUETOOTH)return null;
+                found=item;
+            }
+            return found;
         }
         static void request(CallOutputs out,Option item,int request){
             out.service.requestCallEndpointChange((CallEndpoint)item.endpoint,out.service.getMainExecutor(),

@@ -63,8 +63,9 @@ while :; do
             cmd notification post -t 'Voicemail stopped' iris-voicemail 'Restarting it failed several times. Connect to the PC to start it.' >/dev/null 2>&1 </dev/null
         exit 1
     fi
-    # Asking at once also withdraws the "Voicemail ready" notice. Not during a call, which may still be recording.
-    in_call || [ "$(ask WATCH)" != 2812 ] || exit 0
+    # Asking at once also withdraws the "Voicemail ready" notice, during a call too. An app that is still
+    # recording answers "wait" and changes nothing.
+    [ "$(ask WATCH)" != 2812 ] || exit 0
     shift $((failures - 1))
     sleep $1
     wait_for_idle

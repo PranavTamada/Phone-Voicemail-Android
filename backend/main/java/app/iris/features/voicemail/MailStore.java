@@ -17,7 +17,10 @@ import java.util.function.*;
  */
 abstract class MailStore {
     interface Change {void apply(Catalog c) throws Exception;}
-    static final ExecutorService IO=Executors.newSingleThreadExecutor(r->new Thread(r,"IrisStore"));
+    static final ThreadPoolExecutor IO=new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,new LinkedBlockingQueue<>(),
+        r->new Thread(r,"IrisStore"));
+    /** A greeting, a backup or a save is being written. Ending the process now would lose or cut it short. */
+    static boolean writing(){return IO.getActiveCount()>0 || !IO.getQueue().isEmpty() || GreetingRecorder.capturing;}
     final Context context;
     final Handler main=new Handler(Looper.getMainLooper());
     Vault vault;

@@ -22,7 +22,14 @@ public final class RunnerTest implements Runner.Evidence {
         if(fault.equals("takeGreeting") && phase.equals("greeting"))run.stop();
     }
     private final java.util.List<String> timings=new java.util.ArrayList<>();
-    public void timing(String event){timings.add(event);}
+    public void timing(String event){
+        timings.add(event);
+        // The owner saved, and the caller hangs up before the message is written.
+        if(fault.equals("lateSave") && event.equals("Recording completed"))ending(200);
+    }
+    /** Android ends the call's audio first and says who hung up a moment later. */
+    private long confirmed=-1;
+    private void ending(long delay){confirmed=out.now()+delay;}
     private final Output out=new Output();
     private final Input in=new Input();
     private RunnerTest(String mode){
@@ -34,14 +41,25 @@ public final class RunnerTest implements Runner.Evidence {
     public AutoCloseable permission(boolean input){
         check(held==0 && input==out.closed);
         held=input?2:1;
-        return ()->{check(held==(input?2:1));held=0;};
+        return ()->{
+            check(held==(input?2:1));held=0;
+            // The process that lends permissions died, so giving this one back fails and the session ends.
+            if(input && fault.startsWith("lender")){
+                access.authorized=access.tx=access.rx=false;
+                if(fault.equals("lenderRemote"))end=true;
+                if(fault.equals("lenderConflict"))access.otherCall=true;
+                if(fault.equals("lenderStop"))run.stop();
+                throw new IllegalStateException();
+            }
+        };
     }
-    public Session.Access access(){return access;}
+    public Session.Access access(){return confirmed>=0 && !end()?null:access;}
+    private boolean end(){return end || confirmed>=0 && !fault.equals("neverEnded") && out.now()>=confirmed;}
     public boolean live(){return !fault.equals("released");}
     public boolean secondCall(Object owner){return waiting && gate.owner==owner;}
     private boolean waiting;
     public boolean consent(){return !fault.equals("consent");}
-    public boolean cleanRemoteEnd(Object owner){return end && gate.owner==owner;}
+    public boolean cleanRemoteEnd(Object owner){return end() && gate.owner==owner;}
     private class Output extends Rehearsal.SilentPort {
         boolean closed;
         Output(){super(()->true);}
@@ -69,7 +87,9 @@ public final class RunnerTest implements Runner.Evidence {
                 switch(fault){
                     case "remote":end=true;break;
                     case "takeRecording":case "stop":run.stop();break;
-                    case "manual":run.saveRequested=true;break;
+                    case "lateRemote":case "neverEnded":ending(200);break;
+                    case "tooLate":ending(5000);break;
+                    case "manual":case "lateSave":run.saveRequested=true;break;
                     case "mute":access.muted=false;break;
                     case "second":waiting=true;break;
                     case "conflict":access.otherCall=true;break;
@@ -113,11 +133,11 @@ public final class RunnerTest implements Runner.Evidence {
         Catalog saved=vault.load();
         int duration=0;
         switch(fault){
-            case "normal":duration=900;check(run.frames==8400*16 && run.quietMs==8000);break;
-            case "manual":duration=280;break;
+            case "normal":case "lender":case "lenderRemote":duration=900;check(run.frames==8400*16 && run.quietMs==8000);break;
+            case "manual":case "lateSave":duration=280;break;
             // The block that was in flight when the second call arrived is not kept.
             case "second":duration=260;break;
-            case "remote":duration=260;break;
+            case "remote":case "lateRemote":duration=260;break;
             case "long":duration=1800000;check(run.frames==1800L*Reply.RATE && run.recordedMillis==duration);break;
             case "full":duration=120000;check(run.frames==120L*Reply.RATE);break;
             case "noise":check(failure.isEmpty() && run.frames==3*Reply.RATE);break;
@@ -128,11 +148,11 @@ public final class RunnerTest implements Runner.Evidence {
             case "clock":case "stall":check(failure.equals("rxStalled"));break;
             case "takeGreeting":check(failure.equals("stopped") && in.opens==0 && out.closed);break;
             case "takeRecording":check(failure.equals("stopped") && in.closes==1 && out.closed);break;
-            case "stop":check(failure.equals("stopped"));break;
+            case "stop":case "lenderStop":check(failure.equals("stopped"));break;
             case "deadline":check(failure.equals("expired"));break;
             case "consent":check(failure.equals("consentMissing"));break;
             case "endpoint":check(failure.equals("sessionChanged"));break;
-            case "unsafeRemote":check(failure.equals("unsafeEnd"));break;
+            case "unsafeRemote":case "lenderConflict":check(failure.equals("unsafeEnd"));break;
             case "released":check(failure.equals("sessionChanged"));break;
             default:check(failure.equals("accessLost"));
         }
@@ -152,7 +172,8 @@ public final class RunnerTest implements Runner.Evidence {
     public static void test(Path base)throws Exception{
         for(String fault:new String[]{"normal","manual","remote","full","long","noise","greeting","unsafeRemote","stop",
             "noRX","expired","consent","unverified","second","secondMute","conflict","mute","endpoint","deadline","route","badRead",
-            "clock","stall","released","takeGreeting","takeRecording"})new RunnerTest(fault).exercise(base);
-        System.out.println("PASS  "+checks+" developer runner assertions in 26 synthetic sessions");
+            "clock","stall","released","takeGreeting","takeRecording","lateRemote","lateSave","neverEnded","tooLate",
+            "lender","lenderRemote","lenderConflict","lenderStop"})new RunnerTest(fault).exercise(base);
+        System.out.println("PASS  "+checks+" developer runner assertions in 34 synthetic sessions");
     }
 }

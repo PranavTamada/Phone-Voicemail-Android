@@ -82,8 +82,9 @@ final class Capture {
                     run.frames=data.samples();run.heard=data.speech();run.quietMs=data.quietMillis();
                 }
             }catch(Trial.Stop lost){
-                if(!run.cleanEnd() || !data.speech() || !("callerFinished".equals(lost.getMessage()) ||
-                    "rxInactive".equals(lost.getMessage()) || "rxRouteLost".equals(lost.getMessage())))throw lost;
+                // Stop listening first. The wait only decides whether the verified part is kept.
+                released=true;input.close();
+                if(!data.speech() || !run.remoteEnding(lost))throw lost;
                 cause=Reply.Stop.REMOTE;
             }
             run.trial.put("rxEnd",cause.name());
@@ -91,7 +92,8 @@ final class Capture {
             run.trial.put("rxPeak",data.peak());
             run.trial.put("rxRms",data.rms());
             run.trial.put("rxNonzero",data.nonzero());
-            released=true;input.close();run.timing("Recording completed");
+            if(!released){released=true;input.close();}
+            run.timing("Recording completed");
             return data.finish(cause);
         }finally{
             Arrays.fill(frame,(short)0);

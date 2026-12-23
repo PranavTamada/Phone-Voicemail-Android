@@ -2,7 +2,7 @@
 
 Iris Device answers a call you choose, plays your greeting and records a reply after a beep. It runs on your own phone, on normal SIM calls, with no Internet.
 
-**Status:** 0.34 worked on live calls on one phone. 0.35 passes PC tests and has not run on a phone. See [live results](live-results.md). Until a call works on your phone, do not rely on it.
+**Status:** 0.34 worked on live calls on one phone. 0.36 passes PC tests and simulated calls on an emulator, and has not handled a real call. See [live results](live-results.md). Until a call works on your phone, do not rely on it.
 
 ## What you need
 

@@ -57,6 +57,9 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
         int state=plan.call.getState();
         if(state==Call.STATE_DISCONNECTED || state==Call.STATE_DISCONNECTING){disconnected();return;}
         try{
+            if(audioEnding()){schedule();return;}
+            // The session is over, but the recorder is closed and only the save is left.
+            if(trial!=null && trial.unreleased()){schedule();return;}
             if(!(second?plan.stillConnected(service):plan.current(service))){abort("Call identity, account or endpoint changed");return;}
             if(checks.test!=UsbTrial.live){abort("Android session connection was lost");return;}
             String missing=checks.missing(session.choice().replies);
@@ -92,6 +95,20 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
             schedule();
         }catch(Exception failure){abort("Voicemail access was interrupted");}
     }
+    /**
+     * The call's audio is gone but Telecom has not yet said who hung up. The worker has stopped reading by itself.
+     * Aborting now would throw away a finished message, so this waits a moment for the answer.
+     */
+    private boolean audioEnding(){
+        Session.State now=session.state();
+        if(now!=RECORDING_REPLY && now!=SAVING_REPLY ||
+            checks.audio.getMode()==android.media.AudioManager.MODE_IN_CALL){endingSince=0;return false;}
+        long time=SystemClock.elapsedRealtime();
+        if(endingSince==0)endingSince=time;
+        return time-endingSince<ENDING_MS;
+    }
+    private static final long ENDING_MS=800;
+    private long endingSince;
     private long sessionDuration(){
         // Bound permission checks even if a platform operation stalls. Trial enforces the clip's own budget.
         return session.choice().durationMs+30000;

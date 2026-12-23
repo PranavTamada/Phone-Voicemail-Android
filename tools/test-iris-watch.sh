@@ -78,6 +78,9 @@ group4() {
 scene '900 keep=yes|50 keep=no' 2810 '0|1|2|2|2|2|0'
 check '[ $starts = 2 ]' 'restarts after the call'
 check '[ "$(grep "^st" "$W/log" | grep -B1 "restart yes" | head -1)" = "state 0" ]' 'the last thing before a restart is a look at the call state'
+check 'grep -v ^state "$W/log" | sed -n 2p | grep -q watch' 'the ready notice is withdrawn at once when idle'
+scene '900 killed|50 keep=no' '2811|2810' '1|1|1|0'
+check '[ "$(grep -v ^state "$W/log" | sed -n 2p)" = watch ] && [ $starts = 2 ]' 'the ready notice is withdrawn during a call too'
 scene '900 keep=yes|50 keep=no' 2810 '0|0|0|1|2|0'
 check '[ "$(grep "^st" "$W/log" | grep -B1 "restart yes" | head -1)" = "state 0" ] && [ $starts = 2 ]' 'a call that starts ringing at the last moment is left alone'
 }

@@ -335,7 +335,7 @@ final class Voicemail extends MailControl {
         if(automatic && (!setting("autoAnswer") || setting("privateLock"))){clearRequest("Automatic voicemail was turned off");return;}
         Session.Access a=checks.access(choice.replies,call.getState()==Call.STATE_RINGING,false);
         if(!Pickup.canClaim(a,choice.replies,plan.current(calls),plan.account.equals(call.getDetails().getAccountHandle()),
-            plan.route.equals(calls.outputs.active.id),true)){clearRequest("Call or audio access changed");return;}
+            plan.route.equals(DeviceChecks.output(calls.outputs)),true)){clearRequest("Call or audio access changed");return;}
         ActiveMail flow=new ActiveMail(this,plan,choice,vault,checks,phone);
         flow.step(EVALUATE,a);flow.step(READY,a);flow.step(SEND,a);flow.step(CONNECT,a);
         if(flow.session.state()!=Session.State.ANSWERING){clearRequest("Unable to connect voicemail");return;}

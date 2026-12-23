@@ -63,6 +63,7 @@ final class VoicemailScreens {
         TextView state=line(m,card,state(m),16,m.V);
         state.setMinimumHeight(m.dp(48));state.setGravity(android.view.Gravity.CENTER_VERTICAL);
         m.click(state,()->settings(m));
+        follow(m,state);
         if(!m.isDialer()){
             line(m,card,"Iris Device is not the phone app, so voicemail cannot answer.",14,m.INK);
             button(m,card,"Choose phone app",m::setup);
@@ -95,6 +96,20 @@ final class VoicemailScreens {
         m.add(row,wrapped(m,"Voicemail session",()->settings(m)),0,-2,1);
         m.put(card,row,-2);
         m.put(m.page,card,-2);m.gap(m.page,10);
+    }
+    /** A session can start or die while this page is open, so the line never keeps an old answer. */
+    private static void follow(Main m,TextView state){
+        Runnable check=new Runnable(){
+            @Override public void run(){
+                String now=state(m);
+                if(!now.contentEquals(state.getText()))state.setText(now);
+                state.postDelayed(this,1000);
+            }
+        };
+        state.addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener(){
+            @Override public void onViewAttachedToWindow(android.view.View v){v.removeCallbacks(check);check.run();}
+            @Override public void onViewDetachedFromWindow(android.view.View v){v.removeCallbacks(check);}
+        });
     }
     private static TextView line(Main m,LinearLayout card,String value,int size,int color){
         TextView row=m.text(value,size,color,false);row.setSingleLine(false);

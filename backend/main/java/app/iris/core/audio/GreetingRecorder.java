@@ -14,6 +14,8 @@ final class GreetingRecorder {
         void finished(PcmFile.Item item,String note,float[] levels);
     }
     volatile boolean recording,paused,busy;
+    /** The microphone is recording a greeting in this process. */
+    static volatile boolean capturing;
     private final MailStore store;
     private final PrivatePlayback gate;
     private final Listener listener;
@@ -30,7 +32,7 @@ final class GreetingRecorder {
         return (int)Math.min(PcmRates.GREETING_SECONDS,PcmFile.remaining(space,rate));
     }
     void start(){
-        paused=false;recording=true;busy=true;
+        paused=false;recording=true;busy=true;capturing=true;
         new Thread(this::captureAudio,"IrisCapture").start();
     }
     void stop(){recording=false;}
@@ -99,7 +101,7 @@ final class GreetingRecorder {
         final String note=status;
         final float[] peaks=bars;
         store.main.post(()->{
-            busy=false;
+            busy=false;capturing=false;
             listener.finished(audio,note,peaks);
         });
     }

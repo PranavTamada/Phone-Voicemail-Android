@@ -37,6 +37,8 @@ public class IrisViews {
         @Implementation protected void answer(int video){answered++;if(!slow)state=Call.STATE_ACTIVE;}
         @Implementation protected void reject(boolean message,String text){rejected++;state=Call.STATE_DISCONNECTED;}
         @Implementation protected void disconnect(){disconnected++;state=Call.STATE_DISCONNECTED;}
+        int resumed;
+        @Implementation protected void unhold(){resumed++;state=Call.STATE_ACTIVE;}
         PhoneAccountHandle picked;boolean defaulted;
         @Implementation protected void phoneAccountSelected(PhoneAccountHandle account,boolean setDefault){
             picked=account;defaulted=setDefault;
@@ -304,10 +306,15 @@ public class IrisViews {
         java.util.concurrent.atomic.AtomicBoolean heard=new java.util.concurrent.atomic.AtomicBoolean();
         java.util.concurrent.atomic.AtomicInteger top=new java.util.concurrent.atomic.AtomicInteger();
         ShadowAudioTrack.OnAudioDataWrittenListener spy=(track,data,format)->{
+            boolean sound=false;
             for(int i=0;i+1<data.length;i+=2){
                 int v=Math.abs((data[i]&255)|(data[i+1]<<8));
-                if(v!=0){heard.set(true);top.accumulateAndGet(v,Math::max);}
+                if(v!=0){sound=true;top.accumulateAndGet(v,Math::max);}
             }
+            // Told only once the whole write is measured, as the test reads top right after it.
+            if(sound)heard.set(true);
+            // The simulated track swallows audio at once. Without this the message ends before Speaker is tapped.
+            if(sound)java.util.concurrent.locks.LockSupport.parkNanos(20_000_000);
         };
         ShadowAudioTrack.addAudioDataListener(spy);
         try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
@@ -316,7 +323,7 @@ public class IrisViews {
             mail.vault=new app.iris.data.Vault(new java.io.File(m.getCacheDir(),"earpiece"),
                 javax.crypto.KeyGenerator.getInstance("AES").generateKey());
             mail.ready=true;mail.failed=false;mail.publish(mail.vault.load(),true);
-            byte[] wav=app.iris.core.audio.Wave.finish(new byte[96044],96044,16000);
+            byte[] wav=app.iris.core.audio.Wave.finish(new byte[960044],960044,16000);
             java.util.Arrays.fill(wav,44,wav.length,(byte)5);
             String id=app.iris.domain.Catalog.id();
             mail.message("","Voicemail",wav,id,()->mail.inbox.open("l"+id),()->fail("storage"));flush();
@@ -344,8 +351,9 @@ public class IrisViews {
             assertTrue("a quiet recording is raised, was 1285, now "+top.get(),top.get()>2500 && top.get()<=29001);
 
             // Speaker during playback moves the same message there, and back.
-            heard.set(false);ShadowAudioTrack.setRoutedDevice(speaker);
+            // The output changes after the tap, or the earpiece playback would see it and stop by itself.
             click(m.page,"Speaker off");assertTrue(playback.pcm.playing());assertTrue(playback.loud);
+            heard.set(false);ShadowAudioTrack.setRoutedDevice(speaker);
             listen(m,heard);assertTrue(heard.get());
             click(m.page,"Speaker on");assertFalse(playback.loud);
             // The old track is stopped by now, so anything heard from here comes from the new one.
@@ -374,6 +382,55 @@ public class IrisViews {
             device(6,android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE),device(7,android.media.AudioDeviceInfo.TYPE_HDMI)}){
             assertFalse(PcmPlayer.allowed(other,false));assertFalse(PrivatePlayback.earpiece(other));
         }
+    }
+    /** A documents provider with one file. */
+    public static class Files extends android.content.ContentProvider {
+        static java.io.File file;
+        @Override public boolean onCreate(){return true;}
+        @Override public android.os.ParcelFileDescriptor openFile(android.net.Uri uri,String mode)throws java.io.FileNotFoundException{
+            return android.os.ParcelFileDescriptor.open(file,android.os.ParcelFileDescriptor.parseMode(mode));
+        }
+        @Override public android.os.Bundle call(String method,String arg,android.os.Bundle extras){
+            if("android:deleteDocument".equals(method))file.delete();
+            return new android.os.Bundle();
+        }
+        @Override public String getType(android.net.Uri uri){return null;}
+        @Override public android.database.Cursor query(android.net.Uri u,String[] p,String s,String[] a,String o){return null;}
+        @Override public android.net.Uri insert(android.net.Uri u,android.content.ContentValues v){return null;}
+        @Override public int delete(android.net.Uri u,String s,String[] a){return 0;}
+        @Override public int update(android.net.Uri u,android.content.ContentValues v,String s,String[] a){return 0;}
+    }
+    /** One damaged message stops a backup. The half that was written must not be left looking like a whole one. */
+    @Test public void failedBackupLeavesNoFile()throws Exception{
+        Robolectric.setupContentProvider(Files.class,"files.test");
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            Main m=host.get();flush();
+            java.io.File folder=new java.io.File(m.getCacheDir(),"backup");
+            m.mail.vault=new app.iris.data.Vault(folder,javax.crypto.KeyGenerator.getInstance("AES").generateKey());
+            m.mail.ready=true;m.mail.failed=false;m.mail.publish(m.mail.vault.load(),true);
+            m.mail.message("","Voicemail",app.iris.core.audio.Wave.finish(new byte[96044],96044,16000),app.iris.domain.Catalog.id(),
+                ()->{},()->fail("storage"));flush();
+            Files.file=new java.io.File(m.getCacheDir(),"Iris-backup.iris");
+            backup(m);
+            assertEquals("Encrypted backup written",ShadowToast.getTextOfLatestToast());
+            assertTrue("a good backup stays",Files.file.length()>90000);
+            for(java.io.File audio:folder.listFiles())if(audio.length()>90000)
+                try(java.io.RandomAccessFile cut=new java.io.RandomAccessFile(audio,"rw")){cut.setLength(50000);}
+            backup(m);
+            assertFalse("half a backup was left",Files.file.exists());
+            assertTrue(ShadowToast.getTextOfLatestToast().startsWith("No backup was written"));
+        }
+    }
+    private static void backup(Main m)throws Exception{
+        m.mail.settings.document(92,android.net.Uri.parse("content://files.test/document/one"));
+        AlertDialog dialog=(AlertDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        java.util.List<View> all=new java.util.ArrayList<>();all.add(dialog.getWindow().getDecorView());
+        for(int i=0;i<all.size();i++){
+            View v=all.get(i);
+            if(v instanceof EditText)((EditText)v).setText("synthetic-pass-123");
+            if(v instanceof ViewGroup)for(int k=0;k<((ViewGroup)v).getChildCount();k++)all.add(((ViewGroup)v).getChildAt(k));
+        }
+        dialog.getButton(-1).performClick();flush();flush();
     }
     @Test public void damagedMessageNoticeCanBeHidden()throws Exception{
         try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
@@ -635,6 +692,20 @@ public class IrisViews {
             assertEquals("Add a second call first.",ShadowToast.getTextOfLatestToast());
             click(p.root,"Swap, unavailable. There is no second call");
             assertNotNull(find(p.root,"Add call, unavailable. The phone cannot add a call now"));
+        }
+    }
+    /** With two calls Android reports neither as able to hold, as seen on Android 15. Swap must still be offered. */
+    @Test public void swapReturnsToTheHeldCall()throws Exception{
+        Line line=incoming();line.state=Call.STATE_HOLDING;
+        Call second=Shadow.newInstanceOf(Call.class);
+        Line other=Shadow.extract(second);other.state=Call.STATE_ACTIVE;
+        other.details=Shadow.newInstanceOf(Call.Details.class);
+        ReflectionHelpers.setField(other.details,"mHandle",android.net.Uri.parse("tel:00001"));
+        Calls.service.onCallAdded(second);
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            assertSame(second,Calls.current);
+            click(host.get().root,"Swap");
+            assertEquals(1,line.resumed);assertEquals(0,other.resumed);
         }
     }
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers="w320dp-h480dp-xhdpi",fontScale=2f)
@@ -1145,6 +1216,26 @@ public class IrisViews {
             Screens.front=true;
             assertEquals(TrialStatus.IN_USE,TrialStatus.watch(app,TOKEN));
             Screens.front=false;
+            // Choosing a file for a backup or an import happens in another app, on top of Iris.
+            android.app.ActivityManager tasks=app.getSystemService(android.app.ActivityManager.class);
+            android.app.ActivityManager.AppTask task=org.robolectric.shadows.ShadowAppTask.newInstance();
+            android.app.ActivityManager.RecentTaskInfo top=new android.app.ActivityManager.RecentTaskInfo();
+            ((org.robolectric.shadows.ShadowAppTask)Shadow.extract(task)).setTaskInfo(top);
+            Shadows.shadowOf(tasks).setAppTasks(java.util.Collections.singletonList(task));
+            top.topActivity=new ComponentName("com.example.files","Picker");
+            assertEquals("a file picker is open",TrialStatus.IN_USE,TrialStatus.watch(app,TOKEN));
+            top.topActivity=new ComponentName(app,"app.iris.Main");
+            assertEquals(TrialStatus.GO,TrialStatus.watch(app,TOKEN));
+            // A greeting being recorded, or a backup being written, is never cut short by a restart.
+            java.util.concurrent.CountDownLatch written=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.Future<?> backup=MailStore.IO.submit(()->{written.await();return null;});
+            assertEquals("a backup is being written",TrialStatus.WAIT,TrialStatus.watch(app,TOKEN));
+            written.countDown();backup.get();
+            for(int i=0;i<200 && MailStore.writing();i++)Thread.sleep(5);
+            GreetingRecorder.capturing=true;
+            assertEquals(TrialStatus.WAIT,TrialStatus.watch(app,TOKEN));
+            GreetingRecorder.capturing=false;
+            assertEquals(TrialStatus.GO,TrialStatus.watch(app,TOKEN));
             // A session whose "am instrument" is gone stops claiming to be ready at once.
             UsbTrial test=ready(new Lender());test.token=TOKEN;
             assertTrue(Voicemail.ready());
@@ -1292,6 +1383,71 @@ public class IrisViews {
             assertFalse(failed.session);assertFalse(failed.report().contains("private-fixture"));
         }finally{UsbTrial.live=null;TrialReport.store(app).edit().clear().commit();}
     }
+    /** The line at the top of the Voicemail page while it stays open. */
+    @Test public void voicemailPageFollowsTheSession()throws Exception{
+        phone();
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            Main m=host.get();View page=m.getWindow().getDecorView();
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
+            assertNull(find(page,"Voicemail ready"));
+            ready(new Lender());
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
+            assertNotNull("ready is shown without reopening the page",find(page,"Voicemail ready"));
+            UsbTrial.live.session.end(SessionPermit.LENDER_GONE);
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
+            assertNull("a dead session is never called ready",find(page,"Voicemail ready"));
+        }finally{UsbTrial.live=null;}
+    }
+    /** The caller hangs up, and Android closes the call's audio before Telecom says so. */
+    @Test public void aFinishedMessageWaitsForWhoHungUp()throws Exception{
+        phone();
+        try{
+            android.media.AudioManager audio=RuntimeEnvironment.getApplication().getSystemService(android.media.AudioManager.class);
+            for(boolean confirmed:new boolean[]{true,false}){
+                ready(new Lender());
+                Line line=incoming();Calls service=Calls.service;headset(service);
+                app.iris.domain.Catalog.Greeting greeting=new app.iris.domain.Catalog.Greeting();
+                greeting.audio="fixture";greeting.disclosed=true;
+                Voicemail owner=(Voicemail)service.mail;
+                CallPlan plan=new CallPlan(service,Calls.current);
+                app.iris.domain.Session.Choice choice=new app.iris.domain.Session.Choice(greeting,"");
+                DeviceChecks checks=new DeviceChecks(service,Calls.current);
+                assertTrue(owner.authorize(checks,plan,choice));
+                ActiveMail flow=new ActiveMail(owner,plan,choice,null,checks,Calls.screen==null?new Quiet():Calls.screen);
+                ReflectionHelpers.setField(owner,"active",flow);
+                line.state=Call.STATE_ACTIVE;
+                ReflectionHelpers.setField(flow.session,"state",app.iris.domain.Session.State.RECORDING_REPLY);
+                for(String on:new String[]{"started","working","muteRequested","muted"})ReflectionHelpers.setField(flow,on,true);
+                ReflectionHelpers.setField(flow,"path","7-1");
+                audio.setMode(android.media.AudioManager.MODE_NORMAL);
+                flow.check();
+                assertFalse("not given up yet",(Boolean)ReflectionHelpers.getField(flow,"cancelled"));
+                assertEquals(0,line.disconnected);
+                if(confirmed){
+                    ReflectionHelpers.setField(line.details,"mDisconnectCause",new android.telecom.DisconnectCause(android.telecom.DisconnectCause.REMOTE));
+                    line.state=Call.STATE_DISCONNECTED;flow.check();
+                    assertTrue("the message is kept",flow.remote);
+                }else{
+                    Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
+                    assertTrue("without an answer it is refused",(Boolean)ReflectionHelpers.getField(flow,"cancelled"));
+                }
+                Shadows.shadowOf(Looper.getMainLooper()).idle();
+                UsbTrial.live=null;Calls.current=null;Calls.service=null;
+            }
+        }finally{UsbTrial.live=null;Calls.current=null;Calls.service=null;}
+    }
+    private static final class Quiet implements CallScreen {
+        public void toast(String message){}
+        public void finish(){}
+        public boolean isFinishing(){return false;}
+        public void refresh(){}
+        public void audioChanged(){}
+        public void renameCaller(String key,String name){}
+        public boolean ready(){return true;}
+        public void keepOn(boolean on){}
+        public void explain(String title,String message){}
+        public android.os.CancellationSignal unlock(Runnable done,Runnable failed){return new android.os.CancellationSignal();}
+    }
     @Test public void lostSessionOffersNothingAndCallsRing()throws Exception{
         try{
             Application app=phone();
@@ -1311,6 +1467,38 @@ public class IrisViews {
             assertNotSame(old,ready(new Lender()));
             assertTrue(previous.missing(true).contains("No voicemail session"));
         }finally{UsbTrial.live=null;}
+    }
+    /** On the emulator, Android gave some new calls only the older audio state and sent the endpoints seconds later. */
+    @Test public void earpieceIsConfirmedBeforeAndroidSendsItsEndpoints(){
+        Line line=incoming();
+        Calls service=Calls.service;
+        CallOutputs out=service.outputs;
+        int both=android.telecom.CallAudioState.ROUTE_EARPIECE|android.telecom.CallAudioState.ROUTE_SPEAKER;
+        out.modern=false;
+        out.audio(new android.telecom.CallAudioState(false,android.telecom.CallAudioState.ROUTE_EARPIECE,both));
+        assertEquals(android.telecom.CallEndpoint.TYPE_EARPIECE,DeviceChecks.endpoint(out));
+        CallPlan plan=new CallPlan(service,Calls.current);
+        assertTrue(plan.current(service));
+        // The endpoints arrive while voicemail has the call. It is still the same earpiece.
+        android.telecom.CallEndpoint ear=new android.telecom.CallEndpoint("Earpiece",
+            android.telecom.CallEndpoint.TYPE_EARPIECE,new android.os.ParcelUuid(java.util.UUID.randomUUID()));
+        android.telecom.CallEndpoint speaker=new android.telecom.CallEndpoint("Speaker",
+            android.telecom.CallEndpoint.TYPE_SPEAKER,new android.os.ParcelUuid(java.util.UUID.randomUUID()));
+        service.onAvailableCallEndpointsChanged(java.util.Arrays.asList(ear,speaker));
+        assertTrue(out.modern);assertTrue("list only",plan.current(service));
+        service.onCallEndpointChanged(ear);assertTrue("list and current",plan.current(service));
+        service.onCallEndpointChanged(speaker);assertFalse("moved to the speaker",plan.current(service));
+        // The speaker, an unknown route and Bluetooth without its own identity stay refused.
+        out.modern=false;
+        for(int route:new int[]{android.telecom.CallAudioState.ROUTE_SPEAKER,android.telecom.CallAudioState.ROUTE_BLUETOOTH}){
+            out.audio(new android.telecom.CallAudioState(false,route,both|android.telecom.CallAudioState.ROUTE_BLUETOOTH));
+            assertEquals(0,DeviceChecks.endpoint(out));assertEquals("",DeviceChecks.output(out));
+        }
+        android.telecom.CallEndpoint car=new android.telecom.CallEndpoint("Car",
+            android.telecom.CallEndpoint.TYPE_BLUETOOTH,new android.os.ParcelUuid(java.util.UUID.randomUUID()));
+        service.onAvailableCallEndpointsChanged(java.util.Arrays.asList(ear,car));
+        assertEquals("Bluetooth is not guessed from its type",0,DeviceChecks.endpoint(out));
+        assertEquals(0,line.answered);
     }
     @Test public void newBluetoothEndpointCannotInheritCallPlan(){
         Line line=incoming();

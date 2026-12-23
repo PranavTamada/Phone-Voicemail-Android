@@ -1,6 +1,6 @@
 # Iris Device • access boundary and test guide
 
-For daily use read [personal voicemail](personal-voicemail.md). This page records how the access works. The 0.34 session worked on live calls. The 0.35 restarts pass PC tests only. Real results go in [live results](live-results.md). Earlier one-call releases are described in Git history.
+For daily use read [personal voicemail](personal-voicemail.md). This page records how the access works. The 0.34 session worked on live calls. The restarts added in 0.35 pass PC and emulator tests only. Real results go in [live results](live-results.md). Earlier one-call releases are described in Git history.
 
 Ordinary Iris has no standalone SIM audio access. See [platform feasibility](standalone-authorization.md) and the [banking risks](banking-compatibility.md) of debugging.
 

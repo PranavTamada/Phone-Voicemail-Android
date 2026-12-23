@@ -33,7 +33,7 @@ final class CallPlan {
         contact=service.callerId==null?"":service.callerId;
         suspected=service.warning!=null;
         endpoint=DeviceChecks.endpoint(service.outputs);
-        route=endpoint==0?"":service.outputs.active.id;
+        route=DeviceChecks.output(service.outputs);
     }
     static boolean eligible(Call c){
         if(c==null || !Calls.top(c) || Calls.group(c) || !c.getConferenceableCalls().isEmpty())return false;
@@ -54,14 +54,14 @@ final class CallPlan {
     /** The same call with the same verified identity, even while another call is waiting. */
     boolean stillConnected(Calls service){
         return Calls.service==service && service.active.contains(call) && eligible(call) && sameIdentity(service)
-            && endpoint!=0 && endpoint==DeviceChecks.endpoint(service.outputs) && route.equals(service.outputs.active.id);
+            && endpoint!=0 && endpoint==DeviceChecks.endpoint(service.outputs) && route.equals(DeviceChecks.output(service.outputs));
     }
     private boolean sameIdentity(Calls service){
         return account.equals(call.getDetails().getAccountHandle()) && number.equals(Calls.number(call))
             && (Calls.current!=call || Objects.equals(contact,service.callerId==null?"":service.callerId));
     }
     boolean current(Calls service){
-        return sameCaller(service) && endpoint!=0 && endpoint==DeviceChecks.endpoint(service.outputs) && route.equals(service.outputs.active.id);
+        return sameCaller(service) && endpoint!=0 && endpoint==DeviceChecks.endpoint(service.outputs) && route.equals(DeviceChecks.output(service.outputs));
     }
     Session.Choice resolve(Context context,Vault vault,DeviceChecks checks,boolean validate)throws Exception{
         TelecomManager tm=context.getSystemService(TelecomManager.class);
