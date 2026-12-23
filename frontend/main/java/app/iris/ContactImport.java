@@ -10,10 +10,31 @@ import java.util.*;
 final class ContactImport extends ContactSync {
     final Main m;
     boolean busy;
+    /** The open list and its numbers, kept so that rotation can bring the same choice back. */
+    private AlertDialog sheet;
+    private List<String> offered;
+    private Set<String> picked;
     ContactImport(Main owner){super(owner);m=owner;}
+
+    void save(android.os.Bundle state){
+        if(!busy&&(sheet==null||!sheet.isShowing()))return;
+        ArrayList<String> marked=new ArrayList<>();
+        if(sheet!=null&&sheet.isShowing()){
+            for(int i=0;i<offered.size();i++)if(sheet.getListView().isItemChecked(i))marked.add(offered.get(i));
+        }else if(picked!=null)marked.addAll(picked);
+        state.putStringArrayList("importing",marked);
+    }
+    void restore(android.os.Bundle state){
+        ArrayList<String> marked=state==null?null:state.getStringArrayList("importing");
+        // With App lock on, nothing private may appear before the owner unlocks.
+        if(marked==null||!allowed()||m.mail.lock.enabled())return;
+        picked=new HashSet<>(marked);read();
+    }
+    void close(){if(sheet!=null)sheet.dismiss();sheet=null;}
 
     void open(){
         if(busy)return;
+        picked=null;
         m.sheet().setTitle("Import phone contacts")
             .setMessage("Choose names and numbers from this phone, including synced Google contacts. Imported names follow phone updates. Edit a name in Iris to keep a local nickname. Existing cards and phone contacts stay unchanged.")
             .setNegativeButton("Cancel",null).setPositiveButton("Choose contacts",(d,i)->{
@@ -36,6 +57,7 @@ final class ContactImport extends ContactSync {
             m.runOnUiThread(()->{
                 busy=false;
                 if(m.isDestroyed()||m.isFinishing()||m.tab!=1)return;
+                if(m.mail.lock.enabled()&&!m.mail.lock.open)return;
                 if(rows==null){m.toast("No phone numbers found. Check Google Contacts sync.");return;}
                 if(rows.isEmpty()){m.toast("All phone numbers are already in Iris.");return;}
                 ArrayList<String> names=new ArrayList<>(),numbers=new ArrayList<>(),keys=new ArrayList<>();
@@ -57,6 +79,8 @@ final class ContactImport extends ContactSync {
             .setNeutralButton("Select all",null).setNegativeButton("Cancel",null)
             .setPositiveButton("Import",null).show();
         ListView list=dialog.getListView();
+        sheet=dialog;offered=numbers;
+        if(picked!=null)for(int i=0;i<size;i++)if(picked.contains(numbers.get(i)))list.setItemChecked(i,true);
         dialog.getButton(-3).setOnClickListener(v->{
             boolean on=list.getCheckedItemCount()!=size;
             for(int i=0;i<size;i++)list.setItemChecked(i,on);

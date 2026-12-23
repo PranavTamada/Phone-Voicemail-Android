@@ -1749,6 +1749,190 @@ public class IrisViews {
                 assertNotNull(label,find(details,label));
         }
     }
+    /** Synthetic contacts. Some have no name, some a damaged or refused picture, as real address books do. */
+    public static class Book extends android.content.ContentProvider {
+        static final int SIZE=2000;
+        static final java.util.concurrent.atomic.AtomicInteger opened=new java.util.concurrent.atomic.AtomicInteger();
+        static volatile boolean mainThread;
+        static volatile byte[] picture;
+        static String number(int i){return "+9198"+(10000000+i);}
+        static String photo(int i){return i%2==0?"content://com.android.contacts/fixture/"+i:null;}
+        static String called(int i){return i%7==3?null:i%7==5?"   ":"Person "+(10000+i);}
+        @Override public boolean onCreate(){return true;}
+        @Override public android.database.Cursor query(android.net.Uri uri,String[] columns,String where,String[] args,String order){
+            if(Looper.myLooper()==Looper.getMainLooper())mainThread=true;
+            android.database.MatrixCursor out=new android.database.MatrixCursor(columns);
+            String path=uri.getPath();
+            if(path.startsWith("/phone_lookup/")){
+                String asked=uri.getLastPathSegment();
+                for(int i=0;i<SIZE;i++)if(number(i).equals(asked)){row(out,columns,i);break;}
+            }else if(path.startsWith("/raw_contacts"))for(int i=0;i<SIZE;i++)row(out,columns,i);
+            else for(int i=0;i<SIZE;i++)row(out,columns,i);
+            return out;
+        }
+        private static void row(android.database.MatrixCursor out,String[] columns,int i){
+            android.database.MatrixCursor.RowBuilder row=out.newRow();
+            for(String c:columns)switch(c){
+                case "display_name":row.add(called(i));break;
+                case "data1":case "number":row.add(number(i));break;
+                case "photo_uri":case "photo_thumb_uri":row.add(photo(i));break;
+                case "mimetype":row.add("vnd.android.cursor.item/phone_v2");break;
+                case "account_name":case "account_type":row.add(null);break;
+                default:row.add(String.valueOf(i+1));
+            }
+        }
+        @Override public android.os.ParcelFileDescriptor openFile(android.net.Uri uri,String mode)throws java.io.FileNotFoundException{
+            if(Looper.myLooper()==Looper.getMainLooper())mainThread=true;
+            opened.incrementAndGet();
+            int i=Integer.parseInt(uri.getLastPathSegment());
+            // Contact providers really do throw these from another process.
+            if(i%10==2)throw new SecurityException("refused");
+            if(i%10==4)throw new IllegalStateException("closed");
+            if(i%10==6)throw new java.io.FileNotFoundException();
+            try{
+                java.io.File file=java.io.File.createTempFile("portrait",".png");file.deleteOnExit();
+                java.nio.file.Files.write(file.toPath(),i%10==8?new byte[]{1,2,3}:picture);
+                return android.os.ParcelFileDescriptor.open(file,android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+            }catch(java.io.IOException e){throw new java.io.FileNotFoundException();}
+        }
+        @Override public String getType(android.net.Uri uri){return "image/png";}
+        @Override public android.net.Uri insert(android.net.Uri uri,ContentValues values){return null;}
+        @Override public int delete(android.net.Uri uri,String where,String[] args){return 0;}
+        @Override public int update(android.net.Uri uri,ContentValues values,String where,String[] args){return 0;}
+        static byte[] png(int color)throws Exception{
+            android.graphics.Bitmap b=android.graphics.Bitmap.createBitmap(64,64,android.graphics.Bitmap.Config.ARGB_8888);
+            b.eraseColor(color);java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+            assertTrue(b.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out));return out.toByteArray();
+        }
+        static void open()throws Exception{
+            picture=png(0xff2040c0);opened.set(0);mainThread=false;
+            Robolectric.setupContentProvider(Book.class,"com.android.contacts");
+            Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.READ_CONTACTS);
+        }
+    }
+    static void until(String what,java.util.function.BooleanSupplier done)throws Exception{
+        long end=System.currentTimeMillis()+15000;
+        while(!done.getAsBoolean()){
+            assertTrue(what,System.currentTimeMillis()<end);
+            Thread.sleep(5);Shadows.shadowOf(Looper.getMainLooper()).idle();
+        }
+    }
+    private static android.graphics.Bitmap pictured(View v){
+        if(v instanceof android.widget.ImageView){
+            android.graphics.drawable.Drawable d=((android.widget.ImageView)v).getDrawable();
+            return d instanceof android.graphics.drawable.BitmapDrawable?((android.graphics.drawable.BitmapDrawable)d).getBitmap():null;
+        }
+        if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++){
+            android.graphics.Bitmap b=pictured(((ViewGroup)v).getChildAt(i));if(b!=null)return b;
+        }
+        return null;
+    }
+    /** A provider that refuses a picture used to take the app down, because the row decoded it on the main thread. */
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void refusedContactPicturesDoNotCrashTheList()throws Exception{
+        Book.open();
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            Main m=host.get();
+            java.util.List<PhoneDirectory.Person> people=new java.util.ArrayList<>();
+            for(int i=0;i<60;i++){
+                PhoneDirectory.Person p=new PhoneDirectory.Person();
+                p.name=Book.called(i)==null?"":Book.called(i);p.numbers.put(Book.number(i),Book.number(i));
+                if(Book.photo(i)!=null)p.photo=Book.photo(i);
+                people.add(p);
+            }
+            AlertDialog list=PhoneContacts.show(m,people);
+            until("a good picture arrives",()->pictured(sheetView(list))!=null);
+            until("every picture was tried",()->Book.opened.get()>=30);
+            assertFalse("pictures or contacts were read on the main thread",Book.mainThread);
+        }
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void importsTwoThousandContactsThroughRotation()throws Exception{
+        Book.open();
+        RuntimeEnvironment.getApplication().getSharedPreferences("iris",0).edit().putInt("motion",0).commit();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            flush();
+            Main m=host.get();m.open(1);
+            // Rotate while the phone's contacts are still being read.
+            m.importer.read();host.recreate();
+            Main turned=host.get();assertNotSame(m,turned);
+            AlertDialog[] sheet={null};
+            until("the list returns",()->{sheet[0]=ShadowAlertDialog.getLatestAlertDialog();return sheet[0]!=null&&sheet[0].isShowing()&&sheet[0].getListView()!=null&&sheet[0].getListView().getCount()==Book.SIZE;});
+            for(int i:new int[]{0,3,5,1999})sheet[0].getListView().setItemChecked(i,true);
+            assertTrue(labels(sheet[0]).get(3).startsWith(Book.number(3)));
+            // Rotate again with four rows chosen.
+            AlertDialog before=sheet[0];host.recreate();
+            assertFalse("no window is left behind",before.isShowing());
+            until("the choice returns",()->{sheet[0]=ShadowAlertDialog.getLatestAlertDialog();return sheet[0]!=before&&sheet[0].isShowing()&&sheet[0].getListView()!=null;});
+            assertEquals(4,sheet[0].getListView().getCheckedItemCount());
+            sheet[0].getButton(-3).performClick();
+            assertEquals(Book.SIZE,sheet[0].getListView().getCheckedItemCount());
+            sheet[0].getButton(-1).performClick();flush();
+            Main last=host.get();
+            assertEquals(Book.SIZE,last.ids().size());
+            layOut(last.stage);
+            until("a contact picture in the list",()->pictured(last.contactList)!=null);
+            for(int i=0;i<4;i++){click(last.contactList,"Show more");layOut(last.stage);}
+            host.recreate();flush();
+            assertEquals(Book.SIZE,host.get().ids().size());
+            assertFalse("pictures or contacts were read on the main thread",Book.mainThread);
+            java.util.concurrent.atomic.AtomicReference<java.util.List<PhoneDirectory.Person>> people=new java.util.concurrent.atomic.AtomicReference<>();
+            Thread reader=new Thread(()->people.set(PhoneDirectory.read(last,java.util.Collections.emptySet())));reader.start();reader.join(15000);
+            assertEquals(Book.SIZE,people.get().size());
+        }
+    }
+    /** Pages must stay quick with a large address book. The old code compared every call with every card, several times. */
+    @Test public void recentsStayQuickWithManyCards()throws Exception{
+        java.util.Set<String> cards=new java.util.HashSet<>();
+        for(int i=0;i<Book.SIZE;i++)cards.add(Book.number(i));
+        SharedPreferences prefs=RuntimeEnvironment.getApplication().getSharedPreferences("iris",0);
+        prefs.edit().putStringSet("people",cards).commit();
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            Main m=host.get();
+            assertSame(m.lookup("9810000042"),m.lookup("9810000042"));
+            assertEquals(Book.number(42),m.lookup("9810000042"));
+            cards.remove(Book.number(42));prefs.edit().putStringSet("people",new java.util.HashSet<>(cards)).commit();
+            assertEquals("a changed set is noticed","9810000042",m.lookup("9810000042"));
+        }
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void phonePictureShowsEverywhereAndIrisPhotoWins()throws Exception{
+        Book.open();
+        String id=Book.number(10);
+        Application app=RuntimeEnvironment.getApplication();
+        app.getSharedPreferences("iris",0).edit().putInt("motion",0)
+            .putStringSet("people",new java.util.HashSet<>(java.util.Collections.singleton(id))).putString("name"+id,"Test Friend")
+            .putString("events","[{\"id\":\""+id+"\",\"kind\":\"Missed\",\"date\":1000}]").commit();
+        java.io.File own=new java.io.File(app.getFilesDir(),"p"+android.net.Uri.encode(id));
+        for(int colour:new int[]{0xff2040c0,0xffc04020}){
+            if(colour!=0xff2040c0)java.nio.file.Files.write(own.toPath(),Book.png(colour));
+            try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+                flush();Main m=host.get();
+                m.open(1);until("list",()->pictured(m.contactList)!=null);
+                assertEquals(colour,pictured(m.contactList).getPixel(5,5));
+                m.open(4);until("recents",()->pictured(m.page)!=null);
+                assertEquals(colour,pictured(m.page).getPixel(5,5));
+                m.tab=1;m.detail=id;m.render();until("contact page",()->pictured(m.page)!=null);
+                assertEquals(colour,pictured(m.page).getPixel(5,5));
+                View share=find(m.page,"Share contact");
+                assertTrue(share.isClickable());assertTrue(share.performClick());
+                assertNotNull(find(sheetView(ShadowAlertDialog.getLatestAlertDialog()),"Contact QR code"));
+                ShadowAlertDialog.getLatestAlertDialog().dismiss();
+            }
+            Line line=incoming();
+            ReflectionHelpers.setField(line.details,"mHandle",android.net.Uri.parse("tel:"+id));
+            Calls.service.update(false);
+            try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+                SignalTile card=ReflectionHelpers.getField(host.get(),"currentCard");
+                until("call",()->card.portrait!=null);
+                assertEquals(colour,card.portrait.getPixel(5,5));
+            }
+            assertFalse(Book.mainThread);
+            resetCalls();
+        }
+        assertTrue(own.delete());
+    }
     private static String named(View v){
         if(v.getContentDescription()!=null && v.getContentDescription().length()>0)return v.getContentDescription().toString();
         if(v instanceof TextView){

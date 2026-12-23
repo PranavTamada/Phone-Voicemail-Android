@@ -61,8 +61,9 @@ final class PhoneContacts {
     private static LinearLayout row(Main m,PhoneDirectory.Person person){
         LinearLayout row=m.box(true);
         ImageView photo=new ImageView(m);
-        if(person.photo.isEmpty())photo.setImageDrawable(m.getDrawable(R.drawable.signal));
-        else photo.setImageURI(Uri.parse(person.photo));
+        photo.setImageDrawable(m.getDrawable(R.drawable.signal));
+        // ImageView.setImageURI would decode here and pass a provider's exception on to the app.
+        if(!person.photo.isEmpty())m.portraits.open(person.photo,m.dp(40),photo::setImageBitmap);
         photo.setImportantForAccessibility(2);
         m.add(row,photo,40,40,0);
         m.gap(row,12);

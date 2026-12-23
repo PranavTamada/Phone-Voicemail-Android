@@ -485,18 +485,20 @@ class Pages extends StatusPage {
             TextView num=mono(id,14,SUB);num.setGravity(17);put(identity,num,28);card.addView(identity);put(m.page,card,-2);
         }
         if(photoPresent){
-        Bitmap image=cache.get(id);int tint=image==null?ui.hue:Aurora.sample(image);
+        Bitmap image=portraits.cached(id,portraitSize(true));int tint=image==null?ui.hue:Aurora.sample(image);
         if(image!=null)sky.shift(tint);
         LinearLayout overlay=box(false);overlay.setGravity(Gravity.BOTTOM);pad(overlay,20,20);
         GradientDrawable g=bg(15,0x00000000,Aurora.alpha(tint,34),0xfa05060a);g.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);overlay.setBackground(g);
         put(overlay,lines(text(name(id),30,Aurora.PEARL,true)),-2);put(overlay,mono(id,15,Aurora.PEARL),24);card.addView(overlay);put(m.page,card,Math.min(430,getResources().getConfiguration().screenWidthDp));}
         gap(m.page,16);LinearLayout row=box(true);TextView call=button("Call",()->m.call(Uri.fromParts("tel",id,null)));styleButton(call,V,true);
-        add(row,call,0,54,1);gap(row,8);add(row,button("Edit",()->m.edit(id)),0,54,1);gap(row,8);
+        add(row,call,0,54,1);gap(row,6);add(row,button("Edit",()->m.edit(id)),0,54,1);gap(row,6);
+        TextView share=button("Share",()->ShareSheet.show(m,id,"TEL:"+ShareCard.escape(id)+"\r\n"));
+        share.setContentDescription("Share contact");add(row,share,0,54,1);gap(row,6);
         View fav=tool("Star",prefs.getBoolean("fav"+id,false)?"Unfavourite":"Favourite",()->{toggleFav(id);m.render();});
         fav.setSelected(prefs.getBoolean("fav"+id,false));if(prefs.getBoolean("fav"+id,false))fav.setBackground(disc(8,ui.gleam,true));
         add(row,fav,54,54,0);put(m.page,row,54);
         item("Phone profile","Numbers, email, notes and account edits",()->m.directory.profile(id));
-        item("Share QR or vCard",null,()->ShareSheet.show(m,id,"TEL:"+ShareCard.escape(id)+"\r\n"));
+
         m.directory.reputation(id);
         m.mail.inbox.profile(id);
         item("Status text",r.people.optString(Rules.number(id),"Private reply"),()->caller(id));

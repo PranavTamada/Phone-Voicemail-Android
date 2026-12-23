@@ -303,28 +303,47 @@ class Base extends Activity {
     public void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     String name(String id){return prefs.getString("name"+id,id);}
     Set<String> ids(){return PhoneBook.saved(prefs);}
-    String lookup(String n){return PhoneBook.lookup(prefs,n);}
+    private final Map<String,String> cards=new HashMap<>();
+    private Set<String> cardSource;
+    /** Remembers each answer until the saved cards change. Comparing one number with every card is slow. */
+    String lookup(String n){
+        // Android returns the same set until a new one is stored.
+        Set<String> now=prefs.getStringSet("people",Collections.emptySet());
+        if(now!=cardSource){cardSource=now;cards.clear();}
+        return cards.computeIfAbsent(n,number->PhoneBook.lookup(prefs,number));
+    }
     final Set<String> photos=new HashSet<>();
     String photoName(String id){return "p"+android.net.Uri.encode(id);}
     File photo(String id){return new File(getFilesDir(),photoName(id));}
     boolean hasPhoto(String id){return photos.contains(photoName(id));}
-    android.util.LruCache<String,Bitmap> cache=new android.util.LruCache<>(6);
-    View avatar(String id,int size,int radius){
-        radius=Math.min(radius,size>=30?15:9);
-        Bitmap b=cache.get(id);
+    final Portraits portraits=new Portraits(this);
+    /** Pictures come in two sizes: rows share one, the contact page has its own. */
+    int portraitSize(boolean large){
+        android.util.DisplayMetrics screen=getResources().getDisplayMetrics();
+        return large?Math.min(1080,Math.min(screen.widthPixels,screen.heightPixels)):dp(116);
+    }
+    private ImageView picture(Bitmap b,int radius){
+        ImageView v=new Facet.Photo(this);v.setScaleType(ImageView.ScaleType.CENTER_CROP);v.setImageBitmap(b);
+        v.setBackground(bg(radius,PALE));v.setClipToOutline(true);return v;
+    }
+    View avatar(String id,int size,int asked){
+        int radius=Math.min(asked,size>=30?15:9),pixels=portraitSize(size>=90);
+        Bitmap b=portraits.cached(id,pixels);
         if(b!=null || hasPhoto(id)){
-            ImageView v=new Facet.Photo(this);v.setScaleType(ImageView.ScaleType.CENTER_CROP);v.setImageBitmap(b);
-            if(b==null)MailStore.IO.execute(()->{
-                Bitmap image=BitmapFactory.decodeFile(photo(id).getPath());
-                if(image!=null)runOnUiThread(()->{
-                    if(!isDestroyed() && hasPhoto(id)){cache.put(id,image);v.setImageBitmap(image);}
-                });
-            });
-            v.setBackground(bg(radius,PALE));v.setClipToOutline(true);return v;
+            ImageView v=picture(b,radius);
+            if(b==null)portraits.load(id,pixels,v::setImageBitmap);
+            return v;
         }
         TextView t=center(initials(id),size,W,true);
         int hue=Aurora.mix(ui.gleam,ui.brand,.17f*Math.floorMod(id.hashCode(),5));
-        t.setTextColor(ui.ink);t.setBackground(bg(radius,Aurora.mix(ui.card,hue,ui.light?.15f:.28f),ui.card));return t;
+        t.setTextColor(ui.ink);t.setBackground(bg(radius,Aurora.mix(ui.card,hue,ui.light?.15f:.28f),ui.card));
+        if(!portraits.possible(id,pixels))return t;
+        // Initials now, and the phone contact's picture over them if there is one.
+        FrameLayout both=new FrameLayout(this);both.addView(t,new FrameLayout.LayoutParams(-1,-1));
+        portraits.load(id,pixels,image->{
+            both.removeAllViews();both.addView(picture(image,radius),new FrameLayout.LayoutParams(-1,-1));
+        });
+        return both;
     }
     String time(long seconds){return String.format(Locale.US,"%d:%02d",seconds/60,seconds%60);}
     View icon(String type,int color){

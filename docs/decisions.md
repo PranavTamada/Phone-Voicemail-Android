@@ -74,6 +74,10 @@ Preserve manual control, authenticated storage and unlimited caller duration. [P
 
 The owner asked for one control in place of the buttons and the vertical swipe. Down is always Decline, so the setting that turned a downward swipe into voicemail is gone. Its stored value is still read and written so that old libraries and backups stay valid. Actions happen only on release, because a pocket or an ear can touch the screen. A redraw waits for the finger, since voicemail preflight changes the screen while the call rings.
 
+## 0.35 contact pictures
+
+ImageView.setImageURI decodes on the main thread and only catches an IOException. A contacts provider that throws anything else, such as a SecurityException, ended the app while the Phone accounts list was drawn. Portraits now reads every picture on two background threads, up to 16 MB each, and a failure leaves the initials. No crash log exists for the owner's import crash, so this is a proven crash in that area and not proof that it was the same one. Import also lost its list on rotation, and Recents compared every call with every card several times. Both are fixed.
+
 ## Open decision · What should happen to the caller when voicemail is interrupted?
 
 **Status: open. Nothing here is implemented.** This concerns only the Device build and its supervised one-call test.

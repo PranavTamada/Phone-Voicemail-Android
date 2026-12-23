@@ -73,6 +73,19 @@ PC tests with a simulated call at 320x480, 360x640, 360x740 and 640x320 dp, up t
 | TalkBack | Four actions, and a list on a double tap |
 | Dialing, connected, on hold | Seven controls in the same places, unavailable ones say why |
 
+## 0.35 contacts
+
+PC tests with 2,000 synthetic contacts, a quarter without a usable name, and pictures of which some are damaged, missing or refused. Not tried on a phone.
+
+| Case | Expected |
+| --- | --- |
+| The contacts provider refuses a picture | Initials stay. 0.34 crashed here |
+| Rotate while contacts are read, or with rows chosen | The list and the choice come back |
+| Import all 2,000, show more, rotate | All cards saved, no crash |
+| Contacts and pictures | Never read on the main thread |
+| Phone contact picture | List, contact page, Recents and calls |
+| Iris photo and phone picture | The Iris photo wins |
+
 ## 0.34 automatic voicemail
 
 PC tests with stand-ins. Automatic voicemail also worked on live calls on 23 December 2026.

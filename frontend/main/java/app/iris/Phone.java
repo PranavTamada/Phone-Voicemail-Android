@@ -128,43 +128,12 @@ public class Phone extends Base implements CallScreen {
     }
     // A state change can rebuild the card before a decode finishes.
     private SignalTile currentCard;
-    private String loadingKey;
     private void bindPhoto(SignalTile card){
         currentCard=card;
-        final String key="caller:"+id;
-        Bitmap hit=cache.get(key);
-        if(hit!=null){loadingKey=null;card.setPortrait(hit);return;}
-        if(key.equals(loadingKey))return;
-        loadingKey=key;
-        final java.io.File file=photo(id);
-        final int target=dp(140);
-        new Thread(()->{
-            Bitmap result=null;
-            try{
-                // The card photo chosen in Iris wins. Otherwise the phone contact's own picture.
-                android.net.Uri contact=file.isFile()?null:PhoneBook.photo(Phone.this,id);
-                if(file.isFile()||contact!=null){
-                    ImageDecoder.Source source=contact==null?ImageDecoder.createSource(file):ImageDecoder.createSource(getContentResolver(),contact);
-                    result=ImageDecoder.decodeBitmap(source,(decoder,info,src)->{
-                        int w=info.getSize().getWidth(),h=info.getSize().getHeight();
-                        int edge=Math.min(target,Math.min(w,h));
-                        float factor=edge/(float)Math.min(w,h);
-                        int tw=Math.max(edge,Math.round(w*factor)),th=Math.max(edge,Math.round(h*factor));
-                        decoder.setTargetSize(tw,th);
-                        int x=(tw-edge)/2,y=(th-edge)/2;
-                        decoder.setCrop(new Rect(x,y,x+edge,y+edge));
-                        decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-                    });
-                    result.prepareToDraw();
-                }
-            }catch(java.io.IOException|RuntimeException ignored){result=null;}
-            final Bitmap image=result;
-            runOnUiThread(()->{
-                if(isDestroyed()||isFinishing()||!key.equals(loadingKey))return;
-                loadingKey=null;
-                if(image!=null){cache.put(key,image);currentCard.setPortrait(image);}
-            });
-        },"Iris caller photo").start();
+        String caller=id;
+        portraits.load(caller,dp(140),image->{
+            if(!isFinishing()&&!Calls.group(shown)&&caller.equals(id))currentCard.setPortrait(image);
+        });
     }
     @Override public boolean ready(){return focused && !isFinishing() && !isDestroyed();}
     @Override public void keepOn(boolean on){
@@ -222,10 +191,7 @@ public class Phone extends Base implements CallScreen {
         while(stage.getChildCount()>1)stage.removeViewAt(0);
         boolean anonymous=id.equals(displayName)&&(!Rules.number(id).isEmpty()||id.matches("[+0-9 ]+"));
         SignalTile card=new SignalTile(this,conference||anonymous?"":monogram(displayName),ring,ui.brand);
-        if(conference){
-            card.group=true;
-            loadingKey=null;
-        }else bindPhoto(card);
+        if(conference)card.group=true;else bindPhoto(card);
 
         View monogram=!compact&&ring&&fx.rich()?new OrbitScene(this,card):card;
         backdrop();

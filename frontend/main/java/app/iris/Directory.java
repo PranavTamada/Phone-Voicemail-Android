@@ -79,7 +79,7 @@ final class Directory {
             try(Cursor c=m.getContentResolver().query(CommonDataKinds.Phone.CONTENT_URI,new String[]{Data.CONTACT_ID,Data.RAW_CONTACT_ID,Contacts.DISPLAY_NAME,CommonDataKinds.Phone.NUMBER},null,null,null)){
                 while(c!=null&&c.moveToNext()){
                     String n=PhoneBook.key(c.getString(3));if(n.length()<7)continue;
-                    groups.computeIfAbsent(n,k->new LinkedHashMap<>()).put(c.getLong(0),c.getLong(1)+"|"+c.getString(2));
+                    groups.computeIfAbsent(n,k->new LinkedHashMap<>()).put(c.getLong(0),c.getLong(1)+"|"+(c.isNull(2)?"No name":c.getString(2)));
                 }
             }catch(Exception e){m.runOnUiThread(()->m.toast("Cannot read contacts"));return;}
             m.runOnUiThread(()->{

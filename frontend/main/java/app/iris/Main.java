@@ -24,7 +24,7 @@ public class Main extends Pages {
     final LocalMail mail=new LocalMail(this);
     final DeviceInbox carrier=new DeviceInbox(this);
     protected void onStart(){super.onStart();carrier.start();importer.start();}
-    protected void onStop(){mail.lock.cover();importer.stop();carrier.stop();super.onStop();}
+    protected void onStop(){mail.lock.cover();importer.stop();carrier.stop();portraits.refresh();super.onStop();}
     public void onResume(){
         super.onResume();
         Screens.front=true;
@@ -70,6 +70,7 @@ public class Main extends Pages {
             tab=2;if(getIntent().getData()!=null)dial=getIntent().getData().getSchemeSpecificPart();
         }
         load();render();
+        importer.restore(state);
         if(state==null&&fx.rich()&&tab==0){
             fx.appear(page,0,15);fx.sweep(dock,ui.hue);
             fx.ready(stage,()->fx.bloom(ui.hue,stage.getWidth()*.5f,stage.getHeight()*.31f,false));
@@ -79,7 +80,7 @@ public class Main extends Pages {
     public void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b);b.putString("editing",editing);b.putInt("tab",tab);b.putInt("prior",prior);
         b.putString("detail",detail);b.putString("dial",dial);b.putString("search",mail.inbox.search);
-        b.putString("pending",mail.settings.pending);b.putInt("filter",filter);mail.greetings.save(b);
+        b.putString("pending",mail.settings.pending);b.putInt("filter",filter);mail.greetings.save(b);importer.save(b);
     }
     void load(){
         String key=selected==null?"":selected.key;
@@ -94,7 +95,7 @@ public class Main extends Pages {
     boolean saved(InboxItem m){return m.local!=null?m.local.favorite:prefs.getBoolean("saved"+m.key,false);}
     void stop(){handler.removeCallbacksAndMessages(null);mail.playback.stop();}
     public void onPause(){Screens.front=false;checks.pause();guide.pause();VoicemailScreens.paused(this);mail.onPause();super.onPause();}
-    public void onDestroy(){stop();mail.lock.destroy();super.onDestroy();}
+    public void onDestroy(){stop();importer.close();mail.lock.destroy();super.onDestroy();}
     void render(){shell();}
     View line(){View v=new View(this);v.setBackgroundColor(LILAC);return v;}
     void animateEmpty(View icon){
@@ -399,7 +400,7 @@ public class Main extends Pages {
                 gap(form,6);TextView remove=button("Remove photo",()->{
                     mail.run(()->photo(id).delete(),removed->{
                         if(!removed){toast("Photo could not be removed");return;}
-                        photos.remove(photoName(id));cache.remove(id);render();
+                        photos.remove(photoName(id));portraits.refresh();render();
                         form.getChildAt(form.getChildCount()-1).setVisibility(View.GONE);toast("Photo removed");
                     },()->toast("Photo could not be removed"));
                 });remove.setTextColor(danger());put(form,remove,48);
@@ -485,9 +486,9 @@ public class Main extends Pages {
                         dec.setTargetSampleSize(Math.max(1,max/900));dec.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
                     });
                     try(FileOutputStream out=new FileOutputStream(tmp)){if(!image.compress(Bitmap.CompressFormat.JPEG,90,out))throw new IOException();}
-                    if(!tmp.renameTo(photo(id)))throw new IOException();cache.remove(id);
+                    if(!tmp.renameTo(photo(id)))throw new IOException();
                 }
-                runOnUiThread(()->{if(!isDestroyed()){photos.add(photoName(id));render();}});
+                runOnUiThread(()->{if(!isDestroyed()){photos.add(photoName(id));portraits.refresh();render();}});
             }catch(Exception e){runOnUiThread(()->toast("Unable to open image"));}
             finally{if(tmp!=null)tmp.delete();}
         }).start();
@@ -517,7 +518,7 @@ public class Main extends Pages {
             return;
         }
         if(req==82){
-            if(results.length>0&&results[0]==0){render();toast("Access granted. Retry your selection.");}
+            if(results.length>0&&results[0]==0){portraits.refresh();render();toast("Access granted. Retry your selection.");}
             else toast("Permission declined. Other features remain available.");return;
         }
         if(req==ContactImport.UPDATE){
