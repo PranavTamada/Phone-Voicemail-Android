@@ -13,13 +13,14 @@ Reported by the owner, with the phone's crash and exit records kept off Git.
 
 0.35 was written against these results.
 
-## 24 December 2026, 0.35 Device on the same phone, no calls
+## 24 December 2026, 0.35 and 0.36 Device on the same phone, no calls
 
 Read over ADB while the owner slept. No test call was made, and the test recorded and played nothing.
 
 * 0.35 replaced 0.34 with `install -r` at about 02:00 and voicemail became ready.
 * Three times Iris was removed from recents and left for three minutes, with the screen on. The same Iris process stayed alive and voicemail stayed ready. **The watcher had nothing to restart, so its restart is not proven on this phone.** The screen was not turned off, because that would have locked the phone.
-* The screens, the circle, real call audio and message playback were not checked on the phone.
+* 0.36 replaced it at 04:35 and became ready. With Iris removed from recents and the screen off, it was still ready 12 minutes later, on USB power. Again nothing had to restart.
+* The circle, real call audio and message playback were not checked on the phone.
 
 See [test on return](test-on-return.md).
 
