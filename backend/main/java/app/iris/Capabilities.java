@@ -25,10 +25,12 @@ final class Capabilities {
     int inputs,outputs,voiceSubscriptions=-1;
     String visual="Unverified";
     String recording="Library unavailable",permissions="",mediaRoutes="",callRoutes="Unverified";
+    /** Iris Device only. Fixed wording and times. */
+    String sessionLog="";
     String localFailure="",trialFailure="",cleanup="No temporary access used",defaultAudio;
     boolean canCall,phoneState,mic;
     long capacity;
-    static final String VERSION="0.34";
+    static final String VERSION="0.35";
     String problem="",defaultStatus="Library unavailable",processing="",devices="";
     final String checked=java.time.Instant.now().toString();
     private void platform(Context context){
@@ -222,6 +224,7 @@ final class Capabilities {
             "\n"+routes()+
             "\nTelephony inputs/outputs "+telephonyIn+"/"+telephonyOut+
             "\nGreeting TX · "+tx+"\nCaller RX · "+rx+"\n"+authorization+(problem.isEmpty()?"":"\n"+problem)+
+            (sessionLog.isEmpty()?"":"\nVoicemail stops and restarts\n"+sessionLog)+
             "\nMono minimum bytes in/out · PCM16 then float. A dash means unavailable. Minima cannot verify a live route."+rates;
     }
 }

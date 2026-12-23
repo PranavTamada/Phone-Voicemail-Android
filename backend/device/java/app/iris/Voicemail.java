@@ -18,6 +18,10 @@ final class Voicemail extends MailControl {
     private boolean busy;
     private long expires;
     private ActiveMail active;
+    /** The reply being played, recorded or saved. It can outlast its call by a few seconds. */
+    private static volatile ActiveMail working;
+    /** Nothing would be lost if this process ended now. */
+    static boolean finished(){return working==null;}
     /** The ringing call that automatic voicemail is waiting on, and whether the open request is automatic. */
     private Call armed;
     private boolean automatic;
@@ -65,6 +69,8 @@ final class Voicemail extends MailControl {
         DeviceChecks now=new DeviceChecks(context);
         UsbTrial running=now.test;
         TrialReport.describe(context,c,running);
+        SessionLog.exits(context);
+        c.sessionLog=SessionLog.read(context);
         c.permissions+=" · phone numbers "+now.granted(android.Manifest.permission.READ_PHONE_NUMBERS);
         boolean live=ready();
         boolean tx=now.granted(DeviceChecks.TX),rx=now.granted(DeviceChecks.RX);
@@ -144,7 +150,7 @@ final class Voicemail extends MailControl {
             arm(c);
             main.post(()->preview(c));
         }else if(calls.getSharedPreferences("iris",0).getBoolean("voicemailSessionUsed",false)){
-            SessionNotice.off(calls);
+            SessionNotice.down(calls);
         }
     }
     private void preview(Call c){
@@ -215,7 +221,7 @@ final class Voicemail extends MailControl {
         String manual=preview.replies?"Send plays your greeting and records a reply with consent.":"Greeting only · no reply recording";
         if(armed!=fresh)return manual;
         return manual+"\n"+(preview.replies && !setting("privateLock")?
-            "Iris answers after "+delay()+" seconds. Not proven on a real call.":
+            "Iris answers after "+delay()+" seconds.":
             "Iris will not answer by itself. "+(preview.replies?"App lock is on.":"The greeting does not explain recording."));
     }
     private void clearRequest(String why){
@@ -339,14 +345,15 @@ final class Voicemail extends MailControl {
             clearRequest("Session unavailable");return;
         }
         note(TrialReport.Step.ANSWERING_FOR_VOICEMAIL);
-        active=flow;fresh=null;clearRequest("");
+        active=working=flow;fresh=null;clearRequest("");
         if(!calls.answerForMail(call)){
             permit.end("Call could not be answered");
-            active=null;render();phone.toast("Call is no longer available");return;
+            active=working=null;render();phone.toast("Call is no longer available");return;
         }
         flow.start();
     }
     void complete(ActiveMail flow){
+        if(working==flow)working=null;
         if(active==flow){active=null;render();}
     }
 }

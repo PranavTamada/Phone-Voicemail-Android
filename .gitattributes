@@ -3,3 +3,6 @@
 *.xml whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 *.ps1 whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 *.md whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+# Runs on the phone, where a carriage return breaks every line.
+*.sh text eol=lf
+*.cmd text eol=crlf

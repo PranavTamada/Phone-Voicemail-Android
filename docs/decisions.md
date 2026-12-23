@@ -1,5 +1,16 @@
 # Decisions
 
+## 0.35 owner decision: voicemail restarts by itself
+
+Decided by the owner on 23 December 2026, for app.iris.device only. The phone kills Iris several times a day, and each kill used to end voicemail until the next PC visit.
+
+* The PC start leaves [iris-watch.sh](../iris-watch.sh) on the phone as a detached shell process. It holds `am instrument` open and starts it again after a kill.
+* The owner approves once. The approval stores a digest of a random token from that start, the boot count and the time. A restart with the same token skips the approval, never the access check. Stop clears it. A reboot makes it worthless. Any other token asks for approval again.
+* This replaces "no stored authorization" for that one case. The token grants nothing by itself: only the adb shell user can start instrumentation at all.
+* A restart force-stops Iris, so the watcher needs two idle answers from the app and a last look at Android's call state. When nothing proves the phone is idle, it does not restart. A call that starts within the last moment before the restart can still lose the Iris call screen for a few seconds. That gap cannot be closed from a shell.
+* If the lending process dies while a permission is borrowed, Iris waits for an idle phone and ends its own process, because only that gives the permission back.
+* Delays grow from 5 seconds to 10 minutes. After nine failures in a row the watcher stops and Iris notifies the owner.
+
 ## 0.33 owner decision: Iris Device is a personal build
 
 Decided by the owner on 22 December 2026. **This applies to app.iris.device only.**

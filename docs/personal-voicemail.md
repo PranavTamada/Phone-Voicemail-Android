@@ -2,14 +2,14 @@
 
 Iris Device answers a call you choose, plays your greeting and records a reply after a beep. It runs on your own phone, on normal SIM calls, with no Internet.
 
-**Status: not yet proven on a real call with the 0.33 or 0.34 code.** See [live results](live-results.md). Until a call works on your phone, do not rely on it.
+**Status:** 0.34 worked on live calls on one phone. 0.35 passes PC tests and has not run on a phone. See [live results](live-results.md). Until a call works on your phone, do not rely on it.
 
 ## What you need
 
 * A phone with Android 14 or newer that you own.
 * A Windows PC with [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools).
 * Developer options and USB debugging switched on in the phone's own settings.
-* A folder with `Iris-Device.apk`, `Iris-Device.apk.sha256` and `start-voicemail.ps1`.
+* A folder with `Iris-Device.apk`, `Iris-Device.apk.sha256`, `start-voicemail.ps1`, `iris-watch.sh` and `Start voicemail.cmd`.
 
 **Before you turn debugging on:** some banking and UPI apps refuse to run while Developer options or USB debugging is on. Only connect the phone to a PC you trust.
 
@@ -35,6 +35,8 @@ The two apps keep separate private libraries. In ordinary Iris, export an encryp
 
 ## Start
 
+Double-click **Start voicemail.cmd**. It does the same as this command:
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\start-voicemail.ps1
 ```
@@ -53,11 +55,19 @@ powershell -ExecutionPolicy Bypass -File .\start-voicemail.ps1
 * Hidden, emergency, conference, internet and blocked callers are not eligible.
 * The sound goes through the earpiece, a wired headset or Bluetooth. Never the loudspeaker.
 
-The Voicemail page shows **Voicemail ready** or **Voicemail off**. A quiet notification shows the same. If the session dies, the ready notice disappears within a few minutes.
+The Voicemail page shows **Voicemail ready** or **Voicemail off**. A quiet notification shows the same. If the session dies while the phone is awake, Iris should say so within about 15 seconds.
+
+## When the phone closes Iris
+
+Some phones close apps to save battery, and swiping Iris away closes it too. A small watcher on the phone then starts voicemail again, without asking and without opening Iris. It waits for calls to end first. After nine failures in a row it stops, and you get a notification.
+
+* **Stop voicemail** also stops the watcher.
+* Turning off USB debugging or restarting the phone ends it. Start again from the PC.
+* Voicemail page → Voicemail session shows recent stops and restarts, with reasons. No names or numbers.
 
 ## Automatic voicemail
 
-**Not proven on a real call.** Off until you turn it on. In Voicemail → **Automatic voicemail** choose 10, 15, 20 or 25 seconds. If you do not answer in that time, Iris answers, plays the right greeting, beeps and records.
+Off until you turn it on. In Voicemail → **Automatic voicemail** choose 10, 15, 20 or 25 seconds. If you do not answer in that time, Iris answers, plays the right greeting, beeps and records.
 
 It answers only while voicemail is ready, only for an eligible caller, and only with a greeting that explains recording. Otherwise the phone just rings. It does not run while app lock is on. Answer, Decline and a second call always win. **Send to voicemail** and **Take over** work as before.
 
@@ -81,7 +91,7 @@ You can also stop on the phone: tap the Voicemail ready line, then **Stop voicem
 
 ## How long a session lasts
 
-It lasts until you stop it, the phone restarts or Android ends the app. How well it survives unplugging, a dark screen, battery saving and many hours has **not been measured yet**. Check the Voicemail page before you depend on it.
+It lasts until you stop it or the phone restarts. On 23 December the realme closed Iris four times in one day during 0.34 sessions. Restarting after that passes PC tests and has **not been tried on a phone**. Check the Voicemail page before you depend on it.
 
 ## Undo everything
 

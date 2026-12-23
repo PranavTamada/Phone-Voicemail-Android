@@ -1,5 +1,7 @@
 # Reboot and recovery · Iris 0.31
 
+Iris Device 0.35 adds one exception to this page: after a process death without a reboot, the watcher restarts a session the owner approved. A reboot still ends it for good. See [decisions](decisions.md).
+
 Use **Status → Settings → Phone diagnostics → Check compatibility** after a change. Preview the default greeting and check the outputs you intend to use. Ordinary Iris has no developer identity, pairing or privilege to restore. Its startup does not depend on a network. The guide can be reopened from Settings. It will not run again automatically after completion or Skip.
 
 ## Expected behavior and owner actions

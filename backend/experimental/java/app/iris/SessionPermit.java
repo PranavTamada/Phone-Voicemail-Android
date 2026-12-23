@@ -3,10 +3,12 @@ package app.iris;
 /**
  * One PC-started session: an owner approval, one access check, then any number of calls.
  * It holds no permission itself. Every call gets a fresh CallPermit. Never serialized.
+ * After a restart the watcher's token can stand in for the approval. The access check always runs again.
  */
 final class SessionPermit {
     enum Stage { APPROVAL, CHECKING, READY, ENDED }
     static final long APPROVAL_MS=180000;
+    static final String LENDER_GONE="The PC link process ended";
     volatile Stage stage=Stage.APPROVAL;
     volatile String result="",cleanup="No temporary access used";
     volatile boolean cleanupFailed;
@@ -14,7 +16,7 @@ final class SessionPermit {
     volatile int calls;
     private final long deadline;
     private CallPermit.Platform platform;
-    private CallPermit call;
+    private volatile CallPermit call;
     private java.util.function.Consumer<String> observer=ignored->{};
     SessionPermit(long now){deadline=now+APPROVAL_MS;}
     synchronized void observe(java.util.function.Consumer<String> output){observer=output;}
@@ -26,6 +28,19 @@ final class SessionPermit {
         stage=Stage.CHECKING;
         event("Owner authorized setup");
         return true;
+    }
+    /** Only for a restart whose token the owner's earlier approval still covers. */
+    synchronized boolean resume(boolean accepted){
+        if(stage!=Stage.APPROVAL || !accepted)return false;
+        stage=Stage.CHECKING;
+        event("Voicemail session resumed");
+        return true;
+    }
+    /** Between calls only. A call in progress has its own checks and may be holding a permission. */
+    synchronized void ping(){
+        if(stage!=Stage.READY || call!=null && call.stage!=CallPermit.Stage.DONE)return;
+        try{platform.ping();}
+        catch(RuntimeException gone){end(LENDER_GONE);}
     }
     /** Proves both permissions can be borrowed and given back before calling the session ready. */
     synchronized boolean check(CallPermit.Platform driver,long now){
@@ -54,7 +69,7 @@ final class SessionPermit {
         return call;
     }
     /** The latest call's permit, finished or not. Null before the first call. */
-    synchronized CallPermit current(){return call;}
+    CallPermit current(){return call;}
     synchronized void poll(long now){
         if(stage==Stage.APPROVAL && now>=deadline)end("Owner approval timed out");
         if(call!=null){

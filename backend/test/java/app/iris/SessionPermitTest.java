@@ -7,8 +7,9 @@ public final class SessionPermitTest {
     static int count;
     static void check(boolean ok){if(!ok)throw new AssertionError("session policy "+count);count++;}
     static class Auth implements CallPermit.Platform {
-        boolean tx,rx,deny,stuck,lost;
-        int opens,releases;
+        boolean tx,rx,deny,stuck,lost,dead;
+        int opens,releases,pings;
+        public void ping(){pings++;if(dead)throw new RuntimeException("fixture 987654");}
         public boolean available(boolean input){return !lost;}
         public boolean granted(boolean input){return input?rx:tx;}
         public void open(boolean input){
@@ -117,6 +118,50 @@ public final class SessionPermitTest {
         check(!p.begin(owner,1,true,13));
         session.poll(14);
         check(session.stage==SessionPermit.Stage.ENDED && session.result.contains("MODIFY_PHONE_STATE"));
+        // The lending process dies between calls. The session notices without waiting for a caller.
+        a=new Auth();session=ready(a);
+        session.ping();check(a.pings==1 && session.stage==SessionPermit.Stage.READY);
+        p=session.call(10,1,true);check(p.bind(owner,11));
+        a.dead=true;
+        session.ping();check(a.pings==1 && session.stage==SessionPermit.Stage.READY);
+        p.end("Ordinary answer or decline selected");
+        session.ping();
+        check(session.stage==SessionPermit.Stage.ENDED && session.result.equals(SessionPermit.LENDER_GONE));
+
+        // Declining and hanging up, many times over, never ends the session.
+        a=new Auth();session=ready(a);
+        for(int i=0;i<30;i++){
+            p=session.call(100+i,1,true);
+            check(p!=null && p.bind(owner,100+i) && p.recheck(owner,100+i));
+            if(i%3==0)p.end("Ordinary answer or decline selected");
+            else{
+                check(p.begin(owner,1,true,100+i));
+                AutoCloseable greeting=p.scope(owner,false,100+i);
+                if(i%3==1)p.end("Call ended");
+                else{greeting.close();p.scope(owner,true,100+i);p.end("Voicemail stopped");}
+            }
+            session.poll(100+i);session.ping();
+            check(session.stage==SessionPermit.Stage.READY && !a.tx && !a.rx);
+        }
+
+        // A restart skips the approval only for an accepted token, and never skips the access check.
+        a=new Auth();session=new SessionPermit(0);
+        check(!session.resume(false) && session.stage==SessionPermit.Stage.APPROVAL && !session.check(a,1));
+        check(session.resume(true) && session.stage==SessionPermit.Stage.CHECKING && !session.resume(true));
+        check(session.call(2,1,true)==null && session.check(a,3) && a.opens==2);
+        session.end("Stopped by owner");check(!session.resume(true));
+
+        String token="0123456789abcdef0123456789abcdef";
+        ResumeToken kept=ResumeToken.approve(token,7,5000);
+        check(kept.accepts(token,7,5000) && kept.accepts(token,7,9000000) && !kept.digest.contains(token));
+        check(!kept.accepts("1123456789abcdef0123456789abcdef",7,5001));
+        check(!kept.accepts(null,7,5001) && !kept.accepts("",7,5001) && !kept.accepts(kept.digest,7,5001));
+        // Another boot, a clock that went back, or a boot count Android will not tell.
+        check(!kept.accepts(token,8,5001) && !kept.accepts(token,7,4999) && !kept.accepts(token,0,5001));
+        check(ResumeToken.approve(token,0,1)==null && ResumeToken.approve("short",7,1)==null && ResumeToken.approve(null,7,1)==null);
+        // What an empty or cleared store reads back as.
+        ResumeToken none=new ResumeToken("",0,Long.MAX_VALUE);
+        check(!none.current(0,5000) && !none.current(7,5000) && !none.accepts(token,7,5000));
         System.out.println("PASS  "+count+" voicemail session and call permit checks");
     }
 }

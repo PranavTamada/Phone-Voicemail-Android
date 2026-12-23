@@ -8,6 +8,8 @@ final class CallPermit {
         boolean available(boolean input);
         void open(boolean input);
         void close();
+        /** Asks the process that lends permissions for something harmless. Throws when it has gone. */
+        void ping();
     }
     final int endpoint;
     final boolean replies;

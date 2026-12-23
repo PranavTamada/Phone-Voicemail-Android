@@ -6,19 +6,41 @@ $files+=@("$src/core/audio/Wave.java","$src/core/audio/Reply.java","$src/core/se
 New-Item -ItemType Directory -Force build/tests | Out-Null
 & javac --release 8 -Xlint:-options -encoding UTF-8 -d build/tests @files
 if($LASTEXITCODE){throw 'Host test compilation failed'}
-& java -ea -cp build/tests app.iris.tests.Offline
-if($LASTEXITCODE){throw 'Host tests failed'}
-& java -ea -cp build/tests app.iris.SessionPermitTest
-if($LASTEXITCODE){throw 'Voicemail session checks failed'}
-& java -ea -cp build/tests app.iris.tests.AutoAnswerTest
-if($LASTEXITCODE){throw 'Automatic voicemail checks failed'}
-& java -ea -cp build/tests app.iris.tests.NoiseTest
-if($LASTEXITCODE){throw 'Speech detection checks failed'}
-& java -ea -cp build/tests app.iris.data.RecoveryTest
-if($LASTEXITCODE){throw 'Pending message recovery failed'}
-& java -Xmx32m -ea -cp build/tests app.iris.tests.LongAudio
-if($LASTEXITCODE){throw 'Streaming regression tests failed'}
-& java -ea -cp build/tests app.iris.tests.ProviderTest
-if($LASTEXITCODE){throw 'Provider selection failed'}
-& powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-start-voicemail.ps1
-if($LASTEXITCODE){throw 'PC script checks failed'}
+# Git for Windows brings the shell that runs the phone's watcher script on the PC.
+$sh=@(foreach($git in @(Get-Command git -All -ErrorAction SilentlyContinue)){
+    $root=Split-Path (Split-Path $git.Source)
+    foreach($place in "$root\bin\sh.exe","$root\usr\bin\sh.exe","$(Split-Path $root)\bin\sh.exe"){if(Test-Path -LiteralPath $place){$place}}
+})[0]
+if(!$sh){throw 'Git for Windows is needed to test iris-watch.sh'}
+$java=@('-ea','-cp','build/tests')
+# The suites share nothing, so they run side by side. Every one must pass.
+$suites=@(
+    @('Host tests','java',($java+'app.iris.tests.Offline')),
+    @('Voicemail session checks','java',($java+'app.iris.SessionPermitTest')),
+    @('Automatic voicemail checks','java',($java+'app.iris.tests.AutoAnswerTest')),
+    @('Speech detection checks','java',($java+'app.iris.tests.NoiseTest')),
+    @('Pending message recovery','java',($java+'app.iris.data.RecoveryTest')),
+    @('Streaming regression tests','java',(@('-Xmx32m')+$java+'app.iris.tests.LongAudio')),
+    @('Provider selection','java',($java+'app.iris.tests.ProviderTest')),
+    @('PC script checks','powershell',@('-NoProfile','-ExecutionPolicy','Bypass','-File','tools\test-start-voicemail.ps1')),
+    @('Watcher checks',$sh,@('--login','tools/test-iris-watch.sh'))
+)
+$logs="build/test-logs"
+New-Item -ItemType Directory -Force $logs | Out-Null
+$running=foreach($suite in $suites){
+    $log="$logs/"+$suite[0].Replace(' ','-')
+    $p=Start-Process -FilePath $suite[1] -ArgumentList $suite[2] -NoNewWindow -PassThru -RedirectStandardOutput "$log.txt" -RedirectStandardError "$log-errors.txt"
+    # Without this Windows PowerShell loses the exit code.
+    $null=$p.Handle
+    [pscustomobject]@{Name=$suite[0];Process=$p;Log=$log}
+}
+$failed=@()
+foreach($r in $running){
+    $r.Process.WaitForExit()
+    Get-Content -LiteralPath "$($r.Log).txt"
+    if($r.Process.ExitCode -ne 0){
+        Get-Content -LiteralPath "$($r.Log)-errors.txt"
+        $failed+=$r.Name
+    }
+}
+if($failed){throw "Failed: $($failed -join ', ')"}

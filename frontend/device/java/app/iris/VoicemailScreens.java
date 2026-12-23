@@ -10,19 +10,21 @@ import java.util.*;
 /** Screens that only the Device build has. */
 final class VoicemailScreens {
     static final int PERMISSIONS=88;
-    static final String UNPROVEN="Not proven on a real call";
+
     static void settings(Main m){TestPanel.show(m);}
     static void paused(Main m){TestPanel.pause(m);}
     static void opened(Main m){
         UsbTrial running=UsbTrial.live;
         if(running!=null){
             // Only a session that still needs the owner interrupts them.
-            if(running.session.stage==SessionPermit.Stage.APPROVAL || running.session.stage==SessionPermit.Stage.CHECKING)TestPanel.show(m);
-        }else if(m.prefs.getBoolean("voicemailSessionUsed",false))SessionNotice.off(m);
+            if(running.session.stage==SessionPermit.Stage.APPROVAL ||
+                running.session.stage==SessionPermit.Stage.CHECKING && !running.resumed)TestPanel.show(m);
+        }else if(m.prefs.getBoolean("voicemailSessionUsed",false))SessionNotice.down(m);
     }
     /** Shown on the Voicemail page. Ready is claimed only after a live check. */
-    static String state(){
-        return Voicemail.ready()?"Voicemail ready":"Voicemail off. Connect to the PC to start it.";
+    static String state(android.content.Context c){
+        return Voicemail.ready()?"Voicemail ready":KeepOn.wanted(c)?
+            "Voicemail off. Trying to restart it. If this stays, connect to the PC.":"Voicemail off. Connect to the PC to start it.";
     }
     /** Every runtime permission voicemail needs that is still missing. The phone role grants only some. */
     static String[] permissions(Main m){
@@ -37,14 +39,14 @@ final class VoicemailScreens {
         return "After "+AutoAnswer.delay(m.prefs.getInt("autoAnswerDelay",0))+" seconds";
     }
     static String setupNote(){
-        return "Automatic voicemail is off until you turn it on. "+UNPROVEN+".";
+        return "Automatic voicemail is off until you turn it on.";
     }
     static void automatic(Main m){
         List<String> labels=new ArrayList<>();
         labels.add("Off · only Send to voicemail");
         for(int seconds:AutoAnswer.DELAYS)labels.add("Answer after "+seconds+" seconds"+
             (seconds==AutoAnswer.DEFAULT_DELAY?" · usual":""));
-        m.sheet().setTitle("Automatic voicemail · "+UNPROVEN).setSingleChoiceItems(labels.toArray(new String[0]),
+        m.sheet().setTitle("Automatic voicemail").setSingleChoiceItems(labels.toArray(new String[0]),
             !m.prefs.getBoolean("autoAnswer",false)?0:1+index(AutoAnswer.delay(m.prefs.getInt("autoAnswerDelay",0))),(d,i)->{
                 android.content.SharedPreferences.Editor edit=m.prefs.edit().putBoolean("autoAnswer",i>0);
                 if(i>0)edit.putInt("autoAnswerDelay",AutoAnswer.DELAYS[i-1]);
@@ -58,7 +60,7 @@ final class VoicemailScreens {
     /** Status, anything that stops voicemail, and the two controls, at the top of the Voicemail page. */
     static void card(Main m){
         LinearLayout card=m.box(false);m.pad(card,16,12);card.setBackground(m.glass(18));
-        TextView state=line(m,card,state(),16,m.V);
+        TextView state=line(m,card,state(m),16,m.V);
         state.setMinimumHeight(m.dp(48));state.setGravity(android.view.Gravity.CENTER_VERTICAL);
         m.click(state,()->settings(m));
         if(!m.isDialer()){
@@ -84,7 +86,7 @@ final class VoicemailScreens {
                 button(m,card,"Review greeting",()->m.mail.greetings.edit(usual.id));
             }else if(!usual.enabled)line(m,card,"The default greeting is turned off.",14,m.INK);
         }
-        String automatic="Automatic voicemail · "+automaticState(m)+"\n"+UNPROVEN;
+        String automatic="Automatic voicemail · "+automaticState(m);
         if(m.prefs.getBoolean("autoAnswer",false) && m.prefs.getBoolean("privateLock",false))
             automatic+="\nPaused while app lock is on";
         line(m,card,automatic,14,m.SUB);

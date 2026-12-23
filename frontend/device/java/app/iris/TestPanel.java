@@ -48,7 +48,7 @@ final class TestPanel {
         }
     }
     static String diagnostics(DeviceChecks checks,UsbTrial test){
-        StringBuilder out=new StringBuilder("Iris Device 0.34 · API ").append(Build.VERSION.SDK_INT);
+        StringBuilder out=new StringBuilder("Iris Device "+Capabilities.VERSION+" · API ").append(Build.VERSION.SDK_INT);
         try{
             out.append("\nDefault dialer · ").append(yes(checks.dialer()));
             out.append("\nPhone state / numbers · ").append(yes(checks.granted(Manifest.permission.READ_PHONE_STATE)))
@@ -63,7 +63,7 @@ final class TestPanel {
             boolean live=test!=null && test.ready();
             out.append("\nAutomatic voicemail · ").append(checks.context.getSharedPreferences("iris",0).getBoolean("autoAnswer",false)?
                 "On · "+app.iris.domain.AutoAnswer.delay(checks.context.getSharedPreferences("iris",0).getInt("autoAnswerDelay",0))+" s":"Off")
-                .append(" · Not proven on a real call");
+                .append(" · worked on live calls in 0.34");
             out.append("\nSession · ").append(s==null?"Inactive":s.stage.name());
             out.append("\nReady for the next call · ").append(yes(live));
             if(s!=null)out.append("\nCalls handled this session · ").append(s.calls);
@@ -103,6 +103,7 @@ final class TestPanel {
     private String detail(){
         Readiness r=local!=null?local:test==null?null:test.readiness;
         String s=diagnostics(checks,test);
+        if(test==null && KeepOn.wanted(main))s+="\nRestart · Expected from the watcher on this phone";
         if(r!=null){
             s+="\nDefault greeting · "+r.greeting+"\nRecording · "+r.recording+
                 "\nStorage · "+(r.free<0?"Unverified":r.free/1048576+" MiB available");
@@ -112,7 +113,7 @@ final class TestPanel {
         s+="\nLast failure · "+lastFailure();
         if(test!=null && test.report!=null)s+="\n\nCurrent timeline\n"+test.report.lines();
         else if(!previous.isEmpty())s+="\n\nPrevious session only\n"+previous;
-        return s;
+        return s+"\n\nStops and restarts\n"+SessionLog.read(main);
     }
     private void scan(){
         if(scanning || !main.mail.lock.open || !main.mail.resumed)return;
@@ -156,7 +157,7 @@ final class TestPanel {
     private void refresh(){
         if(!dialog.isShowing() || main.isFinishing())return;
         if(test!=UsbTrial.live){dialog.dismiss();return;}
-        state.setText(status(test));report.setText(detail());
+        state.setText(test==null?VoicemailScreens.state(main):status(test));report.setText(detail());
         if(test!=null && test.session.stage==ENDED)dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText("Close");
         // Only setting up needs the screen. A ready session works with it off.
         if(test!=null && test.session.stage!=APPROVAL && test.session.stage!=CHECKING)
@@ -188,7 +189,10 @@ final class TestPanel {
             builder.setNegativeButton("Stop voicemail",(dialog,which)->test.stop("Stopped by owner"));
             builder.setPositiveButton("Close",null);
         }else{
-            builder.setNegativeButton("Close",null);
+            if(KeepOn.wanted(main))builder.setNegativeButton("Stop voicemail",(dialog,which)->{
+                KeepOn.stop(main);SessionLog.add(main,"Voicemail stopped · Stopped by owner");SessionNotice.down(main);main.render();
+            });
+            else builder.setNegativeButton("Close",null);
             if(!checks.dialer())builder.setPositiveButton("Phone settings",(dialog,which)->main.setup());
             else if(!checks.ordinary(true).isEmpty())
                 builder.setPositiveButton("Allow phone and audio",(dialog,which)->main.requestPermissions(new String[]{

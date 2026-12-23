@@ -42,9 +42,26 @@ The 0.26 handset denial was reported by the owner. The 0.27 terminal report is a
 - [ ] Only in a separately authorized research environment, independently measure caller delivery, actual downlink, muted owner, room leakage, echo, clipping before and after the beep, quiet starts, noise, long pauses and disconnect ordering. Use agreed first and last words. Never log identifying information.
 - [ ] Validate capture release before owner speech, private monitoring route loss and maximum duration independently during supervised takeover testing. Automated pickup and locked operation remain disabled.
 
+## 0.35 voicemail stays on
+
+PC tests with stand-ins for Android and the phone's shell. Not tried on a phone.
+
+| Case | Expected |
+| --- | --- |
+| `am instrument` dies while idle | Noticed in under 15 s, no crash, "Voicemail off", calls still ring and answer |
+| It dies while a permission is borrowed | Iris ends its own process once the phone is idle |
+| Iris is killed or swiped away | The watcher waits for an idle phone and restarts it |
+| Restart with the approved token | No approval, no screen, full access check |
+| Wrong, missing or malformed token, or another boot | Approval needed |
+| Ringing or active call | No restart |
+| No proof that the phone is idle | No restart |
+| Stop on the phone or the PC, also between restarts | Token cleared, watcher ends |
+| Nine failures in a row | Watcher ends and notifies |
+| Hang up, decline and cancel, 12 rounds | Session stays ready |
+
 ## 0.34 automatic voicemail
 
-PC tests with stand-ins. Not proven on a real call.
+PC tests with stand-ins. Automatic voicemail also worked on live calls on 23 December 2026.
 
 | Case | Expected |
 | --- | --- |

@@ -2,13 +2,25 @@
 
 Only things a person observed on a real phone belong here. No names, numbers or audio.
 
+## 23 December 2026, 0.34 Device on the realme RMX3750, Android 15
+
+Reported by the owner, with the phone's crash and exit records kept off Git.
+
+* **Manual voicemail worked on live calls. Automatic voicemail worked on live calls.**
+* Iris crashed once at 08:31. `UsbTrial.onStart` called `finish()`, Android tried to disconnect UiAutomation and threw `DeadObjectException`, because the `am instrument` process had already died.
+* The phone killed Iris during live sessions at 07:30, 11:54, 12:47 and 15:50. Android recorded `o-kill(2)` with importance 125.
+* Swiping Iris away also ends the session.
+
+0.35 was written against these results. Nothing in 0.35 has run on a phone yet. See [test on return](test-on-return.md).
+
+## Planned 0.32 tests, replaced by the results above
+
 | Test | Build | Phone | Route | Timing | Outcome | Failure reason |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1. No-call check | 0.32 Device | realme RMX3750, Android 15 | | | **Not run yet** | |
 | 2. Greeting-only call | 0.32 Device | realme RMX3750, Android 15 | | | **Not run yet** | |
 | 3. Greeting, beep and reply | 0.32 Device | realme RMX3750, Android 15 | | | **Not run yet** | |
 
-**Do not install 0.33 until these three tests are finished.** Android will not go back from 0.33 to 0.32 without uninstalling Iris Device, which deletes its data.
 
 ## How to run Phase 1
 

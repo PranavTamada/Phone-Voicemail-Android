@@ -1,6 +1,6 @@
 # Iris Device • access boundary and test guide
 
-For daily use read [personal voicemail](personal-voicemail.md). This page records how the access works. **The 0.33 session is not yet verified on a physical call.** Real results go in [live results](live-results.md). Earlier one-call releases are described in Git history.
+For daily use read [personal voicemail](personal-voicemail.md). This page records how the access works. The 0.34 session worked on live calls. The 0.35 restarts pass PC tests only. Real results go in [live results](live-results.md). Earlier one-call releases are described in Git history.
 
 Ordinary Iris has no standalone SIM audio access. See [platform feasibility](standalone-authorization.md) and the [banking risks](banking-compatibility.md) of debugging.
 
@@ -9,6 +9,8 @@ Ordinary Iris has no standalone SIM audio access. See [platform feasibility](sta
 1. [start-voicemail.ps1](../start-voicemail.ps1) starts self-targeted instrumentation over ADB with a fresh six-digit code. It refuses without the matching installed version, the dialer role and an idle phone.
 2. The owner taps **Start voicemail** within three minutes. Iris borrows MODIFY_PHONE_STATE and CAPTURE_AUDIO_OUTPUT one at a time, checks each and gives it back. Only then is the session ready.
 3. The session lasts until stop, restart or process death. It holds no permission between calls.
+4. Every 8 seconds between calls Iris gives back a permission it does not hold. That is harmless and goes through the `am instrument` process, so a dead one is noticed. The session then ends and the dialer carries on.
+5. [iris-watch.sh](../iris-watch.sh) starts it again with the token from the approved start. See the 0.35 entry in [decisions](decisions.md).
 
 ## Each call
 
@@ -22,8 +24,8 @@ The screen may be off and the phone locked after the button is tapped. With the 
 
 ## Never
 
-No automatic pickup yet. No emergency, conference, internet, hidden or blocked callers. No loudspeaker or room microphone. No Internet permission, root, Shizuku or accessibility service.
+No emergency, conference, internet, hidden or blocked callers. No loudspeaker or room microphone. No Internet permission, root, Shizuku or accessibility service.
 
 ## What the PC can ask
 
-A receiver guarded by Android's DUMP permission returns a fixed status code and accepts one command, stop, which is ignored during a call. It cannot start anything.
+A receiver guarded by Android's DUMP permission returns fixed status codes to the PC script and the watcher. It accepts stop, which is ignored during a call, and the watcher's notice that it gave up. It cannot start anything.

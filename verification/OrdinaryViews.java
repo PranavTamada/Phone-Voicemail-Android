@@ -72,7 +72,7 @@ public class OrdinaryViews {
             press(d,"Copy Diagnostics");
             ClipData value=m.getSystemService(ClipboardManager.class).getPrimaryClip();
             String report=value.getItemAt(0).getText().toString();
-            for(String field:new String[]{"Iris 0.34","Default dialer","Permissions","Last local failure",
+            for(String field:new String[]{"Iris 0.35","Default dialer","Permissions","Last local failure",
                 "Last cleanup","Active provider · None","Recording","Bluetooth","free disk","cellular delivery unverified"})
                 assertTrue(field,report.contains(field));
             assertNull(Shadows.shadowOf(m).getLastRequestedPermission());

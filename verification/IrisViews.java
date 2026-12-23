@@ -726,6 +726,7 @@ public class IrisViews {
         public boolean granted(boolean input){return held==(input?2:1);}
         public void open(boolean input){assertEquals(0,held);held=input?2:1;opened++;}
         public void close(){held=0;closed++;}
+        public void ping(){}
     }
     private static Application phone(){
         Application app=RuntimeEnvironment.getApplication();
@@ -756,8 +757,11 @@ public class IrisViews {
         final java.util.List<String> adopted=new java.util.ArrayList<>();
         int dropped;
         boolean refuses;
+        /** The "am instrument" process has died, so every call over Binder fails. */
+        boolean dead;
         SystemService(Application app){this.app=app;}
-        public Object invoke(Object proxy,java.lang.reflect.Method method,Object[] args){
+        public Object invoke(Object proxy,java.lang.reflect.Method method,Object[] args)throws Throwable{
+            if(dead)throw new android.os.DeadObjectException();
             if("adoptShellPermissionIdentity".equals(method.getName())){
                 if(!refuses)for(String permission:(String[])args[1]){
                     adopted.add(permission);
@@ -800,12 +804,7 @@ public class IrisViews {
     }
     /** A session checked by the real code, borrowing through the real UiAutomation. */
     private static UsbTrial verified(Application app,SystemService service)throws Exception{
-        Shadows.shadowOf(app).grantPermissions(-1,android.os.Process.SHELL_UID,DeviceChecks.TX,DeviceChecks.RX);
-        UsbTrial test=new UsbTrial();
-        test.ticket="123456";test.attach(app);
-        // Robolectric's Instrumentation hands out whatever this field holds.
-        ReflectionHelpers.setField((Object)Shadow.extract(test),"uiAutomation",automation(app,service));
-        test.session=new SessionPermit(UsbTrial.now());
+        UsbTrial test=unverified(app,service);
         assertTrue(test.session.approve(UsbTrial.now()));
         UsbTrial.live=test;
         ReflectionHelpers.callInstanceMethod(test,"verify");
@@ -826,6 +825,208 @@ public class IrisViews {
             UiAutomation real=test.automation;
             assertThrows(IllegalStateException.class,real::getServiceInfo);
         }finally{UsbTrial.live=null;}
+    }
+    private static UsbTrial unverified(Application app,SystemService service){
+        Shadows.shadowOf(app).grantPermissions(-1,android.os.Process.SHELL_UID,DeviceChecks.TX,DeviceChecks.RX);
+        UsbTrial test=new UsbTrial();
+        test.ticket="123456";test.token=TOKEN;test.attach(app);
+        // Robolectric's Instrumentation hands out whatever this field holds. Android's own finish() reads the other.
+        UiAutomation automation=automation(app,service);
+        ReflectionHelpers.setField((Object)Shadow.extract(test),"uiAutomation",automation);
+        ReflectionHelpers.setField(Instrumentation.class,test,"mUiAutomation",automation);
+        test.session=new SessionPermit(UsbTrial.now());
+        return test;
+    }
+    private static final String TOKEN="0123456789abcdef0123456789abcdef";
+    private static void boot(Application app,int count){
+        android.provider.Settings.Global.putInt(app.getContentResolver(),android.provider.Settings.Global.BOOT_COUNT,count);
+    }
+    private static String log(Application app){return SessionLog.read(app);}
+    private static CharSequence notice(){
+        Notification n=posted(129);
+        return n==null?"":n.extras.getCharSequence(Notification.EXTRA_TITLE);
+    }
+    /** The crash of 23 December: the process behind "am instrument" had died before the session finished. */
+    @Test @Config(shadows=RealUiAutomation.class) public void deadLenderLeavesTheDialerRunning()throws Exception{
+        Application app=phone();boot(app,4);
+        try{
+            SystemService service=new SystemService(app);
+            UsbTrial test=verified(app,service);
+            KeepOn.approve(app,TOKEN);
+            assertTrue(test.ready());
+            service.dead=true;
+            long before=UsbTrial.now();
+            // Runs the real loop and the real Instrumentation.finish() on Robolectric's clock.
+            test.onStart();
+            assertEquals(SessionPermit.LENDER_GONE,test.session.result);
+            assertTrue("noticed after "+(UsbTrial.now()-before)+" ms",UsbTrial.now()-before<15000);
+            assertNull(UsbTrial.live);
+            assertFalse(Voicemail.ready());
+            assertEquals("Voicemail off",notice().toString());
+            assertEquals(TrialStatus.RESTARTING,TrialStatus.status(app));
+            assertTrue(log(app),log(app).contains("Voicemail stopped · The PC link process ended"));
+            // Calls still ring and can be answered.
+            Line line=incoming();
+            assertEquals("",Calls.service.mail.label(Calls.current));
+            Calls.service.respond(Calls.current,true,null);
+            assertEquals(1,line.answered);
+        }finally{UsbTrial.live=null;}
+    }
+    /** A permission nobody can give back must not stay with the dialer. */
+    @Test @Config(shadows=RealUiAutomation.class) public void lenderThatDiesWhileLendingIsNotKept()throws Exception{
+        Application app=phone();boot(app,4);
+        try{
+            SystemService service=new SystemService(app);
+            UsbTrial test=verified(app,service);
+            Shadows.shadowOf(app).grantPermissions(DeviceChecks.RX);
+            service.dead=true;
+            test.onStart();
+            assertTrue(ShadowProcess.wasKilled(android.os.Process.myPid()));
+            assertTrue(log(app).contains("closed itself to give back a permission"));
+        }finally{UsbTrial.live=null;}
+    }
+    private static UsbTrial create(Application app,SystemService service,String token,boolean restart)throws Exception{
+        UsbTrial test=unverified(app,service);
+        ReflectionHelpers.setField(Instrumentation.class,test,"mAppContext",app);
+        android.os.Bundle args=new android.os.Bundle();
+        args.putString("approval","SESSION");args.putString("ticket","123456");
+        if(token!=null)args.putString("token",token);
+        if(restart)args.putString("restart","yes");
+        test.begin(args);
+        return test;
+    }
+    @Test @Config(shadows=RealUiAutomation.class) public void restartNeedsTheRightTokenAndOpensNothing()throws Exception{
+        Application app=phone();boot(app,4);
+        try{
+            // The first start always asks, even with a token.
+            UsbTrial first=create(app,new SystemService(app),TOKEN,false);
+            assertSame(SessionPermit.Stage.APPROVAL,first.session.stage);
+            Shadows.shadowOf(app.getSystemService(android.os.PowerManager.class)).turnScreenOn(true);
+            first.visible=true;first.approve();
+            assertEquals(first.session.result,SessionPermit.Stage.CHECKING,first.session.stage);
+            assertTrue(KeepOn.wanted(app));
+            assertFalse(app.getSharedPreferences("iris-voicemail-session",0).getAll().toString().contains(TOKEN));
+            UsbTrial.live=null;
+            // A new start from the PC replaces the earlier approval, so nothing waits for a watcher that has gone.
+            create(app,new SystemService(app),"f123456789abcdef0123456789abcdef",false);
+            assertFalse(KeepOn.wanted(app));UsbTrial.live=null;
+            KeepOn.approve(app,TOKEN);
+            // Wrong, missing and malformed tokens fall back to the owner's approval.
+            for(String wrong:new String[]{"f123456789abcdef0123456789abcdef",null,"","x"}){
+                UsbTrial refused=create(app,new SystemService(app),wrong,true);
+                assertSame(SessionPermit.Stage.APPROVAL,refused.session.stage);assertFalse(refused.resumed);
+                UsbTrial.live=null;
+            }
+            // The right one goes straight to the access check, and nothing opens on the screen.
+            SystemService service=new SystemService(app);
+            UsbTrial again=create(app,service,TOKEN,true);
+            assertTrue(again.resumed);assertSame(SessionPermit.Stage.CHECKING,again.session.stage);
+            while(Shadows.shadowOf(app).getNextStartedActivity()!=null){}
+            android.os.SystemClock.sleep(1000);
+            Thread.sleep(1);
+            Shadows.shadowOf(app).denyPermissions(DeviceChecks.TX,DeviceChecks.RX);
+            // Stops the loop once it is ready.
+            Thread stopper=new Thread(()->{
+                while(again.session.stage!=SessionPermit.Stage.READY && again.session.stage!=SessionPermit.Stage.ENDED)Thread.yield();
+                again.session.end("Stopped by owner");
+            });
+            stopper.start();again.onStart();stopper.join();
+            assertEquals("Stopped by owner",again.session.result);
+            assertNull(Shadows.shadowOf(app).getNextStartedActivity());
+            assertTrue(log(app),log(app).contains("Voicemail ready again after a restart"));
+            assertFalse(log(app).contains(TOKEN));assertFalse(log(app).contains("123456"));
+            UsbTrial.live=null;
+            // A reboot and Stop each end it.
+            boot(app,5);
+            assertFalse(create(app,new SystemService(app),TOKEN,true).resumed);UsbTrial.live=null;
+            boot(app,4);
+            UsbTrial last=create(app,new SystemService(app),TOKEN,true);assertTrue(last.resumed);
+            last.stop("Stopped by owner");UsbTrial.live=null;
+            assertFalse(KeepOn.wanted(app));
+            assertFalse(create(app,new SystemService(app),TOKEN,true).resumed);
+        }finally{UsbTrial.live=null;}
+    }
+    @Test public void watcherIsToldWhenToRestart()throws Exception{
+        Application app=phone();boot(app,4);
+        String other="f123456789abcdef0123456789abcdef";
+        try{
+            assertEquals(TrialStatus.FORGET,TrialStatus.watch(app,TOKEN));
+            KeepOn.approve(app,TOKEN);
+            assertEquals(TrialStatus.FORGET,TrialStatus.watch(app,other));
+            assertEquals(TrialStatus.FORGET,TrialStatus.watch(app,null));
+            assertEquals(TrialStatus.GO,TrialStatus.watch(app,TOKEN));
+            assertEquals("Voicemail off",notice().toString());
+            Screens.front=true;
+            assertEquals(TrialStatus.IN_USE,TrialStatus.watch(app,TOKEN));
+            Screens.front=false;
+            // A session whose "am instrument" is gone stops claiming to be ready at once.
+            UsbTrial test=ready(new Lender());test.token=TOKEN;
+            assertTrue(Voicemail.ready());
+            assertEquals(TrialStatus.WAIT,TrialStatus.watch(app,TOKEN));
+            assertFalse(Voicemail.ready());
+            UsbTrial.live=null;
+            // Never in the middle of a call, ringing or answered.
+            Line line=incoming();
+            assertEquals(TrialStatus.WAIT,TrialStatus.watch(app,TOKEN));
+            line.state=Call.STATE_ACTIVE;
+            assertEquals(TrialStatus.WAIT,TrialStatus.watch(app,TOKEN));
+            Calls.current=null;Calls.service=null;
+            app.getSystemService(android.media.AudioManager.class).setMode(android.media.AudioManager.MODE_IN_CALL);
+            assertEquals(TrialStatus.WAIT,TrialStatus.watch(app,TOKEN));
+            app.getSystemService(android.media.AudioManager.class).setMode(android.media.AudioManager.MODE_NORMAL);
+            assertEquals(TrialStatus.GO,TrialStatus.watch(app,TOKEN));
+            // Giving up tells the owner and forgets the token.
+            assertEquals(TrialStatus.FORGET,TrialStatus.gaveUp(app,other));
+            assertEquals(TrialStatus.NOTED,TrialStatus.gaveUp(app,TOKEN));
+            assertEquals("Voicemail stopped",notice().toString());
+            assertEquals(TrialStatus.FORGET,TrialStatus.watch(app,TOKEN));
+            assertEquals(TrialStatus.OFF,TrialStatus.status(app));
+            assertTrue(log(app).contains("Gave up after repeated failures"));
+        }finally{UsbTrial.live=null;Screens.front=false;}
+    }
+    @Test public void hangingUpAndDecliningKeepTheSession()throws Exception{
+        try{
+            UsbTrial test=ready(new Lender());
+            for(int i=0;i<12;i++){
+                Line line=incoming();Calls service=Calls.service;Call call=Calls.current;headset(service);
+                if(i%3==0)service.respond(call,false,null);
+                else try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+                    Voicemail owner=send(host.get());
+                    if(i%3==1)service.respond(call,false,null);
+                    else owner.cancel();
+                }
+                line.state=Call.STATE_DISCONNECTED;
+                service.onCallRemoved(call);flush();
+                assertSame("round "+i,SessionPermit.Stage.READY,test.session.stage);
+                assertTrue(test.ready() && Voicemail.finished());
+                resetCalls();
+            }
+        }finally{UsbTrial.live=null;}
+    }
+    @Test public void logOfStopsIsSmallFixedAndInDiagnostics()throws Exception{
+        Application app=phone();
+        assertEquals("killed by the phone (o-kill)",SessionLog.reason(ApplicationExitInfo.REASON_OTHER,"o-kill(2)"));
+        assertEquals("swiped away",SessionLog.reason(ApplicationExitInfo.REASON_USER_REQUESTED,"remove task"));
+        assertEquals("",SessionLog.reason(ApplicationExitInfo.REASON_USER_REQUESTED,"stop app.iris.device due to start instr"));
+        assertFalse(SessionLog.reason(ApplicationExitInfo.REASON_OTHER,"private 987654").contains("987654"));
+        for(int i=0;i<60;i++)SessionLog.add(app,"Voicemail stopped · round "+i);
+        String[] rows=log(app).split("\n");
+        assertEquals(SessionLog.ROWS,rows.length);
+        assertTrue(rows[rows.length-1].endsWith("round 59"));
+        assertTrue(Capabilities.inspect(app).report().contains("Voicemail stops and restarts\n"));
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            Main m=host.get();m.mail.lock.open=true;boot(app,4);KeepOn.approve(app,TOKEN);
+            assertTrue(VoicemailScreens.state(m).contains("Trying to restart"));
+            TestPanel.show(m);
+            AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();
+            click(dialog.getWindow().getDecorView(),"Copy Diagnostics");
+            String copied=m.getSystemService(ClipboardManager.class).getPrimaryClip().getItemAt(0).getText().toString();
+            assertTrue(copied.contains("round 59"));
+            // Stop also works while voicemail is waiting to restart.
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertFalse(KeepOn.wanted(app));
+        }
     }
     @Test @Config(shadows=RealUiAutomation.class) public void refusedProbeKeepsRingingAndEndsTheSession()throws Exception{
         Application app=phone();
@@ -1214,7 +1415,7 @@ public class IrisViews {
             Shadows.shadowOf(Looper.getMainLooper()).idle();
             snapshot(root,"voicemail-card");
             assertNotNull(find(root,"Voicemail session"));
-            assertNotNull(find(root,"Automatic voicemail · Off\nNot proven on a real call"));
+            assertNotNull(find(root,"Automatic voicemail · Off"));
             assertFalse(m.prefs.getBoolean("autoAnswer",false));
             click(root,"Automatic voicemail");
             AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();
@@ -1222,7 +1423,7 @@ public class IrisViews {
             Shadows.shadowOf(Looper.getMainLooper()).idle();
             assertTrue(m.prefs.getBoolean("autoAnswer",false));
             assertEquals(20,m.prefs.getInt("autoAnswerDelay",0));
-            assertNotNull(find(m.getWindow().getDecorView(),"Automatic voicemail · After 20 seconds\nNot proven on a real call"));
+            assertNotNull(find(m.getWindow().getDecorView(),"Automatic voicemail · After 20 seconds"));
         }
     }
     @Test public void readySessionSheetLetsTheScreenSleep()throws Exception{

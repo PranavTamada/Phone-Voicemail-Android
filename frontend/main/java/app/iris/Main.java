@@ -27,6 +27,7 @@ public class Main extends Pages {
     protected void onStop(){mail.lock.cover();importer.stop();carrier.stop();super.onStop();}
     public void onResume(){
         super.onResume();
+        Screens.front=true;
         mail.resumed=true;mail.lock.resume();checks.resume();
         if(!carrier.registered)carrier.opened();
     }
@@ -92,7 +93,7 @@ public class Main extends Pages {
     boolean read(InboxItem m){return m.local!=null?mail.data.messages.getOrDefault(m.local.id,m.local).read:prefs.getBoolean("read"+m.key,false);}
     boolean saved(InboxItem m){return m.local!=null?m.local.favorite:prefs.getBoolean("saved"+m.key,false);}
     void stop(){handler.removeCallbacksAndMessages(null);mail.playback.stop();}
-    public void onPause(){checks.pause();guide.pause();VoicemailScreens.paused(this);mail.onPause();super.onPause();}
+    public void onPause(){Screens.front=false;checks.pause();guide.pause();VoicemailScreens.paused(this);mail.onPause();super.onPause();}
     public void onDestroy(){stop();mail.lock.destroy();super.onDestroy();}
     void render(){shell();}
     View line(){View v=new View(this);v.setBackgroundColor(LILAC);return v;}

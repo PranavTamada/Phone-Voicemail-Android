@@ -4,6 +4,8 @@ package app.iris;
 final class SafeReasons {
     static String filter(String reason){
         switch(reason){
+            case SessionPermit.LENDER_GONE:
+            case "Voicemail session resumed":
             case "Android session connection was lost":
             case "No voicemail session. Start it from the PC.":
             case "Session access changed. Call keeps ringing.":

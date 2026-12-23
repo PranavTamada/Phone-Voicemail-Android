@@ -27,7 +27,7 @@ final class MailSettings {
         boolean answers=Voicemail.device();
         Map<String,Runnable> rows=new LinkedHashMap<>();
         if(answers)rows.put("Enable voicemail · "+on(c.voicemailEnabled),()->mail.update(x->x.voicemailEnabled=!x.voicemailEnabled,this::show));
-        if(answers)rows.put("Automatic voicemail · "+VoicemailScreens.automaticState(m)+" · Not proven on a real call",
+        if(answers)rows.put("Automatic voicemail · "+VoicemailScreens.automaticState(m)+"",
             ()->VoicemailScreens.automatic(m));
         rows.put("Default greeting · "+(g==null?"Choose":g.name),()->mail.greetings.choose(row->mail.greetings.setDefault(row.id)));
         rows.put("Personal greetings",mail.greetings::show);
