@@ -2,7 +2,7 @@
 
 0.37 passes the PC tests and a long emulator campaign. **It has not run on a real phone.** The counts are in [verification 0.37](verification-0.37.md). Parts A to D take about 40 minutes and need a second phone. Part E is one normal day.
 
-Keep `Iris-Device-0.36-safe.apk` at hand. It is the 0.36 code with a higher number, so it installs over 0.37 without losing data.
+Keep `Iris-Device-0.36-safe.apk` at hand. It is the 0.36 code with a higher number, so it installs over 0.37 without losing data. 0.37 cannot be installed over it again. The next version needs number 40 or higher.
 
 ## A. Update · 5 minutes
 

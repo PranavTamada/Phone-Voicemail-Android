@@ -29,6 +29,7 @@ New small interface method: `CallScreen.visible()`.
 | Calls | Search, missed only and the phone's older calls are behind the "…" button. A filter that is on shows as one button that ends it. |
 | Contacts | "Add" stays at the top. Import, update names, phone accounts and duplicates are behind "…". Import is a large button while the list is empty. |
 | Settings (`Pages.preferences`) | Calls, Voicemail, Look, and Advanced, which stays folded until tapped. |
+| First steps (`PhoneSetup`) | The Device app has four short steps: welcome, phone app, permissions, calls are ready. The last one leads to the voicemail switch. The ordinary app keeps its longer guide. |
 | Voicemail | One card: switch, Greeting, When, Who. See `VoicemailScreens.card`. |
 
 Please check on a phone: a real conference, since the emulator cannot merge calls, a Bluetooth headset during a call, and the banner on ColorOS.

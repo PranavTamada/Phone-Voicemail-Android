@@ -29,6 +29,8 @@ Iris is a Java Views phone app with an offline voicemail library. Read README.md
 * Read docs/authorization-architecture.md before changing provider selection. Providers ranks only explicitly supplied adapters. Enforce current identity, exact operation, effective grants and media safety on each call. Keep API 37 processing reasons read-only and guarded. Carrier handlers and OEM phone features do not establish a native integration.
 * Recheck the 30-minute and one-hour host tests under the 32 MiB heap limit. Test ordinary greeting preview and explicit export without a phone role or session. Keep handset evidence separate from Robolectric and test doubles.
 
+* DeviceChecks.blocked names what only the owner can give back, such as a permission. The watcher then waits (answer 2816) and starts nothing. Keep the notification's reason and its button in step with it.
+* The Device app's first steps end at the voicemail switch and may mention developer access. StarterScreens owns that setup. AnswerPlan owns when voicemail answers by itself.
 * Keep PhoneChecks and PhoneSetup independent of developer settings and installed apps. Run expensive checks on LocalMail.IO. Never issue pairing prompts without a supported provider contract, automate security settings, collect debugging trust or identify financial apps. Treat copied evidence as display-only. Read docs/banking-compatibility.md and docs/reboot-recovery.md when changing these boundaries.
 
 ## Extending Iris
