@@ -67,6 +67,8 @@ public class IrisViews {
     }
     static void flush() throws Exception {
         MailStore.IO.submit(()->{}).get(8,java.util.concurrent.TimeUnit.SECONDS);
+        // The worker still counts as busy for a moment after its last job, and Iris then says "wait".
+        for(int i=0;i<200 && MailStore.IO.getActiveCount()>0;i++)Thread.sleep(1);
         Shadows.shadowOf(Looper.getMainLooper()).idle();
     }
     static void advance(long ms) throws Exception {
@@ -1586,6 +1588,19 @@ public class IrisViews {
             m.onStart();flush();
             assertEquals(full,m.root.getChildCount());assertEquals("123",m.dial);
         }
+    }
+    @Test public void aClosedScreenGivesItsMemoryBack()throws Exception{
+        ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup();flush();
+        int before=Tidy.runs;
+        host.pause().stop().destroy();advance(Tidy.AFTER+1000);
+        assertEquals("swiped out of the recents",before+1,Tidy.runs);
+        Line line=incoming();
+        ActivityController<Phone> screen=Robolectric.buildActivity(Phone.class).setup();screen.pause().stop().destroy();
+        advance(Tidy.AFTER+1000);
+        assertEquals("not during a call",before+1,Tidy.runs);
+        line.state=Call.STATE_DISCONNECTED;Calls.service.onCallRemoved(Calls.current);
+        advance(Tidy.DURING_CALL+1000);
+        assertEquals("but after it",before+2,Tidy.runs);
     }
     @Test public void damagedCallerDataNeverStopsACall(){
         SharedPreferences p=RuntimeEnvironment.getApplication().getSharedPreferences("iris",0);

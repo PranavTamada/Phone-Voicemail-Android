@@ -98,7 +98,7 @@ public class Phone extends Base implements CallScreen {
             if(Calls.service.voicemailOwns(shown))endVoicemail(Calls.service.mail);else shown.disconnect();
         }
     }
-    public void onDestroy(){rescue.close();closeOutputs();closeMore();closeRing();closeSims();if(Calls.screen==this)Calls.screen=null;timer.removeCallbacksAndMessages(null);super.onDestroy();}
+    public void onDestroy(){rescue.close();closeOutputs();closeMore();closeRing();closeSims();if(Calls.screen==this)Calls.screen=null;timer.removeCallbacksAndMessages(null);Tidy.later();super.onDestroy();}
     TextView lastTitle;boolean wasRing,previousMute;
     private void closeRing(){if(ringSheet!=null)ringSheet.dismiss();ringSheet=null;}
     private boolean ringing(Call target){

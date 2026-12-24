@@ -48,7 +48,7 @@ Built on 24 December 2026 for app.iris.device, partly shared with the ordinary a
 * **A kill keeps the message.** From the first speech on, a small encrypted note stands next to the recording, and the unfinished block is written every half second. After a kill, everything up to the last whole block becomes a message. End, a second call or a lost permission also keep the verified part. Only Take over discards it.
 * **The catalog has a previous copy.** When the current one cannot be read, Iris uses the previous one, adopts recordings it does not know as "Recovered recording" and keeps the damaged file aside. A catalog from a newer version is never replaced.
 * **A backup leaves out damaged recordings** and says how many. Before, one damaged message blocked every backup.
-* **Iris lets go of its page after a minute in the background.** On the emulator that took it from 76 MB to 28 MB. Without a page open it uses about 10 MB.
+* **Iris lets go of its page after a minute in the background.** On the emulator that took it from 76 MB to 28 MB. Without a page open it uses about 10 MB. Swiping Iris out of the recents used to cancel this, and closed screens kept their pictures: 199 MB after ten swipes and still about 100 MB an hour after many. Tidy now cleans up five seconds after a screen has closed, never during a call. After eight swipes Iris is at 29 MB within 13 seconds.
 
 ## 0.36 no new features, only fixes
 

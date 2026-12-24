@@ -114,7 +114,7 @@ public class Main extends Pages {
         freed=root.getChildAt(0).getScrollY();
         page.animate().cancel();root.removeViewAt(0);clearScreens();selectedDot=null;unreadLabel=null;contactList=null;group=null;origin=heroImage=null;keypad=null;keypadField=null;page=box(false);Runtime.getRuntime().gc();
     };
-    public void onDestroy(){away.removeCallbacks(free);stop();importer.close();mail.lock.destroy();super.onDestroy();}
+    public void onDestroy(){away.removeCallbacks(free);stop();importer.close();mail.lock.destroy();Tidy.later();super.onDestroy();}
     void render(){if(freed<0)shell();}
     View line(){View v=new View(this);v.setBackgroundColor(LILAC);return v;}
     void animateEmpty(View icon){
