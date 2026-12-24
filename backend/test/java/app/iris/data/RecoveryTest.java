@@ -247,15 +247,20 @@ public final class RecoveryTest {
             for (int i = 0; i < seconds * 50; i++) {
                 if (spoken && i == 10) writer.keep(Vault.note(draft, rate));
                 writer.append(frame, frame.length);
-                // A real call is far slower than this loop. Let the disk queue finish each half second.
-                if (spoken && i % 25 == 24) Thread.sleep(4);
+                if (spoken && i % 25 == 24) disk();
             }
-            // The disk queue is fast. The half second at the end is all that a kill may cost.
-            Thread.sleep(150);
+            // The half second at the end is all that a kill may cost.
+            disk();
             // What the kernel does to a killed process: threads stop and files close, with no clean-up code.
             ((java.util.concurrent.ExecutorService) hidden("io")).shutdownNow();
             ((java.io.Closeable) hidden("file")).close();
             restart(draft);
+        }
+        /** A real call gives the disk half a second for each half second of sound. This loop is far faster. */
+        private void disk() throws Exception {
+            java.util.concurrent.ExecutorService io = (java.util.concurrent.ExecutorService) hidden("io");
+            try { io.submit(() -> {}).get(500, java.util.concurrent.TimeUnit.MILLISECONDS); }
+            catch (java.util.concurrent.TimeoutException slow) { /* As on a phone: the older half second counts. */ }
         }
         private Object hidden(String field) throws Exception {
             java.lang.reflect.Field part = PcmFile.Writer.class.getDeclaredField(field);

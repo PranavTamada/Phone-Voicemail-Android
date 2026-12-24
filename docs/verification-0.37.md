@@ -20,7 +20,26 @@ Found and fixed on the way:
 | Android refused the automation connection because another tool held it. The start command then waited for ever and voicemail never came back | Emulator, while the screen was being read | Iris ends itself when idle, so the watcher tries again |
 | Dragging the circle in the first 1.3 seconds did nothing | Emulator | About half a second. Android gives a screen no touches while it slides in, so the call screen no longer slides |
 
-Two effects belong to the emulator and not to Iris. Its modem ignores a second incoming call, so a small test phone account delivers that one. Its graphics sometimes stall for many seconds in every app at once. The test counts such a stall apart, and only when Android's own SystemUI froze at the same moment.
+Two effects belong to the emulator and not to Iris. Its modem ignores a second incoming call, so a small test phone account delivers that one. Its graphics sometimes stall for many seconds in every app at once. The test counts such a stall apart, and only when Android's own SystemUI froze at the same moment. Once the graphics died for good after five hours: Iris, Android's system service and its display service all waited for the PC, and Android could not take a picture of its own screen. That run was thrown away and repeated from zero on a fresh emulator.
+
+## Scenarios
+
+On the emulator with real calls. In each one a call was answered, one went to voicemail and one was declined, unless the line says otherwise.
+
+| Scenario | Result |
+| --- | --- |
+| Restart of the phone, no Wi-Fi | Off is shown as off. Calls work. With Wi-Fi one tap on the notification turns voicemail on in 4 seconds, without a new code |
+| Airplane mode on and off | Voicemail stays on |
+| Battery at 4 % with battery saver | Voicemail stays on, also with the screen off |
+| Clock a day ahead, a day behind, right again | No effect |
+| Contacts, notifications, call log, calling or microphone denied | Android closes Iris. Voicemail is back after 1 to 8 seconds. The microphone case was not tested with a message |
+| Phone permission denied | Calls work. Voicemail is off, the notification says why and **Fix** brings it back in 20 seconds |
+| 100 MB and 20 MB free | Messages are saved |
+| Nothing free at all | Calls ring and are answered. Voicemail does not answer |
+| Phone fills up during a recording | The part before that becomes a message within a minute of having room again |
+| 0.37 to 0.36-safe and back to 0.37 | Same 126 messages, identical audio files, calls work in both |
+
+Found here and fixed: a missing permission was reported as "Iris was a permission changed" with a button that could not help, and voicemail came back only after three minutes. A message cut off by a full phone waited for the next start of Iris.
 
 ## Phase 2, built-in starter
 

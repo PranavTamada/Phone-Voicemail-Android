@@ -164,6 +164,8 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
             String outcome=id!=null?(trial.incomplete() || trial.cut()?"Incomplete voicemail saved":trial.limited()?"Partial voicemail saved · check storage":"Voicemail saved"):trial.limited()?"Storage too slow or full":session.choice().replies?"No verified speech to save":"Greeting finished";
             control.main.post(()->workerFinished(outcome,true));
         }catch(Exception failure){
+            // What was recorded before a full phone or another fault stays on disk and is saved once there is room.
+            UsbTrial.unsaved=true;
             String issue=AndroidTrial.problem(failure);
             control.main.post(()->workerFinished(issue,false));
         }

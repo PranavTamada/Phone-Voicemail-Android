@@ -53,7 +53,7 @@ final class StarterScreens {
         switch(page){
             case "PHONE":
                 title("Iris needs phone access first");
-                note(new DeviceChecks(m).ordinary(true)+".");
+                note(m.isDialer()?"Voicemail needs the Phone and Microphone permissions. Tap Allow each time Android asks.":"Only your phone app may answer a call for you.");
                 action(m.isDialer()?"Allow phone and audio":"Choose Iris as phone app",()->{
                     if(!m.isDialer())m.setup();
                     else{String[] wanted=VoicemailScreens.permissions(m);if(wanted.length>0)m.requestPermissions(wanted,VoicemailScreens.PERMISSIONS);}

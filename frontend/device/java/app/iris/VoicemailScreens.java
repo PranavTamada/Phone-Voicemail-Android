@@ -18,7 +18,9 @@ final class VoicemailScreens {
         // The notification only opens this screen. Voicemail starts with a tap in Iris, never with an outside request.
         if(SessionNotice.FIX.equals(m.getIntent().getAction())){
             m.getIntent().setAction(null);StarterReceiver.done(m);
-            if(!Voicemail.ready())StarterScreens.show(m);
+            // A permission or the phone app role comes back with one answer. The waiting watcher does the rest.
+            if(!DeviceChecks.blocked(m).isEmpty())need(m).fix.run();
+            else if(!Voicemail.ready())StarterScreens.show(m);
         }else StarterScreens.resume(m);
         UsbTrial running=UsbTrial.live;
         if(running!=null){
@@ -39,6 +41,18 @@ final class VoicemailScreens {
         if(Build.VERSION.SDK_INT>=33)missing.add(Manifest.permission.POST_NOTIFICATIONS);
         missing.removeIf(name->m.checkSelfPermission(name)==android.content.pm.PackageManager.PERMISSION_GRANTED);
         return missing.toArray(new String[0]);
+    }
+    /** Android stops asking after two refusals. Then only its own settings page can allow it. */
+    static void answered(Main m){
+        String[] left=permissions(m);
+        for(String name:left)if(!m.shouldShowRequestPermissionRationale(name)){
+            m.sheet().setTitle("Iris still needs permission").setMessage("Android does not ask again. Open App info, tap Permissions and allow Phone, Microphone and Notifications.")
+                .setPositiveButton("Open App info",(d,w)->m.startActivity(new android.content.Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+m.getPackageName()))))
+                .setNegativeButton("Not now",null).show();
+            break;
+        }
+        m.render();
     }
     static String automaticState(Main m){
         return "After "+AutoAnswer.delay(m.prefs.getInt("autoAnswerDelay",0))+" seconds";

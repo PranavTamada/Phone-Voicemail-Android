@@ -541,7 +541,7 @@ public class Main extends Pages {
     public void onRequestPermissionsResult(int req,String[] perms,int[] results){
         super.onRequestPermissionsResult(req,perms,results);
         if(req==PhoneSetup.PERMISSIONS){guide.resume();return;}
-        if(req==VoicemailScreens.PERMISSIONS){render();return;}
+        if(req==VoicemailScreens.PERMISSIONS){VoicemailScreens.answered(this);return;}
         if(req==87){mail.lock.returned=mail.settings::diagnostics;mail.lock.deliver();return;}
         if(req==84){
             if(results.length>0&&results[0]==0)mail.update(c->c.calendar=true,mail.settings::show);

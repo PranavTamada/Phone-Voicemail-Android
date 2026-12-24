@@ -93,6 +93,7 @@ wait_for_idle() {
     quiet=0
     silent=0
     looking=0
+    blocked=0
     while [ $quiet -lt 2 ]; do
         if in_call; then
             quiet=0
@@ -103,6 +104,8 @@ wait_for_idle() {
                 2812) finish ;;
                 # The owner is looking at Iris. Wait about twenty seconds for them, then go ahead.
                 2814) looking=$((looking + 1)); silent=0; quiet=0; [ $looking -gt 6 ] && quiet=2 ;;
+                # Only the owner can help, for example with a permission. Starting would fail, so ask now and then.
+                2816) blocked=$((blocked + 1)); silent=0; quiet=0; sleep $BEAT; [ $blocked -le 60 ] || sleep $BEAT ;;
                 # The phone may refuse to wake a killed app. The session checks the token itself.
                 *) silent=$((silent + 1)); quiet=0; [ $silent -ge 3 ] && no_call && quiet=2 ;;
             esac

@@ -44,6 +44,15 @@ final class SessionLog {
         }catch(RuntimeException unavailable){/* The log is a help, never a condition. */}
         return latest;
     }
+    /** The same reason as a sentence for the owner. */
+    static String sentence(String why){
+        if(why.equals("closed itself") || why.equals("crashed"))return "Iris "+why;
+        if(why.equals("session closed"))return "The voicemail session was closed";
+        if(why.equals("low memory"))return "The phone ran low on memory";
+        if(why.startsWith("too much"))return "The phone closed Iris for "+why;
+        if(why.startsWith("Android reason"))return "Android closed Iris (r"+why.substring(9)+")";
+        return "Iris was "+why;
+    }
     /** The description is matched, never copied. Empty for the stop that every restart causes. */
     static String reason(int code,String description){
         String text=description==null?"":description;
@@ -58,7 +67,7 @@ final class SessionLog {
             case ApplicationExitInfo.REASON_LOW_MEMORY:return "low memory";
             case ApplicationExitInfo.REASON_SIGNALED:return "killed by a signal";
             case ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE:return "too much battery or memory use";
-            case ApplicationExitInfo.REASON_PERMISSION_CHANGE:return "a permission changed";
+            case ApplicationExitInfo.REASON_PERMISSION_CHANGE:return "closed because a permission changed";
             case ApplicationExitInfo.REASON_EXIT_SELF:return "closed itself";
             default:return "Android reason "+code;
         }

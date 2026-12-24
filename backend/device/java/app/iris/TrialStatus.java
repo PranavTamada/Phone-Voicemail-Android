@@ -10,8 +10,8 @@ import android.telecom.TelecomManager;
  */
 public final class TrialStatus extends BroadcastReceiver {
     static final int OFF=2800,BUSY=2806,UNKNOWN=2807,RESTARTING=2808;
-    /** Answers to the watcher: restart now, ask again later, never ask again, the owner is using Iris. */
-    static final int GO=2810,WAIT=2811,FORGET=2812,IN_USE=2814,RESCUE=2815;
+    /** Answers to the watcher: restart now, ask again later, never ask again, the owner is using Iris, only the owner can help. */
+    static final int GO=2810,WAIT=2811,FORGET=2812,IN_USE=2814,RESCUE=2815,BLOCKED=2816;
     /** Long enough for the watcher to ask again and start a session. Its own process cannot keep a phone awake. */
     private static final long AWAKE_MS=20000;
     @Override public void onReceive(Context context,Intent intent){
@@ -65,7 +65,7 @@ public final class TrialStatus extends BroadcastReceiver {
         if(Calls.current!=null || !Voicemail.finished())return WAIT;
         if(running!=null)running.session.end(SessionPermit.LENDER_GONE);
         String why=SessionLog.exits(context);
-        SessionNotice.down(context,why.isEmpty()?"The program that keeps voicemail on was closed":"Iris was "+why);
+        SessionNotice.down(context,why.isEmpty()?"The program that keeps voicemail on was closed":SessionLog.sentence(why));
         stayAwake(context);
         if(left){
             // The message that was cut off. After an ordinary kill the restarted session does this.
@@ -76,6 +76,8 @@ public final class TrialStatus extends BroadcastReceiver {
         if(running!=null)return WAIT;
         // The restart ends this process, whoever is looking at it.
         if(MailStore.writing())return WAIT;
+        // A session would end at once. The watcher asks again until the owner has allowed it.
+        if(!DeviceChecks.blocked(context).isEmpty())return BLOCKED;
         try{return !idle(context)?WAIT:Screens.front || Screens.away(context)?IN_USE:GO;}
         catch(RuntimeException denied){return UNKNOWN;}
     }

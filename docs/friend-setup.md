@@ -29,13 +29,14 @@ Choose **When** and **Who** on the same page.
 
 ## After a restart of the phone
 
-Calls work normally. Voicemail needs Wi-Fi or a hotspot for about a minute. Iris shows a notification: tap **Turn on voicemail**. No new pairing.
+Calls work normally. Voicemail needs Wi-Fi or a hotspot for about a minute. Iris shows a notification: tap **Turn on**. No new pairing.
 
 ## If something is wrong
 
 | Iris says | Do this |
 | --- | --- |
 | Voicemail stopped. Iris is starting it again. | Wait a minute. If it stays, tap **Turn on now**. |
+| Iris lost the Phone permission | Tap **Fix** and allow it. Voicemail starts by itself. |
 | No Wi-Fi | Connect to Wi-Fi or a hotspot, then tap again. |
 | Wrong code | Open the pairing pop-up again and type the new digits. |
 | The pairing was lost | Pair once more. Android forgets a pairing after about seven days without use. |

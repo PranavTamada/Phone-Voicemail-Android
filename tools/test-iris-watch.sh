@@ -136,6 +136,11 @@ scene '900 keep=yes|50 keep=no' 2814 0
 check '[ $starts = 2 ] && [ $(gap 1 900) -ge 15 ] && [ $(gap 1 900) -le 40 ]' 'waits for the owner to leave Iris, but not forever'
 }
 
+group15() {
+scene '900 keep=yes|50 keep=no' '2816|2816|2816|2816|2816|2810' 0
+check '[ $starts = 2 ] && [ $(gap 1 900) -ge 80 ] && [ $(gap 1 900) -le 160 ]' 'waits for the owner without starting a session that must fail'
+}
+
 group8() {
 fail='1 failed'; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do fail="$fail|1 failed"; done
 # A long beat only saves fake waiting here.
@@ -200,7 +205,7 @@ check '[ $starts = 2 ] && [ "$(grep -c "restart yes" "$W/log")" = 2 ]' 'the tap 
 check '[ "$(grep -c "show yes" "$W/log")" = 1 ] && grep "^start" "$W/log" | head -1 | grep -q "show yes"' 'Iris opens again once, not after every restart'
 }
 # Every group has its own fake phone, so they can run side by side.
-last=14
+last=15
 n=0
 while [ $n -lt $last ]; do
     n=$((n + 1))

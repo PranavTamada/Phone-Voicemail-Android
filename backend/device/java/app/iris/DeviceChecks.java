@@ -55,6 +55,14 @@ final class DeviceChecks implements app.iris.domain.Providers.Provider {
         if(replies && !granted(Manifest.permission.RECORD_AUDIO))return "Allow recording access for caller replies.";
         return "";
     }
+    /** What only the owner can give back, in plain words. No restart helps until then. Empty when nothing is missing. */
+    static String blocked(Context c){
+        try{
+            DeviceChecks checks=new DeviceChecks(c);
+            if(!checks.dialer())return "Iris is not your phone app any more.";
+            return checks.ordinary(false).isEmpty()?"":"Iris lost the Phone permission.";
+        }catch(RuntimeException unknown){return "";}
+    }
     String missing(boolean replies){
         String basic=ordinary(replies);
         if(!basic.isEmpty())return basic;

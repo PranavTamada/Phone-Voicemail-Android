@@ -1452,6 +1452,45 @@ public class IrisViews {
             assertTrue(Shadows.shadowOf(app.getSystemService(android.app.AlarmManager.class)).getScheduledAlarms().isEmpty());
         }finally{UsbTrial.live=null;}
     }
+    @Test public void aLostPermissionIsNamedAndWaitedFor()throws Exception{
+        Application app=phone();boot(app,4);
+        try{
+            KeepOn.approve(app,TOKEN);
+            assertEquals(TrialStatus.GO,TrialStatus.watch(app,TOKEN));
+            Shadows.shadowOf(app).denyPermissions(android.Manifest.permission.READ_PHONE_STATE);
+            assertEquals("no session that must fail",TrialStatus.BLOCKED,TrialStatus.watch(app,TOKEN));
+            advance(61000);
+            Notification off=posted(130);
+            assertEquals("Iris lost the Phone permission. Fix that and voicemail starts by itself.",
+                off.extras.getCharSequence(Notification.EXTRA_TEXT).toString());
+            assertEquals(java.util.Collections.singletonList("Fix"),actions(off));
+            Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_PHONE_STATE);
+            assertEquals(TrialStatus.GO,TrialStatus.watch(app,TOKEN));
+            Shadows.shadowOf(app.getSystemService(android.app.role.RoleManager.class)).removeHeldRole("android.app.role.DIALER");
+            assertEquals(TrialStatus.BLOCKED,TrialStatus.watch(app,TOKEN));
+            assertEquals("Iris is not your phone app any more.",DeviceChecks.blocked(app));
+        }finally{UsbTrial.live=null;}
+    }
+    @Test public void aMessageThatCouldNotBeSavedIsTriedAgain()throws Exception{
+        Application app=phone();
+        // A file where the library folder belongs stands for a phone that cannot write.
+        java.io.File mail=new java.io.File(app.getNoBackupFilesDir(),"mail");
+        assertTrue(mail.createNewFile());
+        UsbTrial.unsaved=true;
+        for(int k=0;k<2;k++){
+            UsbTrial.recover(app);
+            MailStore.IO.submit(()->{}).get();
+            assertTrue("asked for again",UsbTrial.unsaved);
+        }
+    }
+    @Test public void everyReasonIsASentence(){
+        assertEquals("Iris was closed because a permission changed",SessionLog.sentence(SessionLog.reason(8,"")));
+        assertEquals("Iris crashed",SessionLog.sentence(SessionLog.reason(4,"")));
+        assertEquals("Iris closed itself",SessionLog.sentence(SessionLog.reason(1,"")));
+        assertEquals("The phone ran low on memory",SessionLog.sentence(SessionLog.reason(3,"")));
+        assertEquals("Android closed Iris (reason 16)",SessionLog.sentence(SessionLog.reason(16,"")));
+        assertEquals("Iris was killed by the phone (o-kill)",SessionLog.sentence(SessionLog.reason(13,"o-kill(2)")));
+    }
     @Test public void everythingDeadIsNoticedByTheAlarm()throws Exception{
         Application app=phone();boot(app,4);
         KeepOn.approve(app,TOKEN);

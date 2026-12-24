@@ -42,17 +42,21 @@ final class SessionNotice {
     }
     /** Off for more than a minute. This one makes a sound once, says why and has one button. */
     static void stopped(Context c){
-        String why=KeepOn.why(c);
+        String blocked=DeviceChecks.blocked(c),why=KeepOn.why(c);
+        if(!blocked.isEmpty()){
+            show(c,STATE,"voicemail-stopped","Voicemail stopped","Voicemail is off",blocked+" Fix that and voicemail starts by itself.",FIX,"Fix");
+            return;
+        }
         show(c,STATE,"voicemail-stopped","Voicemail stopped","Voicemail is off",
-            (why.isEmpty()?"":why+". ")+"Iris keeps trying. Calls ring normally.",FIX);
+            (why.isEmpty()?"":why+". ")+"Iris keeps trying. Calls ring normally.",FIX,"Turn on");
     }
     static void restarted(Context c){
         show(c,STATE,"voicemail-stopped","Voicemail stopped","Voicemail is off after the restart",
-            "Calls work normally. Voicemail needs Wi-Fi or a hotspot for about a minute.",FIX);
+            "Calls work normally. Voicemail needs Wi-Fi or a hotspot for about a minute.",FIX,"Turn on");
     }
     static void notStarted(Context c,String why){
         cancel(c,STARTING);
-        show(c,STATE,"voicemail-stopped","Voicemail stopped","Voicemail is still off",why,FIX);
+        show(c,STATE,"voicemail-stopped","Voicemail stopped","Voicemail is still off",why,FIX,"Turn on");
     }
     /** Has its own number: Android would let the notice that replaces this one time out as well. */
     static void starting(Context c){
@@ -74,17 +78,20 @@ final class SessionNotice {
             .setVisibility(Notification.VISIBILITY_PRIVATE).setContentTitle("New voicemail")
             .setContentText("Open Iris to listen privately").setAutoCancel(true).setContentIntent(open(c,"app.iris.VOICEMAIL")).build());
     }
-    private static void show(Context c,int id,String channel,String name,String title,String text,String action){
+    private static void show(Context c,int id,String channel,String name,String title,String text,String action,String button){
         try{
             channel(c,channel,name,NotificationManager.IMPORTANCE_DEFAULT);
             // A group of its own. Otherwise Android folds Iris's notices together and hides the button.
             c.getSystemService(NotificationManager.class).notify(id,new Notification.Builder(c,channel).setSmallIcon(R.drawable.signal).setGroup("voicemail")
                 .setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
                 .setContentIntent(open(c,action)).setOnlyAlertOnce(true).setAutoCancel(true)
-                // One tap when this phone is paired. Otherwise Iris opens at the step that is missing.
-                .addAction(Phones.paired(c)?StarterReceiver.button(c):
-                    new Notification.Action.Builder((android.graphics.drawable.Icon)null,"Turn on",open(c,action)).build()).build());
+                .addAction(fix(c,action,button)).build());
         }catch(RuntimeException unavailable){/* The app still shows the state. */}
+    }
+    /** One tap when this phone is paired. Otherwise Iris opens at the step that is missing. */
+    private static Notification.Action fix(Context c,String action,String button){
+        return DeviceChecks.blocked(c).isEmpty() && Phones.paired(c)?StarterReceiver.button(c):
+            new Notification.Action.Builder((android.graphics.drawable.Icon)null,button,open(c,action)).build();
     }
     private static void channel(Context c,String id,String name,int importance){
         c.getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(id,name,importance));

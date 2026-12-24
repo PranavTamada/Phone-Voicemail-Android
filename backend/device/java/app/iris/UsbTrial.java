@@ -174,6 +174,7 @@ public final class UsbTrial extends Instrumentation {
                 if(now()-shown>OffWatch.REARM){
                     OffWatch.alive(app);
                     if(!SessionService.shown)SessionNotice.plain(app);
+                    if(unsaved && idle())recover(app);
                     shown=now();
                 }
             }
@@ -181,16 +182,16 @@ public final class UsbTrial extends Instrumentation {
             SystemClock.sleep(session.stage==SessionPermit.Stage.READY?1000:300);
         }
     }
-    /** A kill may have cut off a message. Its finished part is saved now, not when somebody next opens Iris. */
-    private static boolean recovered;
-    static synchronized void recover(Context context){
-        // Once in each process. Nothing can be cut off by a kill that this process survived.
-        if(recovered)return;
-        recovered=true;
+    /** A kill or a full phone may have cut off a message. True until its finished part is a message. */
+    static volatile boolean unsaved=true;
+    static void recover(Context context){
+        if(!unsaved)return;
+        unsaved=false;
         Context app=context.getApplicationContext()==null?context:context.getApplicationContext();
         MailStore.IO.execute(()->{
             try{if(!MailStore.storage(app).recover().isEmpty())SessionNotice.saved(app);}
-            catch(Exception later){/* The next start or the Voicemail page tries again. */}
+            // Still no room. The idle session, the next start and the Voicemail page try again.
+            catch(Exception later){unsaved=true;}
         });
     }
     @Override public void onStart(){
