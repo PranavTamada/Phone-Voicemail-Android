@@ -19,6 +19,7 @@ $suites=@(
     @('Voicemail session checks','java',($java+'app.iris.SessionPermitTest')),
     @('Built-in starter checks','java',($java+'app.iris.StartingTest')),
     @('Automatic voicemail checks','java',($java+'app.iris.tests.AutoAnswerTest')),
+    @('Answer time checks','java',($java+'app.iris.domain.AnswerTimesTest')),
     @('Speech detection checks','java',($java+'app.iris.tests.NoiseTest')),
     @('Playback loudness checks','java',($java+'app.iris.tests.LoudnessTest')),
     @('Pending message recovery','java',($java+'app.iris.data.RecoveryTest')),

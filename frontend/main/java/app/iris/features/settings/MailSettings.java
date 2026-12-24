@@ -26,29 +26,20 @@ final class MailSettings {
         // Ordinary Iris cannot answer a SIM call, so it offers nothing that only changes an answered call.
         boolean answers=Voicemail.device();
         Map<String,Runnable> rows=new LinkedHashMap<>();
-        if(answers)rows.put("Enable voicemail · "+on(c.voicemailEnabled),()->mail.update(x->x.voicemailEnabled=!x.voicemailEnabled,this::show));
-        if(answers)rows.put("Automatic voicemail · "+VoicemailScreens.automaticState(m)+"",
-            ()->VoicemailScreens.automatic(m));
-        rows.put("Default greeting · "+(g==null?"Choose":g.name),()->mail.greetings.choose(row->mail.greetings.setDefault(row.id)));
-        rows.put("Personal greetings",mail.greetings::show);
-        rows.put("Schedules and assignments",mail.rules::show);
-        if(answers)rows.put("Silence detection · "+(c.silenceSeconds==0?"Until disconnect":c.silenceSeconds+" seconds"),this::silence);
-        rows.put("Reply recording · "+on(c.recordReplies),()->mail.confirm("Reply recording",
-            "Replies require a greeting that explains recording and consent from participants. Turning this off blocks reply greetings. Greeting-only clips remain usable.",
+        if(answers)rows.put("Let voicemail take calls · "+on(c.voicemailEnabled),()->mail.update(x->x.voicemailEnabled=!x.voicemailEnabled,this::show));
+        if(!answers)rows.put("Greeting in use · "+(g==null?"Choose":g.name),()->mail.greetings.choose(row->mail.greetings.setDefault(row.id)));
+        if(answers)rows.put("End after silence · "+(c.silenceSeconds==0?"Never":c.silenceSeconds+" seconds"),this::silence);
+        rows.put("Record messages · "+on(c.recordReplies),()->mail.confirm("Record messages",
+            "Iris records only after a greeting that says so. When this is off, callers only hear your greeting.",
             c.recordReplies?"Turn off":"Turn on",()->mail.update(x->x.recordReplies=!x.recordReplies,this::show)));
         if(answers)rows.put("Wait for speech · "+(c.silenceSeconds==0?"Disabled":c.waitSeconds+" seconds"),()->{
             if(c.silenceSeconds==0){silence();return;}
             mail.number("Wait for speech in seconds",c.waitSeconds,1,60,v->mail.update(x->x.waitSeconds=v,this::show));
         });
-        rows.put("Answer unsaved callers · "+on(c.unknown),()->mail.update(x->x.unknown=!x.unknown,this::show));
-        rows.put("Allow suspected spam · "+on(c.spam),()->mail.update(x->x.spam=!x.spam,this::show));
+        rows.put("Also answer unsaved numbers · "+on(c.unknown),()->mail.update(x->x.unknown=!x.unknown,this::show));
+        rows.put("Also answer suspected spam · "+on(c.spam),()->mail.update(x->x.spam=!x.spam,this::show));
         rows.put("Calendar busy times · "+on(c.calendar),this::calendar);
-        rows.put("Storage and privacy",this::storage);
         rows.put("Notifications",this::notifications);
-        if(answers){
-            rows.put("Voicemail session",this::diagnostics);
-
-        }
         List<Runnable> actions=new ArrayList<>(rows.values());
         mail.choose("Voicemail settings",new ArrayList<>(rows.keySet()),i->actions.get(i).run());
     }

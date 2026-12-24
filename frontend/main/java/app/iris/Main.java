@@ -152,14 +152,14 @@ public class Main extends Pages {
             add(empty,icon,90,90,0);
             icon.setTag("emptyIcon");animateEmpty(icon);gap(empty,10);
             TextView heading=center(!mail.inbox.search.isEmpty()?"No matches":new String[]{"No voicemail yet","You’re all caught up","No saved messages"}[filter],23,INK,true);heading.setSingleLine(false);put(empty,heading,-2);gap(empty,10);
-            TextView tip=center(!mail.inbox.search.isEmpty()?"Clear the search or try a different name or date.":filter==0?"Check for messages on this phone or import a recording.":"Try a different filter to see your messages.",15,SUB,false);tip.setSingleLine(false);put(empty,tip,-2);
+            TextView tip=center(!mail.inbox.search.isEmpty()?"Clear the search or try a different name or date.":filter==0?Voicemail.device()?"Messages that callers leave appear here.":"Messages you import appear here.":"Try a different filter to see your messages.",15,SUB,false);tip.setSingleLine(false);put(empty,tip,-2);
             gap(empty,22);
-            TextView primary=button(!mail.inbox.search.isEmpty()?"Clear search":filter==0?"Device voicemail":"Show all messages",()->{
+            TextView primary=button(!mail.inbox.search.isEmpty()?"Clear search":"Show all messages",()->{
                 if(!mail.inbox.search.isEmpty()){mail.inbox.search="";render();}
-                else if(filter==0)carrier.show();else{filter=0;render();}
+                else{filter=0;render();}
             });
-            styleButton(primary,ui.hue,true);add(empty,primary,-2,48,0);
-            if(filter==0)add(empty,button("Import audio",this::chooseImport),-2,48,0);
+            styleButton(primary,ui.hue,true);if(filter!=0||!mail.inbox.search.isEmpty())add(empty,primary,-2,48,0);
+            if(filter==0&&!Voicemail.device())add(empty,button("Import audio",this::chooseImport),-2,48,0);
             empty.setBackground(surface(Aurora.PANEL));put(page,empty,-2);inboxExtras();return;
         }
         if(!show.contains(selected))selected=show.get(0);
@@ -199,12 +199,8 @@ public class Main extends Pages {
         inboxExtras();
     }
     void inboxExtras(){
-        gap(page,12);
-        int count=MissedCalls.history(prefs).length();
-        if(!messages.isEmpty()||filter!=0)item("Device voicemail",carrier.summary(),carrier::show);
-        if(!isDialer())item("Incoming calls","Choose Iris as your phone app",this::setup);
-        if(count>0)item("Missed call drafts",count+" recent numbers",()->new Replies(this).show());
-        item("Voicemail settings",null,mail.settings::show);
+        if(isDialer()||Voicemail.device())return;
+        gap(page,12);item("Incoming calls","Choose Iris as your phone app",this::setup);
     }
     String stamp(InboxItem m){
         return android.text.format.DateFormat.format(android.text.format.DateUtils.isToday(m.date)?"h:mm a":"MMM d",m.date).toString();

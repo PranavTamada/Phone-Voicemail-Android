@@ -21,6 +21,16 @@ Tried on an emulator with Android 15, not on a phone.
 
 New small interface method: `CallScreen.visible()`.
 
+### Pages
+
+| Where | Change |
+| --- | --- |
+| Dock (`GlassDock.ORDER`) | Four places: Calls, Contacts, Keypad, Voicemail. Status (tab 3) is a side page like Settings, with a Back arrow (`Pages.side`). |
+| Calls | Search, missed only and the phone's older calls are behind the "…" button. A filter that is on shows as one button that ends it. |
+| Contacts | "Add" stays at the top. Import, update names, phone accounts and duplicates are behind "…". Import is a large button while the list is empty. |
+| Settings (`Pages.preferences`) | Calls, Voicemail, Look, and Advanced, which stays folded until tapped. |
+| Voicemail | One card: switch, Greeting, When, Who. See `VoicemailScreens.card`. |
+
 Please check on a phone: a real conference, since the emulator cannot merge calls, a Bluetooth headset during a call, and the banner on ColorOS.
 
 ## 0.33

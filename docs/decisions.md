@@ -1,5 +1,16 @@
 # Decisions
 
+## 0.37 four tabs and one switch
+
+Owner decision of 24 December 2026: plain words, one main action per screen, rare things under Advanced.
+
+* Tabs: Calls, Contacts, Keypad, Voicemail. Settings has one icon at the top. Status is no longer a tab. It is under Settings → Advanced.
+* **The Voicemail switch shows what is true, not what was tapped.** It is on only when nothing is missing. Otherwise it stays off and the page names the first missing thing with one button that fixes it. A tap opens that step at once.
+* Two older settings stay in the data: "voicemail takes calls" and "answer by itself". The switch turns both on, and off turns only the second one off, so dragging a ringing call to voicemail still works.
+* **When** is always, one hour, until a time, or every week. A one-hour or until limit never lasts longer than a day, and a clock that was set back ends it. In doubt the phone rings. Owners who had automatic voicemail on keep it as Always.
+* **A greeting is made on one screen.** The owner ticks "My greeting says I record messages". Iris never ticks it. Without it callers hear the greeting and cannot leave a message.
+* Schedules with other greetings, a separate greeting for unsaved numbers, imports and the phone's own voice are kept, one level deeper.
+
 ## 0.37 call screen
 
 Owner decision of 24 December 2026: show less, and never move a button under a finger.

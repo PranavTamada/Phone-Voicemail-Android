@@ -22,25 +22,50 @@ final class Recorder implements GreetingRecorder.Listener {
         if(tape!=null)tape.stop();
         if(m!=null)m.mail.playback.stop();
     }
-    void start(Main owner,String s,java.util.function.Consumer<PcmFile.Item> accepted){
+    /** What the owner typed and ticked on the one-screen form. Null in the plain recorder. */
+    EditText name;CheckBox says;
+    interface Finished {void done(String name,boolean says,PcmFile.Item clip);}
+    /** Record, name and turn on a greeting from one screen. */
+    void compose(Main owner,String suggested,Finished finished){
+        EditText field=new EditText(owner);field.setText(suggested);field.setSingleLine();
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(64)});
+        CheckBox tick=new CheckBox(owner);tick.setText("My greeting says I record messages");tick.setTextSize(16);tick.setTextColor(owner.INK);
+        start(owner,"New greeting",clip->{
+            String label=field.getText().toString().trim();
+            finished.done(label.isEmpty()?suggested:label,tick.isChecked(),clip);
+        },field,tick);
+    }
+    void start(Main owner,String s,java.util.function.Consumer<PcmFile.Item> accepted){start(owner,s+" · Greeting",accepted,null,null);}
+    private void start(Main owner,String s,java.util.function.Consumer<PcmFile.Item> accepted,EditText field,CheckBox tick){
         if(tape!=null && tape.busy)return;
         if(owner.checkSelfPermission("android.permission.RECORD_AUDIO")!=0){
             owner.mail.confirm("Record a greeting?","The microphone is used only while recording your own greeting outside calls.","Continue",()->owner.requestPermissions(new String[]{"android.permission.RECORD_AUDIO"},23));return;
         }
-        interrupt();m=owner;saveClip=accepted;clip=null;
+        interrupt();m=owner;saveClip=accepted;clip=null;name=field;says=tick;
         tape=new GreetingRecorder(m.mail,m.mail.playback,this);
         LinearLayout panel=m.box(false);m.pad(panel,18,14);
+        if(name!=null){
+            m.wrap(panel,"For example: \u201cI can't answer now. Please leave a message after the beep. Your message will be recorded.\u201d",15,m.SUB);
+            m.gap(panel,10);
+        }
         title=m.center("Ready to record",18,m.INK,true);title.setSingleLine(false);m.put(panel,title,-2);
-        meter=new Meter();meter.setImportantForAccessibility(2);m.put(panel,meter,190);
+        meter=new Meter();meter.setImportantForAccessibility(2);m.put(panel,meter,name==null?190:120);
         time=m.mono("0:00",16,m.INK);time.setGravity(17);m.put(panel,time,56);
         controls=m.box(true);m.put(panel,controls,56);
         record=m.button("Record",this::capture);m.add(controls,record,0,50,1);
-        m.gap(controls,8);save=m.button("Save",this::commit);m.add(controls,save,0,50,1);save.setEnabled(false);save.setAlpha(.38f);
+        save=m.button(name==null?"Save":"Use this greeting",this::commit);if(name==null){m.gap(controls,8);m.add(controls,save,0,50,1);}
+        save.setEnabled(false);save.setAlpha(.38f);
+        if(name!=null){
+            m.gap(panel,10);m.input(panel,name,"Name","My greeting");
+            says.setMinimumHeight(m.dp(52));m.put(panel,says,-2);
+            m.wrap(panel,"Without this, callers hear your greeting but cannot leave a message.",14,m.SUB);
+            m.gap(panel,12);m.styleButton(save,m.ui.hue,true);save.setTextSize(17);m.put(panel,save,56);
+        }
         ScrollView scroll=new ScrollView(m);scroll.addView(panel);
-        dialog=m.sheet().setTitle(s+" · Greeting").setView(scroll).setNegativeButton("Cancel",null).show();
+        dialog=m.sheet().setTitle(s).setView(scroll).setNegativeButton("Cancel",null).show();
         AlertDialog current=dialog;
         GreetingRecorder ready=tape;
-        m.mail.run(ready::available,left->{if(current==dialog && !ready.busy && clip==null)time.setText(left>0?m.time(left)+" available":"Check space and audio support");},()->{});
+        m.mail.run(ready::available,left->{if(current==dialog && !ready.busy && clip==null)time.setText(left<=0?"Check space and audio support":left<3600?m.time(left)+" available":"");},()->{});
         dialog.setOnDismissListener(d->{interrupt();m.mail.discard(clip);clip=null;saveClip=null;});
     }
     void capture(){
@@ -56,12 +81,13 @@ final class Recorder implements GreetingRecorder.Listener {
         TextView stop=m.button("Stop",tape::stop);
         m.styleButton(stop,m.danger(),true);m.add(controls,stop,0,52,1);
         m.mail.discard(clip);clip=null;
+        if(name!=null){save.setEnabled(false);save.setAlpha(.38f);}
         tape.start();
     }
     @Override public void level(long sec,long left,float level){
         meter.captured=sec/(float)Math.max(1,sec+left);meter.push(level);
         title.setText(left<30?"Almost full · stopping soon":"Recording");
-        time.setText(m.time(sec)+"  ·  "+m.time(Math.max(0,left))+" left");
+        time.setText(m.time(sec)+(left<3600?"  ·  "+m.time(Math.max(0,left))+" left":""));
     }
     @Override public void finished(PcmFile.Item audio,String note,float[] peaks){
         if(m.isDestroyed()||!dialog.isShowing()||!m.mail.resumed){m.mail.discard(audio);dialog.dismiss();return;}
@@ -72,8 +98,8 @@ final class Recorder implements GreetingRecorder.Listener {
             m.add(controls,m.button("Play",()->m.mail.playback.preview(audio.id)),0,48,1);m.gap(controls,6);
             meter.clear();System.arraycopy(peaks,0,meter.bars,0,peaks.length);
         }
-        m.add(controls,m.button("Retry",this::capture),0,48,1);
-        if(audio!=null){m.gap(controls,6);save.setAlpha(1);save.setEnabled(true);m.add(controls,save,0,48,1);}
+        m.add(controls,m.button("Again",this::capture),0,48,1);
+        if(audio!=null){save.setAlpha(1);save.setEnabled(true);if(name==null){m.gap(controls,6);m.add(controls,save,0,48,1);}}
     }
     void commit(){
         if(clip==null || tape.busy)return;

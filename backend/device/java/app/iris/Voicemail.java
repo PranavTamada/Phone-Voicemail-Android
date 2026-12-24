@@ -108,11 +108,12 @@ final class Voicemail extends MailControl {
         }
     }
     private boolean setting(String key){return calls.getSharedPreferences("iris",0).getBoolean(key,false);}
+    private boolean answersNow(){return AnswerPlan.now(calls.getSharedPreferences("iris",0));}
     private int delay(){return AutoAnswer.delay(calls.getSharedPreferences("iris",0).getInt("autoAnswerDelay",0));}
     /** Starts the owner's wait for one ringing call. Every check is made again when it ends. */
     private void arm(Call c){
         disarm();
-        if(!setting("autoAnswer"))return;
+        if(!answersNow())return;
         armed=c;
         long wait=delay()*1000L;
         // Ringing does not promise a running processor, and the wait must end on time.
@@ -130,7 +131,7 @@ final class Voicemail extends MailControl {
         Call c=armed;
         disarm();
         try{
-            if(c==null || c!=fresh || pending!=null || active!=null || !ready() || !setting("autoAnswer") ||
+            if(c==null || c!=fresh || pending!=null || active!=null || !ready() || !answersNow() ||
                 calls.active.size()!=1 || Calls.current!=c || c.getState()!=Call.STATE_RINGING)return;
             if(setting("privateLock")){reason("Automatic voicemail does not run while app lock is on");return;}
             begin(quiet,c,true);
@@ -217,7 +218,7 @@ final class Voicemail extends MailControl {
     @Override String note(){
         if(fresh==null || busy || !ready())return "";
         if(preview==null)return unavailable.isEmpty()?"Voicemail plays your greeting.":unavailable;
-        String manual=preview.replies?"Voicemail plays your greeting and records a reply with consent.":"Greeting only · no reply recording";
+        String manual=preview.replies?"Voicemail plays your greeting and records a message.":"Voicemail plays your greeting only.";
         if(armed!=fresh)return manual;
         return manual+"\n"+(preview.replies && !setting("privateLock")?
             "Iris answers after "+delay()+" seconds.":
@@ -331,7 +332,7 @@ final class Voicemail extends MailControl {
             clearRequest("Greeting changed before pickup");return;
         }
         if(automatic && !choice.replies){clearRequest(NO_DISCLOSURE);return;}
-        if(automatic && (!setting("autoAnswer") || setting("privateLock"))){clearRequest("Automatic voicemail was turned off");return;}
+        if(automatic && (!answersNow() || setting("privateLock"))){clearRequest("Automatic voicemail was turned off");return;}
         Session.Access a=checks.access(choice.replies,call.getState()==Call.STATE_RINGING,false);
         if(!Pickup.canClaim(a,choice.replies,plan.current(calls),plan.account.equals(call.getDetails().getAccountHandle()),
             plan.route.equals(DeviceChecks.output(calls.outputs)),true)){clearRequest("Call or audio access changed");return;}

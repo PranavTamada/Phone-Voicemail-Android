@@ -225,6 +225,21 @@ public final class UsbTrial extends Instrumentation {
             leave();
         }
     }
+    /** Longer than either watcher needs to notice that "am instrument" has ended. */
+    private static final long NOTICED_MS=25000;
+    /**
+     * Android can refuse the connection, for example while another automation tool holds it, and finish() then
+     * fails as well. "am instrument" would wait for ever and the watcher with it. Only the end of this process
+     * ends that wait. A watcher that has asked is not waiting any more.
+     */
+    private boolean stuck(){
+        if(!KeepOn.wanted(app))return false;
+        long since=now();
+        while(!TrialStatus.asked && automation!=null && now()-since<NOTICED_MS)SystemClock.sleep(200);
+        if(TrialStatus.asked)return false;
+        while(!idleForFinish())SystemClock.sleep(200);
+        return !TrialStatus.asked && KeepOn.wanted(app);
+    }
     /** Finishes the instrumentation, or carries on as an ordinary dialer when nobody is left to finish it with. */
     private void leave(){
         boolean lends=true;
@@ -239,9 +254,11 @@ public final class UsbTrial extends Instrumentation {
         }catch(RuntimeException gone){/* The lending process died in between. */}
         // finish() would throw here and take the dialer down with it. Without it the process simply stays.
         boolean borrowed=!baseTX && checks.granted(DeviceChecks.TX) || !baseRX && checks.granted(DeviceChecks.RX);
-        SessionLog.add(app,borrowed?"Iris closed itself to give back a permission":"The dialer stays on without voicemail");
+        boolean stuck=!borrowed && stuck();
+        SessionLog.add(app,borrowed?"Iris closed itself to give back a permission":
+            stuck?"Iris closed itself so that voicemail can start again":"The dialer stays on without voicemail");
         // Nobody can give a borrowed permission back any more. Android does when the process ends. The phone is idle.
-        if(borrowed)android.os.Process.killProcess(android.os.Process.myPid());
+        if(borrowed || stuck)android.os.Process.killProcess(android.os.Process.myPid());
     }
     @Override public void onDestroy(){
         if(session!=null)session.end("Instrumentation destroyed");

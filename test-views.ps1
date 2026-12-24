@@ -31,7 +31,7 @@ New-Item -ItemType Directory -Force build/ordinary-views/com/android/tools/test_
 & javac -encoding UTF-8 -proc:none -classpath $ordinary -d build/ordinary-views verification/OrdinaryViews.java
 if($LASTEXITCODE){throw 'Could not compile ordinary UI tests'}
 # Eleven JVMs side by side. Every test method runs in exactly one of them.
-$options=@('-XX:+UseSerialGC','-XX:TieredStopAtLevel=1','--add-opens=java.base/java.io=ALL-UNNAMED','-Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2')
+$options=@('-XX:+UseSerialGC','-XX:TieredStopAtLevel=1','-XX:ReservedCodeCacheSize=240m','--add-opens=java.base/java.io=ALL-UNNAMED','-Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2')
 $runs=@(
     @('views-1',$cp,'app.iris.ViewRunner','app.iris.IrisViews','1/9'),
     @('views-2',$cp,'app.iris.ViewRunner','app.iris.IrisViews','2/9'),

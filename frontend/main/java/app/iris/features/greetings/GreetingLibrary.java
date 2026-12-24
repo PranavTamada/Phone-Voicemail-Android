@@ -36,21 +36,43 @@ final class GreetingLibrary {
     void show(){
         if(!mail.available())return;
         List<String> labels=new ArrayList<>();
-        labels.add("＋  New greeting");
+        labels.add("＋  Record a greeting");
         List<Greeting> rows=new ArrayList<>(mail.data.greetings.values());
         for(Greeting g:rows)labels.add(summary(g));
-        labels.add("Unsaved callers · "+unsaved());
         labels.add("More");
-        mail.choose("Personal greetings",labels,i->{
-            if(i==0)m.field("Greeting name","","Choose a label only you will see.",64,n->source(n,null));
+        mail.choose("Greetings",labels,i->{
+            if(i==0)compose();
             else if(i<=rows.size())edit(rows.get(i-1).id);
-            else if(i==rows.size()+1)chooseUnsaved();
             else more();
         });
     }
+    /** Record, name and turn on from one screen. */
+    void compose(){
+        if(!mail.available())return;
+        int n=mail.data.greetings.size();
+        m.recorder.compose(m,n==0?"My greeting":"My greeting "+(n+1),(name,says,clip)->{
+            if(!fits(clip))return;
+            String key=Catalog.id();
+            mail.update(c->{
+                if(!mail.vault.verify(clip.id))throw new java.io.IOException();
+                Greeting g=new Greeting();g.id=key;g.name=name;g.replace(clip.id,clip.millis);
+                g.replies=g.disclosed=says;g.enabled=true;
+                c.greetings.put(key,g);c.fallback=key;
+            },true,()->{m.toast(says?"Callers now hear \u201c"+name+"\u201d":"Saved. Callers cannot leave a message with it.");m.render();},
+                ()->{mail.discard(clip);m.toast("Not saved. Check for silence or low storage.");});
+        });
+    }
+    private boolean fits(PcmFile.Item wav){
+        if(!mail.available() || !mail.resumed){mail.discard(wav);return false;}
+        if(wav.millis<=app.iris.core.audio.PcmRates.GREETING_SECONDS*1000)return true;
+        mail.discard(wav);m.toast("This recording is too long for a greeting. Make it shorter.");return false;
+    }
     private void more(){
-        mail.choose("Greetings",Arrays.asList("Schedules and assignments","What will they hear?"),i->{
-            if(i==0)mail.rules.show();
+        mail.choose("More",Arrays.asList("Use a sound file or the phone's voice","Other greeting for unsaved numbers · "+unsaved(),
+            "Other greeting for a person or time","What will they hear?"),i->{
+            if(i==0)m.field("Greeting name","","Only you see this name.",64,n->source(n,null));
+            else if(i==1)chooseUnsaved();
+            else if(i==2)mail.rules.show();
             else mail.rules.preview("");
         });
     }
@@ -58,11 +80,11 @@ final class GreetingLibrary {
     private String unsaved(){
         if(!mail.data.unknown)return "Voicemail off";
         Greeting own=mail.data.greetings.get(mail.data.unknownGreeting);
-        return own==null?"Uses the default greeting":own.name;
+        return own==null?"The same":own.name;
     }
     private void chooseUnsaved(){
         List<String> labels=new ArrayList<>();
-        labels.add("Use the default greeting");
+        labels.add("The same greeting");
         List<Greeting> rows=new ArrayList<>(mail.data.greetings.values());
         for(Greeting g:rows)labels.add(summary(g));
         mail.choose("Unsaved callers",labels,i->{
@@ -81,7 +103,7 @@ final class GreetingLibrary {
     }
     String summary(Greeting g){
         return g.name+"  ·  "+String.format(Locale.getDefault(),"%.1f s",g.duration/1000d)+
-            (!g.enabled?"  ·  Off":g.id.equals(mail.data.fallback)?"  ·  Default":g.id.equals(mail.data.unknownGreeting)?"  ·  Unsaved callers":"");
+            (!g.enabled?"  ·  Off":g.id.equals(mail.data.fallback)?"  ·  In use":g.id.equals(mail.data.unknownGreeting)?"  ·  Unsaved callers":"");
     }
     void choose(Consumer<Greeting> done){
         List<Greeting> list=new ArrayList<>(mail.data.greetings.values());
@@ -106,10 +128,7 @@ final class GreetingLibrary {
             ()->m.toast("Check free space and choose a local audio file supported by Android."));
     }
     void store(String name,String id,String legacy,PcmFile.Item wav){
-        if(!mail.available() || !mail.resumed){mail.discard(wav);return;}
-        if(wav.millis>app.iris.core.audio.PcmRates.GREETING_SECONDS*1000){
-            mail.discard(wav);m.toast("Too long for the call playback counter. Trim the original first.");return;
-        }
+        if(!fits(wav))return;
         String target=id==null?Catalog.id():id;
         mail.update(c->{
             Greeting g=id==null?new Greeting():c.greetings.get(id);
@@ -127,23 +146,23 @@ final class GreetingLibrary {
         mail.update(c->{Greeting copy=c.greetings.get(g.id);change.accept(copy);copy.modified=System.currentTimeMillis();},()->edit(g.id));
     }
     void setDefault(String key){
-        mail.confirm("Set as default greeting?","Strangers may hear it. Avoid names and private details.","Set default",
+        mail.confirm("Use this greeting?","Everyone you let through hears it, also strangers. Avoid private details.","Use it",
             ()->mail.update(c->{c.fallback=key;c.greetings.get(key).enabled=true;},this::show));
     }
     void edit(String key){
         Greeting g=mail.data.greetings.get(key);if(g==null)return;
         int linked=0;for(Rule r:mail.data.rules)if(key.equals(r.greeting))linked++;
         final int count=linked;
-        String mode=g.accepts()?"Replies on · switch to greeting only":g.replies?"Review disclosure · replies paused":"Greeting only · allow replies";
-        mail.choose(summary(g),Arrays.asList("Play greeting",mode,"Set as default","Replace audio","Assign or schedule","More"),i->{
+        String mode=g.accepts()?"Callers can leave a message · Yes":"Callers can leave a message · No";
+        mail.choose(summary(g),Arrays.asList("Play",mode,"Use this greeting","Record or choose new sound","Only for a person or time","More"),i->{
             switch(i){
                 case 0:mail.playback.preview(g.audio);break;
                 case 1:
                     if(g.accepts())change(g,row->row.replies=false);
-                    else m.sheet().setTitle("Can callers leave messages?")
-                        .setMessage("Confirm the clip clearly explains that messages will be recorded and that you have the required consent. A single beep follows. Update the audio or use greeting only if unsure.")
-                        .setPositiveButton("Confirmed",(d,k)->change(g,row->{row.replies=true;row.disclosed=true;}))
-                        .setNegativeButton("Greeting only",(d,k)->change(g,row->row.replies=false)).show();
+                    else m.sheet().setTitle("Does it say that you record messages?")
+                        .setMessage("Iris records a caller only after a greeting that says so, followed by a beep. If yours does not, record a new one.")
+                        .setPositiveButton("My greeting says so",(d,k)->change(g,row->{row.replies=true;row.disclosed=true;}))
+                        .setNegativeButton("It does not",(d,k)->change(g,row->row.replies=false)).show();
                     break;
                 case 2:setDefault(key);break;
                 case 3:mail.confirm("Replace this clip?","Assignments stay linked. Confirm the recording notice and default greeting again.","Choose audio",()->source(g.name,g.id));break;

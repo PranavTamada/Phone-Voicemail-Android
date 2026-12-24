@@ -149,6 +149,20 @@ PC tests with stand-ins. Automatic voicemail also worked on live calls on 23 Dec
 | Session ended, setting turned off, app lock on | Rings |
 | Greeting without recording notice, or no library | Rings |
 
+## 0.37 pages
+
+| Case | Expected | Checked with |
+| --- | --- | --- |
+| Voicemail turned on with something missing | Switch stays off, the first missing thing is named, its step opens | PC and emulator |
+| Session starts or dies while the page is open | Switch and text follow within a second | PC and emulator |
+| One hour, until a time, every week, over midnight, over the end of the week | Answers only then | PC, with the real clock classes |
+| Time over while the phone rings, clock set back | Keeps ringing | PC |
+| Setting from an older version | Still on, as Always | PC and emulator |
+| Greeting recorded, named, ticked and used on one screen | In use at once. Without the tick callers cannot leave a message | PC and emulator |
+| Four tabs, Status under Advanced, Back | Returns to where Settings was opened | PC |
+| 320 dp wide with 1.3 text, and 1.5 text on a normal phone | Nothing cut off, targets at least 48 dp | PC and emulator |
+| Dark and light theme | Readable | Emulator, by eye |
+
 ## 0.37 call screen
 
 | Case | Expected | Checked with |

@@ -51,9 +51,12 @@ public final class TrialStatus extends BroadcastReceiver {
         try{return !idle(context)?BUSY:KeepOn.wanted(context)?RESTARTING:OFF;}
         catch(RuntimeException denied){return UNKNOWN;}
     }
+    /** A watcher has seen "am instrument" end during the life of this process. */
+    static volatile boolean asked;
     /** The watcher asks this only after its "am instrument" has ended, so a session here has lost its lender. */
     static int watch(Context context,String token){
         if(!KeepOn.accepts(context,token))return FORGET;
+        asked=true;
         boolean left=CallRescue.check(context);
         UsbTrial running=UsbTrial.live;
         // Another start is waiting for the owner. Its own watcher looks after it.

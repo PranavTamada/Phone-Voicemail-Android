@@ -117,7 +117,7 @@ public class IrisViews {
             mail.ready=true;mail.failed=false;mail.publish(mail.vault.load(),true);
             String caller="fixture";
             m.prefs.edit().putStringSet("people",java.util.Collections.singleton(caller)).putString("name"+caller,"Test caller").apply();
-            click(m.stage,"Greetings");assertTrue(ShadowAlertDialog.getLatestAlertDialog().isShowing());
+            mail.greetings.show();assertTrue(ShadowAlertDialog.getLatestAlertDialog().isShowing());
             ShadowAlertDialog.getLatestAlertDialog().dismiss();
             byte[] wav=app.iris.core.audio.Wave.finish(new byte[96044],96044,16000);
             java.nio.ShortBuffer samples=java.nio.ByteBuffer.wrap(wav,44,96000)
@@ -136,11 +136,11 @@ public class IrisViews {
             },null);flush();
             mail.greetings.show();
             java.util.List<String> menu=labels(ShadowAlertDialog.getLatestAlertDialog());
-            assertEquals("＋  New greeting",menu.get(0));
-            assertTrue(menu.contains("Unsaved callers · Uses the default greeting"));
+            assertEquals("＋  Record a greeting",menu.get(0));
             assertEquals("More",menu.get(menu.size()-1));
             selectRow(ShadowAlertDialog.getLatestAlertDialog(),menu.size()-1);
             assertTrue(labels(ShadowAlertDialog.getLatestAlertDialog()).contains("What will they hear?"));
+            assertTrue(labels(ShadowAlertDialog.getLatestAlertDialog()).contains("Other greeting for unsaved numbers · The same"));
             ShadowAlertDialog.getLatestAlertDialog().dismiss();
             mail.greetings.edit(key);
             selectRow(ShadowAlertDialog.getLatestAlertDialog(),5);
@@ -152,7 +152,8 @@ public class IrisViews {
             assertEquals("Done",preview.getButton(-1).getText().toString());
             preview.dismiss();
             assertNull(find(m.stage,"Simulate"));
-            assertNotNull(find(m.stage,"Schedules"));
+            // Rare things are out of the way: one tap on More, or Settings.
+            assertNull(find(m.stage,"Schedules"));assertNull(find(m.stage,"Import voice message"));
             String messageId=app.iris.domain.Catalog.id();
             mail.message(caller,"Voicemail",wav,messageId,()->mail.inbox.open("l"+messageId),()->fail("storage"));flush();
             assertEquals(1,m.messages.size());
@@ -240,7 +241,7 @@ public class IrisViews {
             assertFalse(m.mail.ready);
             assertNotNull(find(m.page,"Private library unavailable"));
             click(m.dock,"Keypad");assertEquals(2,m.tab);
-            click(m.dock,"History");assertEquals(4,m.tab);
+            click(m.dock,"Calls");assertEquals(4,m.tab);
             assertTrue((m.getWindow().getAttributes().flags&WindowManager.LayoutParams.FLAG_SECURE)!=0);
             m.prefs.edit().putBoolean("privateLock",true).apply();
             m.mail.lock.cover();assertEquals(View.INVISIBLE,m.stage.getVisibility());
@@ -1260,7 +1261,7 @@ public class IrisViews {
             UsbTrial test=verified(app,service);
             KeepOn.approve(app,TOKEN);
             assertTrue(test.ready());
-            service.dead=true;
+            service.dead=true;TrialStatus.asked=true;
             long before=UsbTrial.now();
             // Runs the real loop and the real Instrumentation.finish() on Robolectric's clock.
             test.onStart();
@@ -1277,6 +1278,19 @@ public class IrisViews {
             Calls.service.respond(Calls.current,true,null);
             assertEquals(1,line.answered);
         }finally{UsbTrial.live=null;}
+    }
+    /** Android refused the connection, finish() fails too, and "am instrument" would wait for ever. */
+    @Test @Config(shadows=RealUiAutomation.class) public void aStartThatCannotFinishLetsTheWatcherTryAgain()throws Exception{
+        Application app=phone();boot(app,4);
+        for(boolean noticed:new boolean[]{true,false})try{
+            SystemService service=new SystemService(app);
+            UsbTrial test=verified(app,service);
+            KeepOn.approve(app,TOKEN);
+            service.dead=true;TrialStatus.asked=noticed;
+            test.onStart();
+            assertEquals("a watcher that waits is let go, one that knows is not",!noticed,ShadowProcess.wasKilled(android.os.Process.myPid()));
+            assertEquals(!noticed,log(app).contains("so that voicemail can start again"));
+        }finally{UsbTrial.live=null;TrialStatus.asked=false;}
     }
     /** A permission nobody can give back must not stay with the dialer. */
     @Test @Config(shadows=RealUiAutomation.class) public void lenderThatDiesWhileLendingIsNotKept()throws Exception{
@@ -1685,19 +1699,58 @@ public class IrisViews {
             assertFalse(failed.session);assertFalse(failed.report().contains("private-fixture"));
         }finally{UsbTrial.live=null;TrialReport.store(app).edit().clear().commit();}
     }
+    private static final String ON="On. Iris answers when you don't.";
+    private static android.widget.Switch toggle(View root){return (android.widget.Switch)find(root,"Answer for me",android.widget.Switch.class);}
+    private static View find(View root,String label,Class<? extends View> kind){
+        if(kind.isInstance(root) && label.contentEquals(String.valueOf(root.getContentDescription())))return root;
+        if(root instanceof ViewGroup)for(int i=0;i<((ViewGroup)root).getChildCount();i++){
+            View found=find(((ViewGroup)root).getChildAt(i),label,kind);if(found!=null)return found;
+        }
+        return null;
+    }
+    /** Record, name, tick and turn on, all from one dialog. */
+    @Test public void oneScreenMakesAGreeting()throws Exception{
+        phone();
+        for(boolean says:new boolean[]{true,false})try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            Main m=host.get();flush();
+            LocalMail mail=m.mail;
+            mail.vault=new app.iris.data.Vault(new java.io.File(m.getCacheDir(),"compose"+says),
+                javax.crypto.KeyGenerator.getInstance("AES").generateKey());
+            mail.ready=true;mail.failed=false;mail.lock.open=true;mail.publish(mail.vault.load(),true);
+            mail.greetings.compose();
+            Recorder r=m.recorder;
+            assertFalse("nothing to use yet",r.save.isEnabled());assertFalse("the owner ticks it, not Iris",r.says.isChecked());
+            java.nio.ByteBuffer sound=java.nio.ByteBuffer.allocate(32000).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            for(int i=0;i<16000;i++)sound.putShort((short)(6000*Math.sin(i/9d)));
+            try(app.iris.data.PcmFile.Writer w=mail.vault.create(16000)){
+                w.bytes(sound.array(),0,32000);r.finished(w.finish(w.frames()),"Review",new float[48]);
+            }
+            r.name.setText("At work");r.says.setChecked(says);
+            assertTrue(r.save.isEnabled());r.save.performClick();flush();
+            app.iris.domain.Catalog.Greeting made=mail.data.greetings.get(mail.data.fallback);
+            assertEquals("At work",made.name);assertTrue(made.enabled);
+            assertEquals("a caller is recorded only if the greeting says so",says,made.accepts());
+        }
+    }
     /** The line at the top of the Voicemail page while it stays open. */
     @Test public void voicemailPageFollowsTheSession()throws Exception{
         phone();
         try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
             Main m=host.get();View page=m.getWindow().getDecorView();
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
-            assertNull(find(page,"Voicemail ready"));
+            m.mail.lock.open=true;m.mail.ready=true;m.mail.failed=false;m.prefs.edit().putBoolean("autoAnswer",true).commit();
+            m.mail.data.voicemailEnabled=true;
+            app.iris.domain.Catalog.Greeting g=new app.iris.domain.Catalog.Greeting();g.name="Usual";g.audio="fixture";g.disclosed=true;
+            m.mail.data.greetings.put(g.id,g);m.mail.data.fallback=g.id;m.tab=0;m.render();
+            Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(VoicemailScreens.permissions(m));m.render();
+            assertNull(find(page,ON));assertNotNull(find(page,"Turn on voicemail"));
+            assertFalse("the switch never claims more than is true",toggle(page).isChecked());
             ready(new Lender());
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
-            assertNotNull("ready is shown without reopening the page",find(page,"Voicemail ready"));
+            assertNotNull("ready is shown without reopening the page",find(page,ON));assertTrue(toggle(page).isChecked());
             UsbTrial.live.session.end(SessionPermit.LENDER_GONE);
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
-            assertNull("a dead session is never called ready",find(page,"Voicemail ready"));
+            assertNull("a dead session is never called ready",find(page,ON));assertFalse(toggle(page).isChecked());
         }finally{UsbTrial.live=null;}
     }
     /** The caller hangs up, and Android closes the call's audio before Telecom says so. */
@@ -2088,19 +2141,47 @@ public class IrisViews {
             assertEquals(0,VoicemailScreens.permissions(m).length);
             m.mail.lock.open=true;m.mail.ready=true;m.mail.failed=false;m.tab=0;m.render();
             View root=m.getWindow().getDecorView();
-            assertNotNull(find(root,"Create a greeting"));
+            assertNotNull(find(root,"Off. Calls keep ringing."));assertNotNull(find(root,"Greeting, Record one"));
+            assertNotNull(find(root,"When, Always"));assertNotNull(find(root,"Who, Everyone"));
             Shadows.shadowOf(Looper.getMainLooper()).idle();
             snapshot(root,"voicemail-card");
-            assertNotNull(find(root,"Voicemail session"));
-            assertNotNull(find(root,"Automatic voicemail · Off"));
             assertFalse(m.prefs.getBoolean("autoAnswer",false));
-            click(root,"Automatic voicemail");
-            AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();
-            dialog.getListView().performItemClick(null,3,3);
+            // Turning it on opens the first thing that is missing.
+            toggle(root).performClick();
+            assertTrue(m.prefs.getBoolean("autoAnswer",false));assertFalse(toggle(root).isChecked());
+            assertNotNull(find(root,"Not working yet. There is no greeting yet."));assertNotNull(find(root,"Record a greeting"));
+            assertNotNull("the recorder is open",m.recorder.name);
+            ShadowAlertDialog.getLatestAlertDialog().dismiss();
+            VoicemailScreens.chooseWhen(m);
+            selectRow(ShadowAlertDialog.getLatestAlertDialog(),1);
+            assertTrue(find(root,"When, Until "+android.text.format.DateFormat.getTimeFormat(m)
+                .format(new java.util.Date(m.prefs.getLong("autoAnswerUntil",0))))!=null);
+            // The hour is over: off, and turning it on again means always.
+            AnswerPlan.save(m.prefs,app.iris.domain.AnswerTimes.limited(1,2));m.render();
+            assertNotNull(find(root,"Off. Calls keep ringing."));assertFalse(AnswerPlan.wanted(m.prefs));
+            toggle(root).performClick();assertTrue(AnswerPlan.now(m.prefs));assertNotNull(find(root,"When, Always"));
+            VoicemailScreens.automatic(m);
+            ShadowAlertDialog.getLatestAlertDialog().getListView().performItemClick(null,2,2);
             Shadows.shadowOf(Looper.getMainLooper()).idle();
-            assertTrue(m.prefs.getBoolean("autoAnswer",false));
             assertEquals(20,m.prefs.getInt("autoAnswerDelay",0));
-            assertNotNull(find(m.getWindow().getDecorView(),"Automatic voicemail · After 20 seconds"));
+        }
+    }
+    /** Outside the chosen times nothing is armed and the phone simply rings. */
+    @Test public void outsideTheChosenTimesItRings()throws Exception{
+        for(app.iris.domain.AnswerTimes never:new app.iris.domain.AnswerTimes[]{
+                app.iris.domain.AnswerTimes.weekly(0,0,0),app.iris.domain.AnswerTimes.limited(1,2)}){
+            AnswerPlan.save(phone().getSharedPreferences("iris",0),never);
+            try(Unanswered u=new Unanswered(10).ring()){
+                u.wait(30000);
+                assertNull(u.pending());assertEquals(0,u.line.answered);assertEquals(Call.STATE_RINGING,u.line.state);
+            }
+        }
+        // The time ends while the phone rings.
+        AnswerPlan.save(phone().getSharedPreferences("iris",0),app.iris.domain.AnswerTimes.always());
+        try(Unanswered u=new Unanswered(10).ring()){
+            u.wait(5000);
+            AnswerPlan.save(phone().getSharedPreferences("iris",0),app.iris.domain.AnswerTimes.limited(1,2));
+            u.wait(30000);assertEquals(0,u.line.answered);
         }
     }
     @Test public void readySessionSheetLetsTheScreenSleep()throws Exception{
@@ -2509,7 +2590,7 @@ public class IrisViews {
             Main m=host.get();
             String[] tabs={"inbox","contacts","keypad","status","recents","settings"};
             for(int tab=0;tab<6;tab++){
-                m.tab=tab;m.detail=null;m.render();layOut(m.stage);
+                m.tab=tab;m.detail=null;m.advanced=tab==5;m.render();layOut(m.stage);
                 audit(m.stage,tabs[tab],faults);
             }
             m.tab=1;m.detail="+919876543210";m.render();layOut(m.stage);
@@ -2544,13 +2625,17 @@ public class IrisViews {
             Main m=host.get();
             click(m.dock,"Keypad");assertEquals(2,m.tab);
             click(m.dock,"Contacts");assertEquals(1,m.tab);
-            click(m.dock,"History");assertEquals(4,m.tab);
-            click(m.dock,"Status");assertEquals(3,m.tab);
+            click(m.dock,"Calls");assertEquals(4,m.tab);
+            for(String gone:new String[]{"Status","Inbox","People","Recents"})assertNull(gone,find(m.dock,gone));
             click(m.stage,"Settings");assertEquals(5,m.tab);
+            assertNull("rare settings are folded",find(m.stage,"Status"));
+            click(m.stage,"Advanced");
+            click(m.stage,"Status");assertEquals(3,m.tab);
+            m.onBackPressed();assertEquals(5,m.tab);
             click(m.stage,"Voicemail settings");
             assertTrue(ShadowAlertDialog.getLatestAlertDialog().isShowing());
             ShadowAlertDialog.getLatestAlertDialog().dismiss();
-            m.onBackPressed();assertEquals(3,m.tab);
+            m.onBackPressed();assertEquals("back to where Settings was opened",4,m.tab);
             click(m.dock,"Voicemail");assertEquals(0,m.tab);
         }
     }

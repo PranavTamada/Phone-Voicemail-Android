@@ -20,7 +20,9 @@ class Pages extends StatusPage {
     int contactLimit=60;
     String detail;
     long renderedLog;
-    static String[] tabs={"Voicemail","Contacts","Keypad","Status","History","Settings"};
+    static String[] tabs={"Voicemail","Contacts","Keypad","Status","Calls","Settings"};
+    /** Pages that are opened from Settings, or are Settings. They have a Back arrow and no place in the dock. */
+    static boolean side(int tab){return tab==5||tab==3;}
     static int revealY=-1;
     boolean launched;
     GlassDock dock;
@@ -49,7 +51,7 @@ class Pages extends StatusPage {
         }else if(possible&&origin==m.page){
             int pos=GlassDock.index(m.tab);
             if(a==2&&!sliding&&!pulling&&Math.hypot(dx,dy)>dp(15)){
-                sliding=Math.abs(dx)>1.65f*Math.abs(dy)&&((m.tab==5||detail!=null)?dx>0:pos>=0);
+                sliding=Math.abs(dx)>1.65f*Math.abs(dy)&&((side(m.tab)||detail!=null)?dx>0:pos>=0);
                 pulling=m.tab==0&&dy>Math.abs(dx)*1.6f&&!((View)m.page.getParent()).canScrollVertically(-1)&&m.mail.playback.player==null;
                 if(!sliding&&!pulling){possible=false;return super.dispatchTouchEvent(e);}
                 MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(3);super.dispatchTouchEvent(cancel);cancel.recycle();
@@ -64,8 +66,8 @@ class Pages extends StatusPage {
                 }else if(a==1||a==3){
                     possible=false;dock.drag=0;dock.invalidate();
                     int next=pos+(dx<0?1:-1);
-                    if(sliding&&a==1&&dx>dp(78)&&(detail!=null||m.tab==5))onBackPressed();
-                    else if(sliding&&a==1&&Math.abs(dx)>dp(78)&&next>=0&&next<5)open(GlassDock.ORDER[next]);
+                    if(sliding&&a==1&&dx>dp(78)&&(detail!=null||side(m.tab)))onBackPressed();
+                    else if(sliding&&a==1&&Math.abs(dx)>dp(78)&&pos>=0&&next>=0&&next<GlassDock.ORDER.length)open(GlassDock.ORDER[next]);
                     else{
                         origin.animate().translationX(0).translationY(0).setDuration(motion()?240:0).setInterpolator(Aurora.SPRING).start();
                         if(pulling&&a==1&&dy>=dp(105)){
@@ -103,7 +105,7 @@ class Pages extends StatusPage {
         clearScreens();super.onPause();
     }
     void open(int i){
-        if(i==5)prior=m.tab;
+        if(i==5&&!side(m.tab))prior=m.tab;
         int diff=GlassDock.index(i)-GlassDock.index(m.tab);
         detail=null;m.tab=i;navigating=true;try{m.render();}finally{navigating=false;}
         if(motion()){
@@ -130,7 +132,8 @@ class Pages extends StatusPage {
                 View target=contactList.findViewWithTag("photo"+old);
                 if(source!=null&&target!=null&&fx.rich())morph(target,pos,source.getWidth(),source.getHeight(),true);
             });
-        }else if(m.tab==5)open(prior==5?0:prior);else if(m.tab!=0)open(0);else super.onBackPressed();
+        }else if(m.tab==3)open(5);
+        else if(m.tab==5)open(side(prior)?0:prior);else if(m.tab!=0)open(0);else super.onBackPressed();
     }
     public void onResume(){
         super.onResume();
@@ -192,7 +195,7 @@ class Pages extends StatusPage {
         ScrollView sc=new ScrollView(this);sc.setVerticalScrollBarEnabled(false);sc.setFillViewport(true);
         LinearLayout page=m.page=box(false);pad(page,Aurora.GUTTER,12);sc.addView(page);root.addView(sc,0,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout top=box(true);
-        if(m.tab==5||detail!=null){add(top,tool("Back","Back",this::onBackPressed),48,48,0);gap(top,10);}
+        if(side(m.tab)||detail!=null){add(top,tool("Back","Back",this::onBackPressed),48,48,0);gap(top,10);}
         String title=detail!=null?"Contact":tabs[m.tab];
         TextView label=text(title,Aurora.DISPLAY,INK,true);label.setLetterSpacing(-.035f);
         label.setAutoSizeTextTypeUniformWithConfiguration(19,33,1,android.util.TypedValue.COMPLEX_UNIT_SP);
@@ -202,10 +205,9 @@ class Pages extends StatusPage {
         sign.setImportantForAccessibility(2);add(wordmark,sign,29,29,0);gap(wordmark,4);add(wordmark,brand,-2,20,0);
         if(!launched){fx.symbol(brand);launched=true;}put(headings,wordmark,22);put(headings,label,46);add(top,headings,0,-2,1);
         
-        if(m.tab<2&&detail==null){
-            add(top,tool("Add",m.tab==0?"Import voice message":"New contact",()->{if(m.tab==0)m.chooseImport();else m.directory.add();}),48,48,0);gap(top,1);
-        }
-        if(m.tab!=5)add(top,tool("Settings","Settings",()->open(5)),48,48,0);
+        if(m.tab==1&&detail==null){add(top,tool("Add","New contact",m.directory::add),48,48,0);gap(top,1);}
+        if(m.tab==0||m.tab==4||m.tab==1&&detail==null){add(top,tool("More",m.tab==0?"Search and manage voicemail":m.tab==1?"More for contacts":"Search and filter calls",this::more),48,48,0);gap(top,1);}
+        if(!side(m.tab))add(top,tool("Settings","Settings",()->open(5)),48,48,0);
         put(page,top,-2);gap(page,18);
         if(m.tab==0 && detail==null)VoicemailScreens.card(m);
         switch(m.tab){
@@ -226,11 +228,11 @@ class Pages extends StatusPage {
         GlassDock nav=dock=new GlassDock(this);nav.setBackground(glass(16));pad(nav,5,3);nav.setElevation(dp(4));
         for(int i:GlassDock.ORDER){
             int j=i,c=m.tab==i?ui.accent():SUB;LinearLayout item=box(false);item.setGravity(17);
-            View icon=icon(i==1?"Cards":tabs[i],c);icon.setImportantForAccessibility(2);
+            View icon=icon(i==1?"Cards":i==4?"History":tabs[i],c);icon.setImportantForAccessibility(2);
             add(item,icon,44,30,0);
-            TextView t=center(i==0?"Inbox":i==1?"People":i==4?"Recents":tabs[i],12,c,true);
-            t.setAutoSizeTextTypeUniformWithConfiguration(10,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);put(item,t,22);item.setSelected(i==m.tab);item.setContentDescription(tabs[i]);
-            click(item,()->open(j));add(nav,item,0,60,1);
+            TextView t=center(tabs[i],13,c,true);
+            t.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);put(item,t,24);item.setSelected(i==m.tab);item.setContentDescription(tabs[i]);
+            click(item,()->open(j));add(nav,item,0,62,1);
         }
         put(footer,nav,-2);put(root,footer,-2);
         }
@@ -317,45 +319,52 @@ class Pages extends StatusPage {
         View anchor=selected;
         if(anchor!=null)viewport.post(()->viewport.scrollTo(0,Math.max(0,anchor.getTop()-viewport.getHeight()/3)));
     }
+    /** The rare settings stay folded until they are asked for. */
+    boolean advanced;
     void preferences(){
         group=null;
         prefGroup("Calls");
-        pref("Phone","Phone app",m.isDialer()?"Iris handles incoming calls":"Set Iris as default",this::phoneSetup);
-        pref("Settings","Phone setup","Calling, compatibility and greetings",m.guide::open);
-        pref("Phone","Call preferences","SIM selection, caller announcements and quiet hours",m.tools::settings);
-        pref("Phone","Speed dial","Hold a keypad digit to call",m.tools::speedDial);
-        pref("Chat","Quick replies","Texts offered when you decline a call",m.tools::quickReplies);
-        pref("Chat","Missed call drafts","Optional reminders and local replies",()->new Replies(m).show());
-        pref("Delete","Blocked numbers","Review and unblock numbers",()->{
-            try{startActivity(getSystemService(TelecomManager.class).createManageBlockedNumbersIntent());}catch(Exception e){toast("Set Iris as the phone app first");}
+        pref("Phone","Phone app",m.isDialer()?"Iris is your phone app":"Make Iris your phone app",this::phoneSetup);
+        pref("Phone","Call settings","SIM, reading out names, quiet hours",m.tools::settings);
+        pref("Chat","Quick replies","Texts for calls you decline",m.tools::quickReplies);
+        pref("Delete","Blocked numbers",null,()->{
+            try{startActivity(getSystemService(TelecomManager.class).createManageBlockedNumbersIntent());}catch(Exception e){toast("Make Iris your phone app first");}
         });
-        prefGroup("Voicemail and greetings");
-        pref("Settings","Voicemail settings","Greetings, timing and recording",m.mail.settings::show);
-        pref("Motion","Personal greetings","Manage voices, schedules and caller rules",m.mail.greetings::show);
-        pref("Voicemail","Device voicemail",m.carrier.summary(),m.carrier::show);
-        pref("Voicemail","Call carrier voicemail","Your network's own mailbox",m::carrierCall);
-        pref("Voicemail","Import audio","Add a recording to the library",m::chooseImport);
-        prefGroup("Contacts");
-        pref("Cards","Caller names",checkSelfPermission(android.Manifest.permission.READ_CONTACTS)==0?"Phone contacts enabled":"Allow access to phone contacts",()->{
-            if(m.directory.permission(android.Manifest.permission.READ_CONTACTS,82))toast("Caller names are enabled");
-        });
-        pref("Cards","Phone accounts","Contacts synced to this phone",()->PhoneContacts.open(m));
-        pref("Cards","Merge duplicates","Review phone contacts with shared numbers",m.directory::duplicates);
-        prefGroup("Appearance");
+        prefGroup("Voicemail");
+        if(Voicemail.device())pref("Voicemail","How long it rings","Iris answers "+VoicemailScreens.automaticState(m).toLowerCase(Locale.ROOT),()->VoicemailScreens.automatic(m));
+        else pref("Motion","Greetings",null,m.mail.greetings::show);
+        pref("Settings","Backup, lock and storage",null,m.mail.settings::storage);
+        prefGroup("Look");
         pref("Theme","Theme",Aurora.themes[ui.index],this::chooseTheme);
-        pref("Motion","Motion intensity",IrisMotion.modes[fx.mode],()->select("Motion intensity",Arrays.asList(IrisMotion.modes),IrisMotion.modes[fx.mode],n->{
+        pref("Motion","Movement",IrisMotion.modes[fx.mode],()->select("Movement",Arrays.asList(IrisMotion.modes),IrisMotion.modes[fx.mode],n->{
             fx.stop();fx.mode=Arrays.asList(IrisMotion.modes).indexOf(n);prefs.edit().putInt("motion",fx.mode).apply();m.render();
             fx.sweep(dock,ui.hue);
         }));
-        pref("Light","Status illumination",r.active,()->tints(r.active));
-        prefGroup("Privacy and storage");
-        pref("Settings","Storage and privacy","Backup, restore, lock and retention",m.mail.settings::storage);
-        pref("Delete","Clear call history","Only calls logged locally by Iris",()->sheet().setMessage("Clear Iris call history? Your messages and system call log stay intact.").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,i)->{
-            prefs.edit().remove("events").putLong("lastEvent",System.currentTimeMillis()).apply();toast("History cleared");
-        }).show());
-        prefGroup("Advanced");
-        pref("Settings","Phone diagnostics","Check compatibility, greeting and audio routes",m.checks::show);
-        if(Voicemail.device())pref("Voicemail","Voicemail session","Status of the PC-started session",()->VoicemailScreens.settings(m));
+        prefGroup("More");
+        pref("Settings",advanced?"Hide advanced settings":"Advanced","Rarely needed",()->{advanced=!advanced;m.render();});
+        if(advanced){
+            prefGroup("Voicemail details");
+            pref("Settings","Voicemail settings","Silence, recording and callers",m.mail.settings::show);
+            if(Voicemail.device())pref("Voicemail","Voicemail status","Checks, restarts and Stop voicemail",()->VoicemailScreens.settings(m));
+            pref("Motion","Schedules","Other greetings for people and times",m.mail.rules::show);
+            pref("Voicemail","Voicemail of this phone",m.carrier.summary(),m.carrier::show);
+            pref("Voicemail","Call carrier voicemail","Your network's own mailbox",m::carrierCall);
+            pref("Voicemail","Import audio","Add a recording to your messages",m::chooseImport);
+            prefGroup("Calls and contacts");
+            pref("Settings","Phone setup","The first steps again",m.guide::open);
+            pref("Phone","Speed dial","Hold a keypad digit to call",m.tools::speedDial);
+            pref("Chat","Missed call drafts","Reminders and prepared texts",()->new Replies(m).show());
+            pref("Cards","Caller names",checkSelfPermission(android.Manifest.permission.READ_CONTACTS)==0?"Uses your phone contacts":"Allow access to phone contacts",()->{
+                if(m.directory.permission(android.Manifest.permission.READ_CONTACTS,82))toast("Caller names are on");
+            });
+            pref("Delete","Clear call list","Only the calls that Iris lists",()->sheet().setMessage("Clear the call list of Iris? Your messages and the phone's own list stay.").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,i)->{
+                prefs.edit().remove("events").putLong("lastEvent",System.currentTimeMillis()).apply();toast("Call list cleared");
+            }).show());
+            prefGroup("Status and tests");
+            pref("Status","Status",r.active,()->open(3));
+            pref("Light","Colour of the status",r.active,()->tints(r.active));
+            pref("Settings","Phone diagnostics","What this phone allows",m.checks::show);
+        }
         group=null;put(m.page,mono("IRIS   /   "+Capabilities.VERSION,12,SUB),56);
     }
     void tints(String s){
@@ -387,16 +396,29 @@ class Pages extends StatusPage {
             public void beforeTextChanged(CharSequence s,int a,int b,int c){}
             public void onTextChanged(CharSequence s,int a,int b,int c){}
         });
-        TextView importPeople=button("Import phone contacts",()->m.importer.open());importPeople.setTag("importer");
-        if(ids().isEmpty()){styleButton(importPeople,ui.hue,true);gap(m.page,8);put(m.page,importPeople,48);}
-        else{
-            LinearLayout bar=box(true);gap(m.page,6);
-            importPeople.setText("Import contacts");lines(importPeople).setMinimumHeight(dp(48));add(bar,importPeople,0,-2,1);
-            TextView update=lines(button("Update names",m.importer::updateNames));update.setMinimumHeight(dp(48));
-            add(bar,update,0,-2,1);put(m.page,bar,-2);
+        if(ids().isEmpty()){
+            TextView importPeople=button("Import phone contacts",()->m.importer.open());importPeople.setTag("importer");
+            styleButton(importPeople,ui.hue,true);gap(m.page,8);put(m.page,importPeople,48);
         }
-        put(m.page,button("Phone accounts",()->PhoneContacts.open(m)),48);
         contactList=box(false);put(m.page,contactList,-2);drawContacts();
+    }
+    /** Everything rare about the page in front. */
+    void more(){
+        if(m.tab==0){if(m.mail.available())m.mail.inbox.menu();return;}
+        if(m.tab==1){
+            m.mail.choose("Contacts",Arrays.asList("Import phone contacts","Update names from the phone","Contacts of phone accounts","Find duplicates"),i->{
+                if(i==0)m.importer.open();
+                if(i==1)m.importer.updateNames();
+                if(i==2)PhoneContacts.open(m);
+                if(i==3)m.directory.duplicates();
+            });
+            return;
+        }
+        m.mail.choose("Calls",Arrays.asList("Search",RecentCalls.missedOnly?"Show all calls":"Show missed calls only","Older calls of this phone"),i->{
+            if(i==0)RecentCalls.find(m);
+            if(i==1){RecentCalls.missedOnly=!RecentCalls.missedOnly;m.render();}
+            if(i==2)m.tools.history();
+        });
     }
     String lastFav;
     void drawContacts(){
@@ -506,23 +528,18 @@ class Pages extends StatusPage {
     }
     void history(){
         if(m.isDialer())MissedNotice.seen(m);
-        put(m.page,button("Android call history",m.tools::history),48);
         renderedLog=prefs.getLong("lastEvent",0);ArrayList<JSONObject> events=new ArrayList<>();
         try{JSONArray a=new JSONArray(prefs.getString("events","[]"));for(int i=0;i<a.length();i++)events.add(a.getJSONObject(i));}catch(Exception ignored){}
         for(InboxItem msg:m.messages)if(msg.local!=null||msg.key.startsWith("v")){
             JSONObject e=new JSONObject();Rules.put(e,"kind","Voicemail");Rules.put(e,"date",msg.date);Rules.put(e,"id",msg.id);Rules.put(e,"sec",msg.duration);Rules.put(e,"key",msg.key);events.add(e);
         }
         events.sort((a,b)->Long.compare(b.optLong("date"),a.optLong("date")));
-        if(!events.isEmpty()){
-            LinearLayout filters=box(true);
-            TextView missed=button(RecentCalls.missedOnly?"Missed only":"All calls",()->{RecentCalls.missedOnly=!RecentCalls.missedOnly;m.render();});
-            add(filters,missed,0,48,1);gap(filters,8);
-            add(filters,button(RecentCalls.search.isEmpty()?"Search":"Search · "+RecentCalls.search,()->RecentCalls.find(m)),0,48,1);
-            put(m.page,filters,48);
-        }
+        // Only a filter that is on is shown. A tap ends it.
+        if(RecentCalls.missedOnly)put(m.page,button("Missed calls only · show all",()->{RecentCalls.missedOnly=false;m.render();}),48);
+        if(!RecentCalls.search.isEmpty())put(m.page,button("Search · "+RecentCalls.search+" · clear",()->{RecentCalls.search="";m.render();}),48);
         if(events.isEmpty()){
-            gap(m.page,56);add(m.page,icon("History",V),78,78,0);put(m.page,center("No recent calls",22,INK,true),54);
-            wrap(m.page,"Calls handled by Iris and received voicemails will appear here.",15,SUB);
+            gap(m.page,56);add(m.page,icon("History",V),78,78,0);put(m.page,center("No calls yet",22,INK,true),54);
+            wrap(m.page,"Your calls and voicemails appear here.",15,SUB);
             if(!m.isDialer()){gap(m.page,20);put(m.page,button("Set up incoming calls",this::phoneSetup),50);}return;
         }
         String day="";
@@ -536,7 +553,7 @@ class Pages extends StatusPage {
             LinearLayout info=box(false);put(info,lines(text(prefs.getString("name"+id,event.optString("caller",id)),17,INK,true)),-2);
             String glyph=kind.equals("Incoming")?"↙  ":kind.equals("Outgoing")?"↗  ":kind.equals("Missed")?"↘  ":"◉  ";
             int color=kind.equals("Missed")?danger():kind.equals("Voicemail")?V:SUB;
-            put(info,text(glyph+kind+(event.optInt("count",1)>1?" ("+event.optInt("count")+")":"")+(event.optInt("sec")>0?"   "+time(event.optInt("sec")):""),13,color,false),23);add(row,info,0,-2,1);
+            put(info,lines(text(glyph+kind+(event.optInt("count",1)>1?" ("+event.optInt("count")+")":"")+(event.optInt("sec")>0?"   "+time(event.optInt("sec")):""),13,color,false)),-2);add(row,info,0,-2,1);
             add(row,mono(android.text.format.DateFormat.format("h:mm a",ms).toString(),12,SUB),-2,40,0);
             if(event.has("key"))click(row,()->{for(InboxItem msg:m.messages)if(event.optString("key").equals(msg.key))m.selected=msg;m.filter=0;m.mail.inbox.search="";open(0);});
             else if(id.matches("[+0-9 ]+")&&id.length()>1){View phone=icon("Phone",V);click(phone,()->m.call(Uri.fromParts("tel",id,null)));add(row,phone,48,48,0);click(row,()->{m.tab=1;detail=id;m.render();});}

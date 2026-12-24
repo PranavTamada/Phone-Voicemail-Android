@@ -4,8 +4,8 @@ import android.view.*;
 import android.widget.*;
 
 final class GlassDock extends LinearLayout {
-    static final int[] ORDER={4,1,2,0,3};
-    static int index(int tab){for(int i=0;i<5;i++)if(ORDER[i]==tab)return i;return -1;}
+    static final int[] ORDER={4,1,2,0};
+    static int index(int tab){for(int i=0;i<ORDER.length;i++)if(ORDER[i]==tab)return i;return -1;}
     final Paint p=new Paint(3);final RectF box=new RectF();final Path contour=new Path();
     final Base b;int to=-1,generation;float from,t=1,drag;
     int width;
@@ -42,7 +42,7 @@ final class GlassDock extends LinearLayout {
     }
     protected void onDraw(Canvas c){
         super.onDraw(c);if(to<0)return;
-        float h=getHeight(),cell=(getWidth()-getPaddingLeft()-getPaddingRight())/5f;
+        float h=getHeight(),cell=(getWidth()-getPaddingLeft()-getPaddingRight())/(float)ORDER.length;
         float stretch=(float)Math.sin(Math.PI*t);
         float x=getPaddingLeft()+cell*(.5f+from+(to-from)*t+drag);
         float w=cell*(.47f+stretch*.15f);

@@ -34,11 +34,8 @@ final class InboxTools {
             else m.wrap(m.page,"Opening private library…",14,m.SUB);
             return;
         }
-        LinearLayout tools=m.box(true);
-        m.add(tools,m.button("Greetings",mail.greetings::show),0,48,1);m.gap(tools,6);
-        m.add(tools,m.button("Schedules",mail.rules::show),0,48,1);m.gap(tools,6);
-        m.add(tools,m.tool("More","Search and manage voicemail",this::menu),48,48,0);
-        m.put(m.page,tools,48);
+        // The Device build shows its greeting in the card above.
+        if(!Voicemail.device())m.put(m.page,m.button("Greetings",mail.greetings::show),48);
         if(!search.isEmpty())m.put(m.page,m.button("Clear search · "+search,()->{search="";m.render();}),48);
         if(mail.held>m.prefs.getInt("heldSeen",0))m.item("Damaged message set aside","Your other messages are safe. Tap for details.",this::damaged);
         if(!mail.warning.isEmpty())m.item("Earlier recordings",mail.warning,mail.settings::legacy);
@@ -54,7 +51,7 @@ final class InboxTools {
             }).show();
     }
     void menu(){
-        mail.choose("Local voicemail",Arrays.asList("Search by name, number, date or label","Select messages","Recycle bin","Storage and privacy","What will they hear?","Import an Iris reply"),i->{
+        mail.choose("Messages",Arrays.asList("Search","Select messages","Recycle bin","Backup, lock and storage","What will they hear?","Import a message saved by Iris"),i->{
             if(i==0)m.field("Search",search,"Try a caller, a label or a date like YYYY-MM-DD.",80,v->{search=v;m.filter=0;m.render();});
             if(i==1)select();
             if(i==2)bin();
