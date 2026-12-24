@@ -2166,6 +2166,33 @@ public class IrisViews {
             assertEquals(20,m.prefs.getInt("autoAnswerDelay",0));
         }
     }
+    /** What a friend sees first. It must not say that voicemail is impossible or ask for Developer options to be off. */
+    @Test public void firstStepsOfTheDeviceBuildAreShortAndLeadToVoicemail()throws Exception{
+        phone();
+        android.content.Intent launch=new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER);
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class,launch).setup()){
+            Main m=host.get();flush();
+            m.mail.lock.open=true;m.mail.ready=true;m.mail.failed=false;
+            m.prefs.edit().putInt(PhoneSetup.KEY,0).commit();m.guide.open();
+            AlertDialog d=ShadowAlertDialog.getLatestAlertDialog();
+            for(int i=1;i<=4;i++){
+                View page=d.getWindow().getDecorView();
+                assertNotNull("step "+i,find(page,"IRIS    /    "+i+" OF 4"));
+                for(String wrong:new String[]{"Developer Options off","No supported","restricts"})assertFalse(wrong,words(page).contains(wrong));
+                if(i<4)d.getButton(-1).performClick();
+            }
+            assertNotNull(find(d.getWindow().getDecorView(),"Calls are ready"));
+            click(d.getWindow().getDecorView(),"Set up voicemail");flush();
+            assertFalse(m.guide.showing());assertEquals(0,m.tab);
+            assertTrue(m.prefs.getBoolean("autoAnswer",false));
+        }
+    }
+    private static String words(View root){
+        if(root instanceof TextView)return ((TextView)root).getText()+"\n";
+        StringBuilder all=new StringBuilder();
+        if(root instanceof ViewGroup)for(int i=0;i<((ViewGroup)root).getChildCount();i++)all.append(words(((ViewGroup)root).getChildAt(i)));
+        return all.toString();
+    }
     /** Outside the chosen times nothing is armed and the phone simply rings. */
     @Test public void outsideTheChosenTimesItRings()throws Exception{
         for(app.iris.domain.AnswerTimes never:new app.iris.domain.AnswerTimes[]{

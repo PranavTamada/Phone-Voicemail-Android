@@ -41,4 +41,4 @@ Compared on 23 December 2026 against [Google's Phone app help](https://support.g
 | Direct My Call | Needs live transcription of the call. |
 | Scam Detection | Analyses conversations. |
 | Live translation | Needs call audio in both directions and a translation service. |
-| Spam database and business lookup | Google's own data and an Internet connection. Iris has no Internet permission. |
+| Spam database and business lookup | Google's own data and an Internet connection. Iris sends nothing to the Internet. |

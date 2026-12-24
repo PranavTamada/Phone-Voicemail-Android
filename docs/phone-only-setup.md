@@ -1,5 +1,7 @@
 # Phone-only feasibility · Iris 0.31
 
+> Written for 0.31 and kept as research. Since 0.37 Iris Device can be set up on the phone alone, through Wireless debugging. See [set up Iris on your phone](friend-setup.md). The findings about ordinary Iris still hold.
+
 **A friend can install ordinary Iris and complete all its supported setup on the phone. Personalized local voicemail on carrier SIM calls still cannot run independently in Iris.** This applies to the reference realme RMX3750 (Android 15 / API 35, MT6833, India). No supported setup that adds private SIM media to the ordinary APK was identified for other reviewed manufacturers either.
 
 This assessment revisits the specific change in requirements on 22 December 2026. The user now accepts temporary Wireless debugging, a one-time local pairing and explicit reauthorization after reboot. Android security controls, financial-app protections and the exclusion of privileged helpers stay in force. See the earlier [platform review](android-api-compatibility.md) for SDK 35–37 and [project comparison](project-comparison.md) for the wider audio analysis.
@@ -25,6 +27,6 @@ This assessment revisits the specific change in requirements on 22 December 2026
 
 * Share the ordinary **Iris.apk** only through a trusted channel. Keep protections enabled. The ordinary app supports Android 10+. Follow the [on-phone instructions](device-compatibility.md). No laptop, cable, companion, pairing, command, account or developer setting is required for its supported features.
 * The welcome, optional phone role, ordinary permission review, compatibility, personalized greeting and summary are visible. No extra configuration can unlock SIM audio under the reviewed contracts, so the guide skips that optional step. The user can inspect authorization requirements on demand.
-* From Status → Settings → Phone diagnostics, check capability, check the default greeting, explicitly preview it, inspect routes and examine the current provider, last failure and release result. Keep debugging off. A successful check cannot prove call delivery.
+* From Settings → Advanced → Phone diagnostics, check capability, check the default greeting, explicitly preview it, inspect routes and examine the current provider, last failure and release result. Keep debugging off. A successful check cannot prove call delivery.
 * **Iris Device** remains isolated on Android 14+. Its legacy experiment still requires fresh external preparation and consent for each trial. It is excluded from the supported phone-only workflow. An unplugged 5.1 test and 0.28 probes were historical user reports. No physical test was run on 0.31.
 * There is no persistent authorization to renew after reboot in ordinary Iris. Committed greetings, assignments, contacts and the library normally remain in the same app sandbox. See [recovery](reboot-recovery.md) for role, permission and route checks after a change.

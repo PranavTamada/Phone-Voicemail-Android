@@ -12,7 +12,7 @@
 P=app.iris.device
 D=${IRIS_DIR:-/data/local/tmp/iris}
 # Seconds before each restart. The last one repeats.
-DELAYS=${IRIS_DELAYS:-"1 3 5 10 20 30 60 120 300 600"}
+DELAYS=${IRIS_DELAYS:-"1 2 3 5 8 12 16 20 60 120 300 600"}
 # A session that lasted this long was healthy, so the next stop starts from the first delay again.
 STEADY=${IRIS_STEADY:-60}
 PAUSE=${IRIS_PAUSE:-3}

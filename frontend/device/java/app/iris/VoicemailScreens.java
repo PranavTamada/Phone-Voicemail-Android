@@ -92,6 +92,8 @@ final class VoicemailScreens {
         if(need!=null)return "Not working yet. "+need.text;
         return AnswerPlan.now(m.prefs)?"On. Iris answers when you don't.":"On. Waiting for the times you chose.";
     }
+    /** From the first steps: the same as turning the switch on. */
+    static void setUp(Main m){m.open(0);turn(m,true);}
     private static void turn(Main m,boolean on){
         AnswerPlan.turn(m.prefs,on);
         Need need=on?need(m):null;

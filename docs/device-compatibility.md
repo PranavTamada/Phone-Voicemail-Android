@@ -24,7 +24,7 @@ Without a qualifying provider the app cannot use a SIM call for local voicemail.
 
 ## Phone diagnostics
 
-Open **Status → Settings → Phone diagnostics** while idle and unlocked. This secure, scrollable screen requires no command, separate app or setup code. It can be opened without a default phone role. None of these operations starts a SIM call or recording.
+Open **Settings → Advanced → Phone diagnostics** while idle and unlocked. This secure, scrollable screen requires no command, separate app or setup code. It can be opened without a default phone role. None of these operations starts a SIM call or recording.
 
 | Action | Expected result |
 | --- | --- |
@@ -44,7 +44,7 @@ If the phone changes, see [recovery](reboot-recovery.md). Keep debugging off on 
 1. Back up the existing library. Install the matching package in place. Keep both app data and the signing identity. The ordinary and Device sandboxes are separate.
 2. Open **Voicemail → Greeting → Record a greeting**. Record outside calls or import local audio. Choose **Play greeting** on a saved clip, check Output, then tap Play. Verify pause, resume and seek. If Android does not select the requested route, choose the output in Android media controls and retry.
 3. Choose **Export greeting as WAV** for a separate, unencrypted local copy. Use **Set as default** on a recording safe for strangers. For personal messages open **Assign or schedule**. The initial order is temporary override, scheduled contact, contact, group, schedule or calendar, then default greeting. Check **What will they hear?** with the intended contact, SIM and time. Confirm the recording notice and consent before enabling replies.
-4. In **Status → Settings → Voicemail controls**, check reply policy, storage and privacy, notifications and device compatibility. Advanced audio diagnostics rechecks role, device routes, minimum input/output bytes, free heap, disk and permissions. Its copied text excludes caller data and media device names. The status describes a snapshot and must be checked again after reboot or hardware changes.
+4. In **Settings → Advanced → Voicemail settings**, check reply policy, storage and privacy, notifications and device compatibility. Advanced audio diagnostics rechecks role, device routes, minimum input/output bytes, free heap, disk and permissions. Its copied text excludes caller data and media device names. The status describes a snapshot and must be checked again after reboot or hardware changes.
 5. On an ordinary installation, use normal Answer or Decline. Unanswered carrier handling stays unchanged. For the supervised Device build follow the [Windows guide](iris-5.2.md). Do not proceed from a completed no-call check directly to a call.
 
 ## Resources and interruptions

@@ -17,6 +17,11 @@ final class PhoneSetup {
     static final int PERMISSIONS=96;
     private static final String[] TITLES={"Welcome to Iris","Set as default phone","Call permissions",
         "Device compatibility","Personalized greeting","","Your setup summary"};
+    /** The Device build has four short steps. Its Voicemail page guides through the rest. */
+    private static final boolean SHORT=Voicemail.device();
+    private static int next(int step){return SHORT && step==2?6:Setup.next(step);}
+    private static int back(int step){return SHORT && step==6?2:Setup.back(step);}
+    private static int number(int step){return SHORT && step==6?4:Setup.number(step);}
     private final Main m;
     private AlertDialog dialog;
     private LinearLayout body;
@@ -43,7 +48,7 @@ final class PhoneSetup {
             if(!Intent.ACTION_MAIN.equals(intent.getAction()) || !intent.hasCategory(Intent.CATEGORY_LAUNCHER))return;
             int saved=Setup.resume(m.prefs.getInt(KEY,0));
             if(saved<0 || saved>=TITLES.length)return;
-            step=saved;active=true;
+            step=SHORT && saved>2?6:saved;active=true;
         }
         if(showing())render();else show();
     }
@@ -66,9 +71,9 @@ final class PhoneSetup {
             .setNeutralButton("Back",null).create();
         dialog.setOnCancelListener(d->finish());
         dialog.show();
-        dialog.getButton(-1).setOnClickListener(v->{if(step==6)finish();else{step=Setup.next(step);render();}});
+        dialog.getButton(-1).setOnClickListener(v->{if(step==6)finish();else{step=next(step);render();}});
         dialog.getButton(-2).setOnClickListener(v->finish());
-        dialog.getButton(-3).setOnClickListener(v->{if(step>0){step=Setup.back(step);render();}});
+        dialog.getButton(-3).setOnClickListener(v->{if(step>0){step=back(step);render();}});
         render();
     }
     private void finish(){
@@ -93,19 +98,24 @@ final class PhoneSetup {
         dialog.getButton(-1).setText(step==6?"Done":"Next");
         dialog.getButton(-3).setVisibility(step>0?View.VISIBLE:View.GONE);
         dialog.getButton(-2).setVisibility(step==6?View.GONE:View.VISIBLE);
-        m.gap(body,14);m.put(body,m.mono("IRIS    /    "+Setup.number(step)+" OF 6",12,m.V),24);
+        m.gap(body,14);m.put(body,m.mono("IRIS    /    "+number(step)+" OF "+number(6),12,m.V),24);
         ProgressBar progress=new ProgressBar(m,null,android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(6);progress.setProgress(Setup.number(step));
+        progress.setMax(number(6));progress.setProgress(number(step));
         progress.setProgressTintList(android.content.res.ColorStateList.valueOf(m.V));
         m.put(body,progress,12);m.gap(body,12);
-        TextView title=m.text(TITLES[step],23,m.INK,true);title.setSingleLine(false);
+        TextView title=m.text(SHORT && step==6?"Calls are ready":TITLES[step],23,m.INK,true);title.setSingleLine(false);
         title.setAccessibilityHeading(true);m.put(body,title,-2);
         switch(step){
             case 0:
+                if(SHORT){
+                    note("First Iris becomes your phone app. That takes a minute and works without anything else.");
+                    note("Voicemail comes after that. You can also leave it for later.");
+                    break;
+                }
                 note("Keep personal greetings, schedules and your encrypted inbox on this phone. You can record and listen offline without making Iris your phone app.");
                 note("Android restricts sending greetings and recording callers on SIM calls. Iris will check this phone without placing a call.");
                 note("No computer, pairing or debugging is needed for calling or your library. Leave Developer Options off.");
-                note("Skip any step. Return through Settings → Phone setup.");
+                note("Skip any step. Return through Settings → Advanced → Phone setup.");
                 break;
             case 1:
                 if(m.isDialer())note("Iris already handles your calls.");
@@ -129,7 +139,14 @@ final class PhoneSetup {
                 note(Voicemail.device()?"Contacts and calendar access are optional.":
                     "Microphone access is requested when you choose to record a greeting. Contacts and calendar access are optional.");
                 break;
-            case 3:case 6:check(request);break;
+            case 3:check(request);break;
+            case 6:
+                if(!SHORT){check(request);break;}
+                note(m.isDialer()?"Drag the circle up to answer a call and down to decline.":"Iris is not your phone app yet. Go back to choose it.");
+                note("Voicemail takes about seven more minutes. It needs a greeting, Wi-Fi or a hotspot, and Android's Developer options. "+
+                    "Some banking apps refuse to open while those are on. Iris explains every step.");
+                action("Set up voicemail",()->{finish();VoicemailScreens.setUp(m);});
+                break;
             case 4:greetings();break;
         }
         m.gap(body,10);m.fx.appear(title,0,8);
@@ -159,8 +176,6 @@ final class PhoneSetup {
         }
         action("Phone diagnostics",m.checks::show);
         if(step==6)note(VoicemailScreens.setupNote()+" Your carrier’s handling of unanswered calls stays unchanged.");
-        if(step==6 && Voicemail.device() && m.mail.ready && !m.mail.data.greetings.containsKey(m.mail.data.fallback))
-            note("No default greeting yet. Voicemail cannot answer until you choose one.");
     }
     private boolean library(){
         if(m.mail.ready)return true;

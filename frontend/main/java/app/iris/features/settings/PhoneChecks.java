@@ -123,7 +123,11 @@ final class PhoneChecks {
         b.show();
     }
     static void requirements(Main m){
-        String advice="Ordinary calls and the offline library need no debugging or pairing. The phone role controls calls. "+
+        String device="Calls and your library need no debugging. Voicemail uses Android's Developer options on this phone. "+
+            "Voicemail → Answer for me goes through the steps.\n\n"+
+            "USB debugging has to stay on. Some financial apps refuse to open while it is on. Iris does not check your banking apps.\n\n"+
+            "After a restart of the phone, voicemail needs Wi-Fi and one tap. To remove the access, stop voicemail and turn off Developer options.";
+        String advice=Voicemail.device()?device:"Ordinary calls and the offline library need no debugging or pairing. The phone role controls calls. "+
             "Microphone permission lets you record your own greeting outside calls.\n\n"+
             "Android protects sending a greeting into a SIM call and capturing only the caller. "+
             "Wireless pairing does not grant these capabilities to Iris.\n\n"+
@@ -131,8 +135,6 @@ final class PhoneChecks {
             "Iris never changes these settings or checks your banking apps.\n\n"+
             "Your library and preferences normally survive reboot. To revoke ordinary access, use Android’s default apps and app permissions. "+
             "Recheck here after a restart or permission change.";
-        if(Voicemail.device())advice+="\n\nThe separate computer-prepared test requires developer access. "+
-            "Use Cancel test session to stop setup. It expires and cannot resume after a reboot. Confirm cleanup before any new test.";
         m.sheet().setTitle("Authorization requirements").setMessage(advice).setPositiveButton("Done",null).show();
     }
 }

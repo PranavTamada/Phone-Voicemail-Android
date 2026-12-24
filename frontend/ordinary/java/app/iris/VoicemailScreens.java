@@ -14,5 +14,6 @@ final class VoicemailScreens {
     static void automatic(Main m){}
     static String automaticState(Main m){return "";}
     static String[] permissions(Main m){return new String[0];}
+    static void setUp(Main m){m.open(0);}
     static String setupNote(){return "Iris never answers automatically.";}
 }

@@ -9,7 +9,7 @@ UsbTrial owns one volatile SessionPermit in the instrumented process. Each answe
 | APPROVAL | Check the PC code and the owner's tap on an idle phone within three minutes. |
 | CHECKING | Probe each named permission separately and verify release. |
 | READY | Serve any number of calls. Hold no permission between them. Losing the phone role, phone access, the Android connection or a verified release ends the session. |
-| ENDED | Stop from the PC or phone, or a failure. A restart or process death also ends it. Only the PC can start another. |
+| ENDED | Stop from the PC or phone, or a failure. A restart or process death also ends it. The watcher, a tap in Iris or the PC can start another. |
 
 | Call permit | Guard and next state |
 | --- | --- |

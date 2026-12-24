@@ -190,7 +190,7 @@ final class Capabilities {
         else if(!voiceKnown)status="Cellular calling could not be verified.";
         else status=dialer?"Iris is your phone app.":roleOffered?"Choose Iris as your phone app to handle calls.":"Phone app selection is unavailable.";
         String access=provider==Providers.Kind.TRIAL?
-            "SIM voicemail needs a computer-prepared test. "+(session?"A current trial still needs call and route checks.":"No call trial is active."):
+            "SIM voicemail uses Android's developer access. "+(session?"A current trial still needs call and route checks.":"No call trial is active."):
             Providers.restriction(true);
         return status+"\n\n"+access+"\n\nDefault greeting · "+defaultStatus+
             "\nCall alerts · "+(notifications?"Allowed":"Off")+

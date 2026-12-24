@@ -1,6 +1,6 @@
 package app.iris.domain;
 
-/** Stable saved page numbers from 0.30. Neither build offers a phone pairing flow. */
+/** Stable saved page numbers from 0.30. Iris Device skips pages 3 and 4. See PhoneSetup. */
 public final class Setup {
     public static final int DONE=7;
     public static int resume(int saved){

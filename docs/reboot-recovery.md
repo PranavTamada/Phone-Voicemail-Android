@@ -1,8 +1,8 @@
 # Reboot and recovery · Iris 0.31
 
-Iris Device 0.35 adds one exception to this page: after a process death without a reboot, the watcher restarts a session the owner approved. A reboot still ends it for good. See [decisions](decisions.md).
+Iris Device has two exceptions to this page. After a process death without a reboot, the watchers restart a session the owner approved. After a reboot one tap starts it again while the phone has Wi-Fi, see [set up Iris](friend-setup.md). Its Wireless debugging pairing belongs to Iris Device only.
 
-Use **Status → Settings → Phone diagnostics → Check compatibility** after a change. Preview the default greeting and check the outputs you intend to use. Ordinary Iris has no developer identity, pairing or privilege to restore. Its startup does not depend on a network. The guide can be reopened from Settings. It will not run again automatically after completion or Skip.
+Use **Settings → Advanced → Phone diagnostics → Check compatibility** after a change. Preview the default greeting and check the outputs you intend to use. Ordinary Iris has no developer identity, pairing or privilege to restore. Its startup does not depend on a network. The guide can be reopened from Settings. It will not run again automatically after completion or Skip.
 
 ## Expected behavior and owner actions
 
@@ -25,6 +25,6 @@ Use **Status → Settings → Phone diagnostics → Check compatibility** after 
 
 The owner can change default apps or revoke ordinary runtime permissions through Android. During a supervised Device setup, **Cancel test session** ends the attempt. During active voicemail, use **Stop voicemail** or **Take over** and wait for verified release. A completed no-call preflight ends on its own. Check the last cleanup result and treat any missing terminal evidence as unverified.
 
-Iris never creates wireless pairing trust. If a phone has a separate development pairing, Android manages it through [paired devices and authorization revocation](https://developer.android.com/tools/adb#wireless). Forgetting a selected client and revoking all existing debugging trust have different scope. Neither action is part of ordinary Iris setup.
+Ordinary Iris never creates wireless pairing trust. If a phone has a separate development pairing, Android manages it through [paired devices and authorization revocation](https://developer.android.com/tools/adb#wireless). Forgetting a selected client and revoking all existing debugging trust have different scope. Neither action is part of ordinary Iris setup.
 
 The [automated report](verification.md) covers simulated process loss, role and route changes, expiry, release failures and reopening storage. The [hardware checklist](physical-checklist.md) covers OS and firmware behavior that cannot be certified by those tests.
