@@ -146,9 +146,18 @@ public final class UsbTrial extends Instrumentation {
             public void ping(){askLender();}
         },now());
         if(checked){
+            tellWatcher();
             SessionNotice.on(app);
             SessionLog.add(app,resumed?"Voicemail ready again after a restart":"Voicemail ready · approved by you");
         }
+    }
+    /**
+     * "am instrument" prints this into the watcher's result file at once. If the phone then closes Iris, the watcher
+     * knows that voicemail had worked and does not wait as long as after a failed start.
+     */
+    private void tellWatcher(){
+        Bundle on=new Bundle();on.putString(REPORT_KEY_STREAMRESULT,"ready=yes\n");
+        try{sendStatus(0,on);}catch(RuntimeException gone){/* Only the next wait is longer. */}
     }
     /**
      * Gives back a permission we do not hold. That changes nothing, and Android passes it through the

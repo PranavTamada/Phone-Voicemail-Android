@@ -1233,6 +1233,27 @@ public class IrisViews {
             assertThrows(IllegalStateException.class,real::getServiceInfo);
         }finally{UsbTrial.live=null;}
     }
+    /** iris-watch.sh looks for this line to tell a closed voicemail from one that cannot start. */
+    @Test @Config(shadows=RealUiAutomation.class) public void theWatcherHearsThatVoicemailIsOn()throws Exception{
+        Application app=phone();
+        try{
+            UsbTrial test=unverified(app,new SystemService(app));
+            StringBuilder printed=new StringBuilder();
+            Class<?> type=Class.forName("android.app.IInstrumentationWatcher");
+            ReflectionHelpers.setField(Instrumentation.class,test,"mWatcher",
+                java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{type},(proxy,method,args)->{
+                    if("instrumentationStatus".equals(method.getName()))
+                        printed.append(((android.os.Bundle)args[2]).getString(Instrumentation.REPORT_KEY_STREAMRESULT));
+                    return null;
+                }));
+            assertTrue(test.session.approve(UsbTrial.now()));
+            UsbTrial.live=test;
+            assertEquals("",printed.toString());
+            ReflectionHelpers.callInstanceMethod(test,"verify");
+            assertEquals(SessionPermit.Stage.READY,test.session.stage);
+            assertEquals("ready=yes\n",printed.toString());
+        }finally{UsbTrial.live=null;}
+    }
     private static UsbTrial unverified(Application app,SystemService service){
         Shadows.shadowOf(app).grantPermissions(-1,android.os.Process.SHELL_UID,DeviceChecks.TX,DeviceChecks.RX);
         UsbTrial test=new UsbTrial();

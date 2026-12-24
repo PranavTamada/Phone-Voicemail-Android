@@ -15,6 +15,10 @@ D=${IRIS_DIR:-/data/local/tmp/iris}
 DELAYS=${IRIS_DELAYS:-"1 2 3 5 8 12 16 20 60 120 300 600"}
 # A session that lasted this long was healthy, so the next stop starts from the first delay again.
 STEADY=${IRIS_STEADY:-60}
+# A voicemail that worked and was closed soon after waits for this delay at most, about 20 seconds. Without one
+# good minute in this many starts it counts as a restart loop and slows down like any other failure.
+CLOSED=7
+STREAK=${IRIS_STREAK:-30}
 PAUSE=${IRIS_PAUSE:-3}
 # How often each watcher looks after the other one.
 BEAT=${IRIS_BEAT:-20}
@@ -153,9 +157,12 @@ while :; do
         # Stop, a refused start or an approval that never came. All of them are final.
         grep -q 'keep=no' result 2>/dev/null && finish
         failures=0
-        [ -s fails ] && read -r failures < fails
-        [ $(($(date +%s) - $(cat began))) -ge $STEADY ] && failures=0
-        echo $((failures + 1)) > fails
+        streak=0
+        [ -s fails ] && read -r failures streak < fails
+        [ $(($(date +%s) - $(cat began))) -ge $STEADY ] && failures=0 && streak=0
+        # UsbTrial prints this once voicemail is on. The phone closed it then, and starting works.
+        [ $failures -gt $CLOSED ] && [ ${streak:-0} -lt $STREAK ] && grep -q 'ready=yes' result 2>/dev/null && failures=$CLOSED
+        echo $((failures + 1)) $((${streak:-0} + 1)) > fails
         # Asking at once also tells the app that voicemail is off, during a call too. An app that is still
         # recording answers "wait" and changes nothing.
         case $(ask WATCH) in

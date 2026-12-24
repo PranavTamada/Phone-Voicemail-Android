@@ -204,8 +204,18 @@ check 'grep -q "^settings put global adb_wifi_enabled 0" "$W/log" && [ ! -f "$W/
 check '[ $starts = 2 ] && [ "$(grep -c "restart yes" "$W/log")" = 2 ]' 'the tap in Iris is the approval'
 check '[ "$(grep -c "show yes" "$W/log")" = 1 ] && grep "^start" "$W/log" | head -1 | grep -q "show yes"' 'Iris opens again once, not after every restart'
 }
+group16() {
+killed='20 ready=yes'; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do killed="$killed|20 ready=yes"; done
+IRIS_BEAT=300 scene "$killed|1 keep=no" 2810 0
+check '[ $starts = 14 ] && [ $(gap 9 20) -le 30 ] && [ $(gap 13 20) -le 30 ]' 'a phone that keeps closing a working voicemail gets it back within a minute every time'
+IRIS_BEAT=300 scene "$killed|1 failed|20 ready=yes|1 keep=no" 2810 0
+check '[ $(gap 14 1) -le 70 ] && [ $(gap 15 20) -le 30 ]' 'one failed start in between does not mean a long wait'
+killed="$killed|$killed"
+IRIS_STREAK=15 IRIS_BEAT=300 scene "$killed|1 keep=no" 2810 0
+check '[ $starts = 27 ] && [ $(gap 15 20) -le 30 ] && [ $(gap 16 20) -ge 60 ] && [ $(gap 25 20) -ge 600 ]' 'but too many in a row without one good minute slow it down'
+}
 # Every group has its own fake phone, so they can run side by side.
-last=15
+last=16
 n=0
 while [ $n -lt $last ]; do
     n=$((n + 1))

@@ -74,6 +74,7 @@ PC tests with stand-ins for Android and the phone's shell. Not tried on a phone.
 | No proof that the phone is idle | No restart |
 | Stop on the phone or the PC, also between restarts | Token cleared, watcher ends |
 | Many failures in a row | The watchers keep trying, at most every ten minutes. Off for a minute is said once |
+| Many kills in a row while voicemail works | Back within a minute each time. Slower only after thirty without one good minute |
 | Hang up, decline and cancel, 12 rounds | Session stays ready |
 
 ## 0.37 calls survive everything else
