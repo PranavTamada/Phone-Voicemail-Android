@@ -149,9 +149,7 @@ final class Voicemail extends MailControl {
             note(TrialReport.Step.RINGING);
             arm(c);
             main.post(()->preview(c));
-        }else if(calls.getSharedPreferences("iris",0).getBoolean("voicemailSessionUsed",false)){
-            SessionNotice.down(calls);
-        }
+        }else if(KeepOn.wanted(calls))OffWatch.look(calls);
     }
     private void preview(Call c){
         if(!ready() || c!=fresh || pending!=null || resolving || preview!=null || Calls.current!=c ||
@@ -345,7 +343,9 @@ final class Voicemail extends MailControl {
         }
         note(TrialReport.Step.ANSWERING_FOR_VOICEMAIL);
         active=working=flow;fresh=null;clearRequest("");
+        CallRescue.answering(calls);
         if(!calls.answerForMail(call)){
+            CallRescue.finished(calls);
             permit.end("Call could not be answered");
             active=working=null;render();phone.toast("Call is no longer available");return;
         }
@@ -353,6 +353,7 @@ final class Voicemail extends MailControl {
     }
     void complete(ActiveMail flow){
         if(working==flow)working=null;
+        CallRescue.finished(calls);
         if(active==flow){active=null;render();}
     }
 }

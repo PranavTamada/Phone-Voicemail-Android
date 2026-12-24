@@ -12,6 +12,18 @@ final class KeepOn {
         SharedPreferences p=store(c);
         return new ResumeToken(p.getString("digest",""),p.getInt("boot",0),p.getLong("approved",Long.MAX_VALUE));
     }
+    /** When voicemail last went off, in time since boot, or MAX_VALUE while it is on. */
+    static long offSince(Context c){
+        SharedPreferences p=store(c);
+        long at=p.getLong("off",0);
+        return at<=0 || at>SystemClock.elapsedRealtime()?Long.MAX_VALUE:at;
+    }
+    static String why(Context c){return store(c).getString("why","");}
+    static void off(Context c,long at,String why){
+        SharedPreferences.Editor edit=store(c).edit();
+        if(at==0)edit.remove("off").remove("why");else edit.putLong("off",at).putString("why",why);
+        edit.commit();
+    }
     static void approve(Context c,String token){
         ResumeToken fresh=ResumeToken.approve(token,boot(c),SystemClock.elapsedRealtime());
         if(fresh==null){stop(c);return;}

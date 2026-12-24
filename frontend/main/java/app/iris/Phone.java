@@ -58,7 +58,7 @@ public class Phone extends Base implements CallScreen {
     public void onCreate(Bundle b){
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        Calls.screen=this;refresh();if(b==null)handleAction(getIntent());
+        Faults.install(this);Calls.screen=this;refresh();if(b==null)handleAction(getIntent());
     }
     protected void onNewIntent(Intent i){
         super.onNewIntent(i);if(digitsDialog!=null)digitsDialog.dismiss();setIntent(i);
@@ -67,11 +67,20 @@ public class Phone extends Base implements CallScreen {
     public void onWindowFocusChanged(boolean hasFocus){
         super.onWindowFocusChanged(hasFocus);focused=hasFocus;
             }
+    boolean resumed;
+    public void onResume(){super.onResume();resumed=true;rescue.visible(true);}
     public void onPause(){
-        focused=false;
+        focused=false;resumed=false;rescue.visible(false);
         super.onPause();
     }
     void handleAction(Intent i){
+        if(CallRescue.TAKE.equals(i.getAction()) || CallRescue.END.equals(i.getAction())){
+            boolean take=CallRescue.TAKE.equals(i.getAction());
+            i.setAction(null);
+            if(!CallRescue.orphaned(this))return;
+            if(take)CallRescue.take(this);else CallRescue.end(this);
+            return;
+        }
         if(shown==null||shown!=Calls.current||i.getData()==null||!Calls.session.equals(i.getData().getSchemeSpecificPart()))return;
         String verb=i.getAction();
         i.setAction(null);i.setData(null);
@@ -79,10 +88,10 @@ public class Phone extends Base implements CallScreen {
             if("answer".equals(verb))answer(true);
             if("decline".equals(verb))answer(false);
         }else if("end".equals(verb)){
-            if(Calls.service.mail.owns(shown))Calls.service.mail.cancel();else shown.disconnect();
+            if(Calls.service.voicemailOwns(shown))Calls.service.mail.cancel();else shown.disconnect();
         }
     }
-    public void onDestroy(){closeOutputs();closeRing();closeSims();if(Calls.screen==this)Calls.screen=null;timer.removeCallbacksAndMessages(null);super.onDestroy();}
+    public void onDestroy(){rescue.close();closeOutputs();closeRing();closeSims();if(Calls.screen==this)Calls.screen=null;timer.removeCallbacksAndMessages(null);super.onDestroy();}
     TextView lastTitle;boolean wasRing,previousMute;
     private void closeRing(){if(ringSheet!=null)ringSheet.dismiss();ringSheet=null;}
     private boolean ringing(Call target){
@@ -157,9 +166,22 @@ public class Phone extends Base implements CallScreen {
         if(lastTitle!=null)lastTitle.setText(value);
         if(currentCard!=null)currentCard.setInitials(monogram(value));
     }
+    private final RescueCall rescue=new RescueCall(this);
     public void refresh(){
         Call c=Calls.current;
-        if(c==null || Calls.service==null){closeSims();closeRing();finish();return;}
+        if(c==null || Calls.service==null){
+            closeSims();closeRing();
+            // Android recreates this screen after a kill. The call may still be there without its Telecom link.
+            if(Calls.service==null && CallRescue.orphaned(this)){rescue.follow();return;}
+            finish();return;
+        }
+        rescue.close();
+        try{draw(c);}
+        catch(RuntimeException | LinkageError | OutOfMemoryError fault){
+            Faults.note("call screen",fault);last=-1;rescue.plain(c);
+        }
+    }
+    private void draw(Call c){
         updateSims(c);
         MailControl flow=Calls.service.mail;
         String layout=layoutKey(c)+"|"+flow.revision,callerId=lookup(Calls.number(c));

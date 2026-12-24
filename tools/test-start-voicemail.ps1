@@ -70,7 +70,7 @@ function Check([bool]$Ok, [string]$What) {
 try {
     $out = Run start $null '2800', '2801', '2802', '2803'
     Check ($exit -eq 0 -and $out -match 'You can unplug now') 'a normal start ends ready'
-    Check ($asked -match 'nohup \$\(command -v setsid\) sh /data/local/tmp/iris-watch\.sh \d{6} [0-9a-f]{32}\) </dev/null >/dev/null 2>&1 &') 'starts one detached watcher with a code and a token'
+    Check ($asked -match 'nohup \$\(command -v setsid\) sh /data/local/tmp/iris-watch\.sh start \d{6} [0-9a-f]{32}\) </dev/null >/dev/null 2>&1 &') 'starts one detached watcher with a code and a token'
     $first = [regex]::Match($asked, '[0-9a-f]{32}').Value
     Check ($asked.IndexOf('pkill') -gt 0 -and $asked.IndexOf('pkill') -lt $asked.IndexOf(' push ') -and $asked.IndexOf(' push ') -lt $asked.IndexOf('nohup')) 'replaces an older watcher first'
     Check (-not $out.Contains($first)) 'never shows the token'
@@ -86,7 +86,7 @@ try {
     Check ($exit -eq 0 -and $asked -match 'pkill[\s\S]*nohup' -and [regex]::Match($asked, '[0-9a-f]{32}').Value -ne $first) 'a new start replaces a waiting restart, with a new token'
     $out = Run start @{ installed = '0' } '2800'
     Check ($exit -eq 1 -and $asked -notmatch 'nohup|am instrument') 'needs the app'
-    $out = Run start @{ version = '37' } '2800', '2801', '2803'
+    $out = Run start @{ version = '38' } '2800', '2801', '2803'
     Check ($exit -eq 0 -and $asked -match 'nohup') 'starts the newest build too'
     foreach ($code in '32', '34', '35', '360') {
         $out = Run start @{ version = $code } '2800'

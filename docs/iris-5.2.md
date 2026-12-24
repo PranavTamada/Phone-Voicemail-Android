@@ -28,4 +28,4 @@ No emergency, conference, internet, hidden or blocked callers. No loudspeaker or
 
 ## What the PC can ask
 
-A receiver guarded by Android's DUMP permission returns fixed status codes to the PC script and the watcher. It accepts stop, which is ignored during a call, and the watcher's notice that it gave up. It cannot start anything.
+A receiver guarded by Android's DUMP permission returns fixed status codes to the PC script and the watcher. It accepts stop, which is ignored during a call, and one question from the watchers: may voicemail restart now? The answer can also be that a call lost its screen, and then the watcher opens Iris. The receiver cannot start a session.

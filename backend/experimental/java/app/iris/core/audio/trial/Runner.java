@@ -24,6 +24,8 @@ final class Runner {
         /** Another call is waiting. Keep what was verified, then end this one. */
         default boolean secondCall(Object owner){return false;}
         boolean consent();
+        /** The owner took the call. What the caller said so far belongs to that conversation, not to the inbox. */
+        default boolean discard(){return false;}
         // Positive confirmation from the original Telecom owner. Never infer this from read errors.
         boolean cleanRemoteEnd(Object owner);
     }
@@ -35,6 +37,10 @@ final class Runner {
     private final Object owner;
     private volatile boolean stopped;
     volatile boolean saveRequested,heard,limited,incomplete;
+    /** Voicemail was cut off and only the part received until then was saved. */
+    volatile boolean cut;
+    private Catalog.Message message;
+    byte[] note(int rate)throws java.io.IOException{return Vault.note(message,rate);}
     /** The message is complete, but the process that lent the permission died before it could be given back. */
     volatile boolean unreleased;
     volatile long frames,quietMs,recordedMillis;
@@ -127,7 +133,11 @@ final class Runner {
             Trial.require(!choice.replies || (in!=null && vault.roomForReply()),"rxNotReady");
             Trial.require(library.voicemailEnabled && (!choice.replies || library.recordReplies),"disabled");
             Capture capture=choice.replies?new Capture(this,in,library.waitSeconds,library.silenceSeconds):null;
-            if(choice.replies)writer=vault.create(in.rate());
+            if(choice.replies){
+                writer=vault.create(in.rate());
+                message=new Catalog.Message();
+                message.contact=choice.contact;message.label="Voicemail · Incomplete";message.audio=writer.id;
+            }
             try(PcmFile.Source source=vault.source(choice.audio);Clip clip=new Clip(source,choice.replies);
                 AutoCloseable tx=evidence.permission(false)){
                 guard();trial.play(clip);
@@ -151,12 +161,22 @@ final class Runner {
             if(retained<=0)return null;
             saveGuard();evidence.phase("saving");
             PcmFile.Item saved=writer.finish(retained);
-            Catalog.Message msg=new Catalog.Message();
-            msg.contact=choice.contact;msg.label=incomplete||limited?"Voicemail · Incomplete":"Voicemail";
-            msg.duration=saved.millis;msg.audio=saved.id;
-            try{saveGuard();}catch(Exception failure){vault.discard(msg.audio);throw failure;}
-            vault.publish(library,msg);
+            Catalog.Message msg=message;
+            if(!incomplete && !limited)msg.label="Voicemail";
+            msg.duration=saved.millis;
+            saveGuard();
+            vault.publish(vault.load(),msg);
             return msg.id;
+        }catch(Exception lost){
+            if(writer==null)throw lost;
+            if(!writer.kept() || evidence.discard()){writer.close();vault.discard(writer.id);throw lost;}
+            // Every block in the file passed the guard before it was written.
+            Catalog.Message part;
+            try{writer.leave();part=vault.salvage(writer.id);}
+            catch(Exception later){lost.addSuppressed(later);throw lost;}
+            if(part==null)throw lost;
+            cut=true;timing("Kept the part received before the interruption");
+            return part.id;
         }finally{
             try{if(writer!=null)writer.close();}finally{
                 synchronized(gate){gate.finish();}

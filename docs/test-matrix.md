@@ -73,8 +73,26 @@ PC tests with stand-ins for Android and the phone's shell. Not tried on a phone.
 | Ringing or active call | No restart |
 | No proof that the phone is idle | No restart |
 | Stop on the phone or the PC, also between restarts | Token cleared, watcher ends |
-| Nine failures in a row | Watcher ends and notifies |
+| Many failures in a row | The watchers keep trying, at most every ten minutes. Off for a minute is said once |
 | Hang up, decline and cancel, 12 rounds | Session stays ready |
+
+## 0.37 calls survive everything else
+
+PC tests with stand-ins, then the real app on the Android 15 emulator. Not tried on a phone.
+
+| Case | Expected |
+| --- | --- |
+| Voicemail throws at every question | The call rings, is announced, answers, declines and ends |
+| Caller data of the wrong type | The same |
+| The call screen cannot be drawn | Plain screen with the same buttons |
+| Iris killed in a call | Call goes on. Screen returns with End and Mute. Speaker opens the phone's own call screen |
+| Iris killed while voicemail records | Microphone stays muted, Take call or End, message kept up to the kill |
+| Either watcher, the session or both killed | Back by itself, never two sessions |
+| Everything dead for a minute | One notification with the reason and Turn on |
+| Service restarted by Android without a session | No "Voicemail is on" |
+| Catalog missing or damaged | Previous copy, unknown recordings adopted, damaged file kept |
+| One damaged recording | Backup written without it, and the number is said |
+| Iris left open in the background | Page freed after a minute and drawn again on return |
 
 ## 0.35 call screens
 

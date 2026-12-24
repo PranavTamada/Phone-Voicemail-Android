@@ -26,7 +26,7 @@ final class Proximity {
     void update() {
         Call call = Calls.service == calls ? Calls.current : null;
         // Voicemail stops when its call screen turns off, so it must never share this lock.
-        boolean voicemail = call != null && calls.mail.owns(call);
+        boolean voicemail = call != null && calls.voicemailOwns(call);
         if (call != null && !voicemail && atEar(call.getState(), calls.outputs.active)) {
             acquire();
             return;

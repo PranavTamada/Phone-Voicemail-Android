@@ -125,6 +125,7 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
     }
     @Override public boolean live(){return visible && !cancelled && checks.test==UsbTrial.live;}
     @Override public boolean secondCall(Object call){return call==plan.call && second && !cancelled;}
+    @Override public boolean discard(){return takingOver;}
     @Override public boolean consent(){return !cancelled && session.choice().replies;}
     @Override public boolean cleanRemoteEnd(Object call){return call==plan.call && remote && !cancelled;}
     @Override public Session.Access access(){
@@ -152,29 +153,20 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
     private void perform(){
         try{
             String id=trial.execute(vault);
-            if(id!=null){step(STORED,verified);notifySaved();}
+            if(id!=null){
+                try{SessionNotice.saved(service);}
+                catch(RuntimeException denied){checks.test.event("Notification unavailable. Reply remains saved");}
+                // Voicemail may have ended already. The message is safe either way.
+                if(!trial.cut())step(STORED,verified);
+            }
             else if(!session.choice().replies)step(GREETED,verified);
             else if(session.state()==RECORDING_REPLY)step(EMPTY,verified);
-            String outcome=id!=null?(trial.incomplete()?"Incomplete voicemail saved":trial.limited()?"Partial voicemail saved · check storage":"Voicemail saved"):trial.limited()?"Storage too slow or full":session.choice().replies?"No verified speech to save":"Greeting finished";
+            String outcome=id!=null?(trial.incomplete() || trial.cut()?"Incomplete voicemail saved":trial.limited()?"Partial voicemail saved · check storage":"Voicemail saved"):trial.limited()?"Storage too slow or full":session.choice().replies?"No verified speech to save":"Greeting finished";
             control.main.post(()->workerFinished(outcome,true));
         }catch(Exception failure){
             String issue=AndroidTrial.problem(failure);
             control.main.post(()->workerFinished(issue,false));
         }
-    }
-    private void notifySaved(){
-        try{
-            NotificationManager nm=service.getSystemService(NotificationManager.class);
-            NotificationChannel channel=new NotificationChannel("local-voicemail","Voicemail",NotificationManager.IMPORTANCE_DEFAULT);
-            channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);nm.createNotificationChannel(channel);
-            PendingIntent open=PendingIntent.getActivity(service,128,Screens.main(service)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-            if(!nm.areNotificationsEnabled() || nm.getNotificationChannel(channel.getId()).getImportance()==NotificationManager.IMPORTANCE_NONE)
-                throw new IllegalStateException();
-            nm.notify(128,new Notification.Builder(service,channel.getId()).setSmallIcon(R.drawable.signal)
-                .setVisibility(Notification.VISIBILITY_PRIVATE).setContentTitle("New voicemail")
-                .setContentText("Open Iris to listen privately").setAutoCancel(true).setContentIntent(open).build());
-        }catch(RuntimeException denied){checks.test.event("Notification unavailable. Reply remains saved");}
     }
     @Override public void takeOver(){
         if(finishing || cancelled || takingOver || remote || trial==null ||

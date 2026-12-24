@@ -16,8 +16,8 @@ param(
     [int]$WaitSeconds = 180
 )
 
-# 37 is the current build. 36 is the first one the watcher can restart.
-$Versions = @('36', '37')
+# 38 is the current build. 36 is the first one the watcher can restart. 39 is 0.36 again, to go back to.
+$Versions = @('36', '37', '38', '39')
 $Watcher = '/data/local/tmp/iris-watch.sh'
 $Package = 'app.iris.device'
 
@@ -110,7 +110,7 @@ function Test-Watcher {
     return (Invoke-Phone shell "pgrep -f '[i]ris-watch.sh'") -match '\d'
 }
 function Stop-Watcher {
-    Invoke-Phone shell "pkill -f '[i]ris-watch.sh'" | Out-Null
+    Invoke-Phone shell "pkill -9 -f '[i]ris-watch.sh'" | Out-Null
 }
 
 # Random, and only ever shown to the phone. It lets the watcher restart a session you approved.
@@ -190,8 +190,8 @@ function Start-Session {
     $token = New-Token
     Stop-Watcher
     Send-Watcher
-    # The watcher stays on the phone in its own session, so it keeps running after the cable is removed.
-    Invoke-Phone shell -n -T "(nohup `$(command -v setsid) sh $Watcher $code $token) </dev/null >/dev/null 2>&1 &" | Out-Null
+    # Two watchers stay on the phone in their own sessions, so they keep running after the cable is removed.
+    Invoke-Phone shell -n -T "(nohup `$(command -v setsid) sh $Watcher start $code $token) </dev/null >/dev/null 2>&1 &" | Out-Null
     if ($script:AdbFailed) { Stop-Here 'The session could not be started. Check the cable and the phone.' }
     Write-Host ''
     Write-Host "On the phone, check that the code is $code, then tap Start voicemail." -ForegroundColor Cyan
@@ -205,6 +205,7 @@ function Start-Session {
             Write-Host ''
             Write-Host 'Voicemail ready. You can unplug now.' -ForegroundColor Green
             Write-Host 'If the phone closes Iris, voicemail restarts by itself. It stays on until you stop it or the phone restarts.'
+            Write-Host 'Leave USB debugging switched on in Developer options. Turning it off ends everything a PC started.'
             return
         }
         if ($state -eq 'starting') { $seen = $true }

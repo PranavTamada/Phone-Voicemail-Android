@@ -11,7 +11,19 @@ public class Calls extends InCallService {
     static CallScreen screen;
     static String session="";
     static boolean repeat;
-    final MailControl mail=new Voicemail(this);
+    final MailControl mail=voicemail();
+    /** The phone works without voicemail, whatever is wrong with it. */
+    private MailControl voicemail(){
+        try{return new Voicemail(this);}
+        catch(RuntimeException | LinkageError broken){
+            return new MailControl(this){
+                String label(Call call){return "";}
+                void request(CallScreen screen,Call call){}
+            };
+        }
+    }
+    boolean voicemailOwns(Call c){return Faults.ask("voicemail",false,()->mail.owns(c));}
+    @Override public void onCreate(){super.onCreate();Faults.install(this);}
     Call focus;
     final Map<Call,String> names=new IdentityHashMap<>();
     final Map<Call,String> ringingNumbers=new IdentityHashMap<>();
@@ -78,9 +90,9 @@ public class Calls extends InCallService {
     }
     private final Set<Call> handled=Collections.newSetFromMap(new IdentityHashMap<>());
     void respond(Call target,boolean answer,String sms){
-        if(target!=null && current==target && mail.owns(target)){respondOverVoicemail(target,answer,sms);return;}
+        if(target!=null && current==target && voicemailOwns(target)){respondOverVoicemail(target,answer,sms);return;}
         if(target==null || current!=target || target.getState()!=Call.STATE_RINGING || !handled.add(target))return;
-        mail.normal(target);
+        Faults.guard("voicemail",()->mail.normal(target));
         try{
             if(answer)target.answer(android.telecom.VideoProfile.STATE_AUDIO_ONLY);
             else target.reject(sms!=null,sms);
@@ -92,7 +104,7 @@ public class Calls extends InCallService {
     /** The owner's Answer or Decline beats voicemail, even after voicemail asked Telecom to answer. */
     private void respondOverVoicemail(Call target,boolean answer,String sms){
         boolean ringing=target.getState()==Call.STATE_RINGING;
-        if(!mail.ownerChose(target,answer))return;
+        if(!Faults.ask("voicemail",true,()->mail.ownerChose(target,answer)))return;
         try{
             if(answer){if(ringing)target.answer(VideoProfile.STATE_AUDIO_ONLY);}
             else{
@@ -133,8 +145,9 @@ public class Calls extends InCallService {
         catch(RuntimeException failure){if(screen!=null)screen.toast("Call control unavailable");}
     }
     public void onDestroy(){
-        mail.shutdown();stopAnnouncement();flip.stop();outputs.clear();
-        for(Call call:active)call.unregisterCallback(changes);
+        Faults.guard("voicemail",mail::shutdown);Faults.guard("announcement",this::stopAnnouncement);
+        Faults.guard("flip",flip::stop);outputs.clear();
+        for(Call call:active)Faults.guard("call list",()->call.unregisterCallback(changes));
         if(service==this){service=null;current=null;session="";if(screen!=null)screen.finish();}
         proximity.release(0);
         super.onDestroy();
@@ -154,11 +167,21 @@ public class Calls extends InCallService {
     }
     public void onCallAdded(Call c){
         if(active.contains(c)){update(false);return;}
-        service=this;outputs.audio(getCallAudioState());observe(c);active.add(0,c);c.registerCallback(changes);mail.added(c);update(true);
+        // The call is shown first. Everything that is only useful comes after it and may fail alone.
+        service=this;active.add(0,c);c.registerCallback(changes);
+        Faults.guard("audio",()->outputs.audio(getCallAudioState()));
+        Faults.guard("call list",()->observe(c));
+        Faults.guard("voicemail",()->mail.added(c));
+        update(true);
     }
     public void onCallRemoved(Call c){
-        mail.removed(c);handled.remove(c);accountSent.remove(c);
-        String savedName=names.remove(c);
+        Faults.guard("voicemail",()->mail.removed(c));handled.remove(c);accountSent.remove(c);
+        String savedName=names.remove(c),n=ringingNumbers.remove(c);
+        c.unregisterCallback(changes);active.remove(c);update(false);
+        Faults.guard("history",()->record(c,savedName,n));
+        if(active.isEmpty()){outputs.clear();service=null;}
+    }
+    private void record(Call c,String savedName,String n){
         CallHistory.log(this,c,savedName);
         if(c.getDetails().getConnectTimeMillis()>0)CallbackReminder.cancel(this,number(c));
         Call.Details details=c.getDetails();
@@ -170,13 +193,10 @@ public class Calls extends InCallService {
                 &&System.currentTimeMillis()-details.getCreationTimeMillis()<12000)
                 p.edit().putInt("short:"+key,p.getInt("short:"+key,0)+1).apply();
         }
-        String n=ringingNumbers.remove(c);
         DisconnectCause cause=c.getDetails().getDisconnectCause();
         int code=cause==null?DisconnectCause.UNKNOWN:cause.getCode();
-        c.unregisterCallback(changes);active.remove(c);update(false);
         if(n!=null&&(code==DisconnectCause.MISSED||code==DisconnectCause.REJECTED))
             MissedCalls.missed(this,n,code==DisconnectCause.REJECTED,savedName);
-        if(active.isEmpty()){outputs.clear();service=null;}
     }
     public void onBringToForeground(boolean showDialpad){if(current!=null)startActivity(intent());}
     Intent intent(){return Screens.phone(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);}
@@ -242,31 +262,42 @@ public class Calls extends InCallService {
         if(focus!=current){
             stopAnnouncement();announced=false;quiet=false;warning=null;
             callerNumber=null;focus=current;session=UUID.randomUUID().toString();repeat=false;
-            if(current!=null&&current.getState()==Call.STATE_RINGING){
-                String raw=number(current),n=PhoneBook.key(raw);
-                Rules r=new Rules(this);r.resolve();
-                SharedPreferences p=r.prefs;
-                long now=System.currentTimeMillis(),prior=p.getLong("lastRing:"+n,0);
-                boolean trusted=p.getBoolean("trusted:"+n,false)||"Family".equals(r.people.optString(n));
-                boolean again=!n.isEmpty()&&now>=prior&&now-prior<180000;
-                repeat=trusted&&again&&p.getBoolean("bypass",true);
-                if(!n.isEmpty())p.edit().putLong("lastRing:"+n,now).apply();
-                boolean spam=p.getBoolean("spam:"+n,false);
-                if(!trusted&&(spam||p.getInt("short:"+n,0)>=3))warning=spam?"Marked as spam":"Possible spam · repeated short calls";
-                if(warning==null&&android.os.Build.VERSION.SDK_INT>=30&&current.getDetails().getCallerNumberVerificationStatus()==Connection.VERIFICATION_STATUS_FAILED)
-                    warning="Network could not verify this number";
-                boolean busy=!"Available".equals(r.active)&&p.getBoolean("quiet",false);
-                quiet=!repeat&&(busy||spam&&p.getBoolean("silenceSpam",false));
-                if(quiet&&active.size()==1)try{getSystemService(TelecomManager.class).silenceRinger();}catch(SecurityException ignored){}
-            }
+            if(current!=null&&current.getState()==Call.STATE_RINGING)Faults.guard("caller rules",this::classify);
         }
+        if(current!=null&&!number(current).equals(callerNumber)){
+            String raw=number(current);
+            if(!Faults.guard("caller name",()->identify(raw))){callerNumber=raw;callerName=raw;callerId=null;}
+        }
+        Faults.guard("ringing extras",()->{
+            if(current==null||current.getState()!=Call.STATE_RINGING){stopAnnouncement();flip.stop();}
+            else flip.start();
+        });
+        Faults.guard("voicemail",mail::changed);
+        Faults.guard("proximity",proximity::update);
+        if(screen!=null)Faults.guard("call screen",()->screen.refresh());
+        Faults.guard("call notification",this::announceCall);
+        // Android gives a screen no touches while it slides in. A call must be answerable at once.
+        if(open&&current!=null)try{startActivity(intent(),ActivityOptions.makeCustomAnimation(this,0,0).toBundle());}catch(Exception ignored){}
+    }
+    private void classify(){
+        String n=PhoneBook.key(number(current));
+        Rules r=new Rules(this);r.resolve();
+        SharedPreferences p=r.prefs;
+        long now=System.currentTimeMillis(),prior=p.getLong("lastRing:"+n,0);
+        boolean trusted=p.getBoolean("trusted:"+n,false)||"Family".equals(r.people.optString(n));
+        boolean again=!n.isEmpty()&&now>=prior&&now-prior<180000;
+        repeat=trusted&&again&&p.getBoolean("bypass",true);
+        if(!n.isEmpty())p.edit().putLong("lastRing:"+n,now).apply();
+        boolean spam=p.getBoolean("spam:"+n,false);
+        if(!trusted&&(spam||p.getInt("short:"+n,0)>=3))warning=spam?"Marked as spam":"Possible spam · repeated short calls";
+        if(warning==null&&android.os.Build.VERSION.SDK_INT>=30&&current.getDetails().getCallerNumberVerificationStatus()==Connection.VERIFICATION_STATUS_FAILED)
+            warning="Network could not verify this number";
+        boolean busy=!"Available".equals(r.active)&&p.getBoolean("quiet",false);
+        quiet=!repeat&&(busy||spam&&p.getBoolean("silenceSpam",false));
+        if(quiet&&active.size()==1)try{getSystemService(TelecomManager.class).silenceRinger();}catch(SecurityException ignored){}
+    }
+    private void announceCall(){
         NotificationManager nm=getSystemService(NotificationManager.class);
-        if(current!=null&&!number(current).equals(callerNumber))identify(number(current));
-        if(current==null||current.getState()!=Call.STATE_RINGING){stopAnnouncement();flip.stop();}
-        else flip.start();
-        mail.changed();
-        proximity.update();
-        if(screen!=null)screen.refresh();
         if(current==null){nm.cancel(11);return;}
 
         boolean ringing=current.getState()==Call.STATE_RINGING;
@@ -283,10 +314,9 @@ public class Calls extends InCallService {
             b.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,"Answer",action("answer")).build());
             if(repeat)b.setContentText("Repeat trusted call within 3 minutes");
             else if(warning!=null)b.setContentText(warning);
-            announce();
+            Faults.guard("announcement",this::announce);
         }else b.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,group(current)?"End conference":"End call",action("end")).build());
         try{nm.notify(11,b.build());}catch(SecurityException denied){ /* Preserve the in-call screen. */ }
-        if(open)try{startActivity(intent());}catch(Exception ignored){}
     }
 }
 

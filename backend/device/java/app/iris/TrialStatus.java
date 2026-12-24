@@ -11,9 +11,12 @@ import android.telecom.TelecomManager;
 public final class TrialStatus extends BroadcastReceiver {
     static final int OFF=2800,BUSY=2806,UNKNOWN=2807,RESTARTING=2808;
     /** Answers to the watcher: restart now, ask again later, never ask again, the owner is using Iris. */
-    static final int GO=2810,WAIT=2811,FORGET=2812,NOTED=2813,IN_USE=2814;
+    static final int GO=2810,WAIT=2811,FORGET=2812,IN_USE=2814,RESCUE=2815;
+    /** Long enough for the watcher to ask again and start a session. Its own process cannot keep a phone awake. */
+    private static final long AWAKE_MS=20000;
     @Override public void onReceive(Context context,Intent intent){
         if(!isOrderedBroadcast())return;
+        Faults.install(context);
         String action=String.valueOf(intent.getAction()),token=intent.getStringExtra("token");
         switch(action){
             case "app.iris.device.CHECK":setResultCode(status(context));break;
@@ -24,11 +27,10 @@ public final class TrialStatus extends BroadcastReceiver {
                 else if(KeepOn.wanted(context)){
                     KeepOn.stop(context);
                     SessionLog.add(context,"Voicemail stopped · Stopped from the PC");
-                    SessionNotice.down(context);
+                    SessionNotice.down(context,"");
                 }
                 setResultCode(status(context));break;
             case "app.iris.device.WATCH":setResultCode(watch(context,token));break;
-            case "app.iris.device.GAVE_UP":setResultCode(gaveUp(context,token));break;
             default:
         }
     }
@@ -52,25 +54,33 @@ public final class TrialStatus extends BroadcastReceiver {
     /** The watcher asks this only after its "am instrument" has ended, so a session here has lost its lender. */
     static int watch(Context context,String token){
         if(!KeepOn.accepts(context,token))return FORGET;
+        boolean left=CallRescue.check(context);
         UsbTrial running=UsbTrial.live;
         // Another start is waiting for the owner. Its own watcher looks after it.
         if(running!=null && !token.equals(running.token))return WAIT;
         // A message that is still being recorded or saved keeps what it already borrowed.
         if(Calls.current!=null || !Voicemail.finished())return WAIT;
         if(running!=null)running.session.end(SessionPermit.LENDER_GONE);
-        SessionLog.exits(context);
-        SessionNotice.down(context);
+        String why=SessionLog.exits(context);
+        SessionNotice.down(context,why.isEmpty()?"The program that keeps voicemail on was closed":"Iris was "+why);
+        stayAwake(context);
+        if(left){
+            // The message that was cut off. After an ordinary kill the restarted session does this.
+            UsbTrial.recover(context);
+            // Android lets the shell open a screen from the background, but not Iris.
+            return RESCUE;
+        }
         if(running!=null)return WAIT;
         // The restart ends this process, whoever is looking at it.
         if(MailStore.writing())return WAIT;
         try{return !idle(context)?WAIT:Screens.front || Screens.away(context)?IN_USE:GO;}
         catch(RuntimeException denied){return UNKNOWN;}
     }
-    static int gaveUp(Context context,String token){
-        if(!KeepOn.accepts(context,token))return FORGET;
-        KeepOn.stop(context);
-        SessionLog.add(context,"Gave up after repeated failures");
-        SessionNotice.gaveUp(context);
-        return NOTED;
+    private static void stayAwake(Context context){
+        try{
+            android.os.PowerManager.WakeLock lock=context.getSystemService(android.os.PowerManager.class)
+                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,"iris:restart");
+            lock.setReferenceCounted(false);lock.acquire(AWAKE_MS);
+        }catch(RuntimeException unavailable){/* The restart then waits until the phone wakes. */}
     }
 }

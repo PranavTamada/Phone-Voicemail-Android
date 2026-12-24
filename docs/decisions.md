@@ -1,5 +1,21 @@
 # Decisions
 
+## 0.37 calls first, voicemail second
+
+Built on 24 December 2026 for app.iris.device, partly shared with the ordinary app. Counts are in [verification 0.37](verification-0.37.md).
+
+* **A fault stays where it is.** Everything around a call that is only useful, such as voicemail, rules, contacts, pictures, history and notifications, runs through Faults. The call is added and shown first. If the call screen cannot be drawn, a plain one with Answer, Decline, Mute, Speaker and End takes its place. A background thread that fails ends alone and no longer closes the app. Only a fixed place name and the exception class are kept.
+* **What Android does when Iris is killed in a call.** Measured on Android 15: Telecom keeps the call, gives it to the phone's own dialer and does not come back to Iris until the next call. Iris can still end and mute it. Android ignores its speaker request, so Speaker opens the phone's own call screen, which has a working one.
+* **The microphone stays muted when voicemail had answered.** Telecom keeps the mute after the kill, checked every 50 ms while Iris was gone. Iris also writes a note to disk before voicemail answers, sets the mute again when it returns, and asks the owner to take or end the call. The mute never carries into the next call.
+* **Two watchers.** One holds the session, the other waits on a kernel lock and takes over the moment it is free. Each restarts the other. A lock cannot go stale, so there are never two sessions. They never give up. The wait grows from 1 second to 10 minutes and starts again after a session that lasted one minute.
+* **USB debugging must stay on.** When both USB debugging and Wireless debugging are off, Android stops its debugging service and kills everything that service started, detached or not. With USB debugging on, Wireless debugging and Wi-Fi can both be off. Iris checks this and says so.
+* **The notification belongs to the process.** "Voicemail is on" is a foreground service of type phoneCall. Android removes it when the process dies, so it cannot claim more than is true. A swipe from recents no longer ends the process.
+* **Off for more than a minute is said once,** with the reason and one button. An alarm that does not wake a sleeping phone covers the case that everything is dead.
+* **A kill keeps the message.** From the first speech on, a small encrypted note stands next to the recording, and the unfinished block is written every half second. After a kill, everything up to the last whole block becomes a message. End, a second call or a lost permission also keep the verified part. Only Take over discards it.
+* **The catalog has a previous copy.** When the current one cannot be read, Iris uses the previous one, adopts recordings it does not know as "Recovered recording" and keeps the damaged file aside. A catalog from a newer version is never replaced.
+* **A backup leaves out damaged recordings** and says how many. Before, one damaged message blocked every backup.
+* **Iris lets go of its page after a minute in the background.** On the emulator that took it from 76 MB to 28 MB. Without a page open it uses about 10 MB.
+
 ## 0.36 no new features, only fixes
 
 Found on 24 December 2026 by running 0.35 on the Android 15 emulator and by reading the code since 0.34. Each fix has a test that fails on the old code. See [verification 0.36](verification-0.36.md).

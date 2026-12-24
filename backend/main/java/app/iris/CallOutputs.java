@@ -62,9 +62,9 @@ final class CallOutputs {
             else if(find(pending.id)==null){fail(ticket);return;}
         }
         if(Calls.service==service){
-            service.mail.changed();
-            service.proximity.update();
-            if(Calls.screen!=null)Calls.screen.audioChanged();
+            Faults.guard("voicemail",service.mail::changed);
+            Faults.guard("proximity",service.proximity::update);
+            if(Calls.screen!=null)Faults.guard("call screen",()->Calls.screen.audioChanged());
         }
     }
     void clear(){main.removeCallbacks(timeout);pending=null;ticket++;}

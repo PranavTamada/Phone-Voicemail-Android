@@ -41,7 +41,7 @@ public final class PcmFile {
         private final SecretKey key;
         private final LongSupplier space;
         public final int rate;
-        private final String id;
+        public final String id;
         private final Path stage;
         private final RandomAccessFile file;
         private final ExecutorService io=Executors.newSingleThreadExecutor();
@@ -53,6 +53,9 @@ public final class PcmFile {
         private volatile Exception failure;
         private volatile boolean closed;
         private boolean sealed;
+        /** From here on a killed process must not lose what was already received. */
+        private boolean kept;
+        private volatile boolean tailing;
         Writer(Path dir,SecretKey key,String id,int rate,LongSupplier space)throws IOException{
             if(rate<8000 || rate>48000)throw new IOException("PCM rate");
             this.rate=rate;this.id=id;this.key=key;this.space=space;
@@ -91,6 +94,58 @@ public final class PcmFile {
                 finally{Arrays.fill(payload,(byte)0);Arrays.fill(batch,(byte)0);pool.add(batch);}
             });
         }
+        /**
+         * Writes a note beside the recording. Whoever opens the library after a kill finishes the message from it.
+         * Until then an interrupted recording is deleted, because nobody has spoken yet.
+         */
+        public void keep(byte[] note)throws Exception{
+            if(kept || closed)throw new IOException();
+            if(failure!=null)throw failure;
+            kept=true;
+            byte[] copy=note.clone();
+            io.execute(()->{
+                Path tmp=null;
+                try{
+                    if(failure!=null)return;
+                    tmp=Files.createTempFile(stage.getParent(),"pending-",".part");
+                    try(FileOutputStream out=new FileOutputStream(tmp.toFile())){
+                        ByteArrayOutputStream whole=new ByteArrayOutputStream();
+                        Sealed.write(new DataOutputStream(whole),key,note(id),copy);
+                        out.write(whole.toByteArray());out.getFD().sync();
+                    }
+                    Files.move(tmp,stage.resolveSibling(id+".note"),StandardCopyOption.ATOMIC_MOVE);
+                }catch(Exception unsafe){/* The recording goes on. Only a kill would now lose it. */}
+                finally{if(tmp!=null)try{Files.deleteIfExists(tmp);}catch(IOException ignored){}}
+            });
+        }
+        public boolean kept(){return kept;}
+        /** The unfinished block, twice a second. One write call, so a kill leaves the old or the new one. */
+        private void tail(){
+            if(tailing || failure!=null)return;
+            tailing=true;
+            final byte[] part=Arrays.copyOf(pcm,used);
+            final long block=submitted;
+            io.execute(()->{
+                try{
+                    if(failure!=null)return;
+                    ByteArrayOutputStream whole=new ByteArrayOutputStream(part.length+32);
+                    Sealed.write(new DataOutputStream(whole),key,purpose(id,block),part);
+                    file.seek(position(block));file.write(whole.toByteArray());
+                }catch(Exception error){failure=error;}
+                finally{Arrays.fill(part,(byte)0);tailing=false;}
+            });
+        }
+        /** Stops writing but leaves the file and its note for Vault.salvage. */
+        public void leave()throws IOException{
+            if(sealed || closed)return;
+            if(!kept){close();return;}
+            closed=true;
+            try{
+                if(used>0)push();
+                drain();
+            }catch(Exception partly){io.shutdownNow();}
+            finally{file.close();active.remove(id);}
+        }
         private void sample(int value)throws Exception{
             if(pcm==null)acquire();
             if(frames==span*BARS){
@@ -101,6 +156,7 @@ public final class PcmFile {
             peaks[bar]=Math.max(peaks[bar],Math.abs(value));
             pcm[used++]=(byte)value;pcm[used++]=(byte)(value>>8);frames++;
             if(used==BLOCK)push();
+            else if(kept && frames%(rate/2)==0)tail();
         }
         public void append(short[] data,int n)throws Exception{
             if(n<0 || n>data.length || closed)throw new IOException();
@@ -132,10 +188,7 @@ public final class PcmFile {
                 finally{Arrays.fill(tail,(byte)0);}
                 file.setLength(position(last)+length+32);
             }
-            ByteBuffer meta=ByteBuffer.allocate(20+2*BARS);
-            meta.putInt(rate).putLong(keep).putLong(span);
-            for(int peak:peaks)meta.putShort((short)peak);
-            file.seek(0);Sealed.write(file,key,purpose(id,-1),meta.array());file.getFD().sync();
+            header(file,key,id,rate,keep,span,peaks);
             if(file.length()!=OFFSET+bytes+blocks(bytes)*32)throw new IOException("Incomplete audio");
             file.close();closed=true;sealed=true;
             return new Item(id,rate,keep);
@@ -144,10 +197,56 @@ public final class PcmFile {
             if(sealed || closed)return;
             closed=true;io.shutdownNow();
             if(pcm!=null)Arrays.fill(pcm,(byte)0);
-            try{file.close();}finally{active.remove(id);Files.deleteIfExists(stage);}
+            try{io.awaitTermination(5,TimeUnit.SECONDS);}catch(InterruptedException stop){Thread.currentThread().interrupt();}
+            try{file.close();}finally{
+                active.remove(id);
+                Files.deleteIfExists(stage.resolveSibling(id+".note"));Files.deleteIfExists(stage);
+            }
         }
     }
     static void release(String id){active.remove(id);}
+    static String note(String id){return "iris/note/1/"+id;}
+    private static void header(RandomAccessFile file,SecretKey key,String id,int rate,long frames,long span,int[] peaks)throws Exception{
+        ByteBuffer meta=ByteBuffer.allocate(20+2*BARS);
+        meta.putInt(rate).putLong(frames).putLong(span);
+        for(int peak:peaks)meta.putShort((short)peak);
+        file.seek(0);Sealed.write(file,key,purpose(id,-1),meta.array());file.getFD().sync();
+    }
+    /**
+     * Finishes a recording whose process was killed. Keeps every block up to the first one that is missing or
+     * does not verify. Returns null when nothing verifies. Running it twice gives the same result.
+     */
+    static Item salvage(Path stage,SecretKey key,String id,int rate)throws Exception{
+        if(rate<8000 || rate>48000)throw new Damaged("PCM rate");
+        try(RandomAccessFile file=new RandomAccessFile(stage.toFile(),"rw")){
+            long bytes=0,span=128;
+            int[] peaks=new int[BARS];
+            for(long n=0;;n++){
+                if(file.length()<=position(n)+32)break;
+                byte[] data;
+                file.seek(position(n));
+                try{data=Sealed.read(file,key,purpose(id,n),BLOCK);}
+                catch(Damaged | EOFException | javax.crypto.AEADBadTagException cut){break;}
+                if(data.length==0 || data.length%2!=0)break;
+                for(int i=0;i<data.length;i+=2){
+                    long frame=(bytes+i)/2;
+                    if(frame==span*BARS){
+                        for(int j=0;j<BARS/2;j++)peaks[j]=Math.max(peaks[2*j],peaks[2*j+1]);
+                        Arrays.fill(peaks,BARS/2,BARS,0);span*=2;
+                    }
+                    int bar=(int)(frame/span);
+                    peaks[bar]=Math.max(peaks[bar],Math.abs((short)((data[i]&255)|(data[i+1]<<8))));
+                }
+                Arrays.fill(data,(byte)0);
+                bytes+=data.length;
+                if(data.length<BLOCK)break;
+            }
+            if(bytes==0)return null;
+            file.setLength(OFFSET+bytes+blocks(bytes)*32);
+            header(file,key,id,rate,bytes/2,span,peaks);
+            return new Item(id,rate,bytes/2);
+        }
+    }
     public static final class Source implements Closeable {
         public final int rate;
         public final long frames;

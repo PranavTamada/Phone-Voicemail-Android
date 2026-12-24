@@ -25,6 +25,8 @@ public final class AndroidTrial implements Runner.Evidence {
     public AutoCloseable permission(boolean input)throws Exception{return host.permission(input);}
     public boolean progress(long now){return host.progress(now);}
     public boolean limited(){return runner.limited;}
+    public boolean discard(){return host.discard();}
+    public boolean cut(){return runner.cut;}
     public long recordedMillis(){return runner.recordedMillis;}
     public long greetingMillis(){
         Trial t=runner.trial;

@@ -386,8 +386,10 @@ public class IrisViews {
     /** A documents provider with one file. */
     public static class Files extends android.content.ContentProvider {
         static java.io.File file;
+        static boolean full;
         @Override public boolean onCreate(){return true;}
         @Override public android.os.ParcelFileDescriptor openFile(android.net.Uri uri,String mode)throws java.io.FileNotFoundException{
+            if(full)mode="r";
             return android.os.ParcelFileDescriptor.open(file,android.os.ParcelFileDescriptor.parseMode(mode));
         }
         @Override public android.os.Bundle call(String method,String arg,android.os.Bundle extras){
@@ -400,7 +402,7 @@ public class IrisViews {
         @Override public int delete(android.net.Uri u,String s,String[] a){return 0;}
         @Override public int update(android.net.Uri u,android.content.ContentValues v,String s,String[] a){return 0;}
     }
-    /** One damaged message stops a backup. The half that was written must not be left looking like a whole one. */
+    /** One damaged message must not cost the owner every other one. A failed write must not leave half a file. */
     @Test public void failedBackupLeavesNoFile()throws Exception{
         Robolectric.setupContentProvider(Files.class,"files.test");
         try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
@@ -417,6 +419,10 @@ public class IrisViews {
             for(java.io.File audio:folder.listFiles())if(audio.length()>90000)
                 try(java.io.RandomAccessFile cut=new java.io.RandomAccessFile(audio,"rw")){cut.setLength(50000);}
             backup(m);
+            assertTrue(ShadowToast.getTextOfLatestToast(),ShadowToast.getTextOfLatestToast().startsWith("Backup written without 1 damaged"));
+            assertTrue(Files.file.exists());
+            Files.full=true;
+            try{backup(m);}finally{Files.full=false;}
             assertFalse("half a backup was left",Files.file.exists());
             assertTrue(ShadowToast.getTextOfLatestToast().startsWith("No backup was written"));
         }
@@ -1119,9 +1125,9 @@ public class IrisViews {
             assertTrue("noticed after "+(UsbTrial.now()-before)+" ms",UsbTrial.now()-before<15000);
             assertNull(UsbTrial.live);
             assertFalse(Voicemail.ready());
-            assertEquals("Voicemail off",notice().toString());
+            assertEquals("no notification claims that voicemail is on","",notice().toString());
             assertEquals(TrialStatus.RESTARTING,TrialStatus.status(app));
-            assertTrue(log(app),log(app).contains("Voicemail stopped · The PC link process ended"));
+            assertTrue(log(app),log(app).contains("Voicemail stopped · The program that keeps voicemail on was closed"));
             // Calls still ring and can be answered.
             Line line=incoming();
             assertEquals("",Calls.service.mail.label(Calls.current));
@@ -1212,7 +1218,8 @@ public class IrisViews {
             assertEquals(TrialStatus.FORGET,TrialStatus.watch(app,other));
             assertEquals(TrialStatus.FORGET,TrialStatus.watch(app,null));
             assertEquals(TrialStatus.GO,TrialStatus.watch(app,TOKEN));
-            assertEquals("Voicemail off",notice().toString());
+            assertEquals("",notice().toString());
+            assertNull("it usually comes back within seconds",posted(130));
             Screens.front=true;
             assertEquals(TrialStatus.IN_USE,TrialStatus.watch(app,TOKEN));
             Screens.front=false;
@@ -1252,14 +1259,157 @@ public class IrisViews {
             assertEquals(TrialStatus.WAIT,TrialStatus.watch(app,TOKEN));
             app.getSystemService(android.media.AudioManager.class).setMode(android.media.AudioManager.MODE_NORMAL);
             assertEquals(TrialStatus.GO,TrialStatus.watch(app,TOKEN));
-            // Giving up tells the owner and forgets the token.
-            assertEquals(TrialStatus.FORGET,TrialStatus.gaveUp(app,other));
-            assertEquals(TrialStatus.NOTED,TrialStatus.gaveUp(app,TOKEN));
-            assertEquals("Voicemail stopped",notice().toString());
+            // It keeps trying for as long as the owner wants voicemail.
+            advance(3600000);
+            assertEquals(TrialStatus.GO,TrialStatus.watch(app,TOKEN));
+            KeepOn.stop(app);
             assertEquals(TrialStatus.FORGET,TrialStatus.watch(app,TOKEN));
             assertEquals(TrialStatus.OFF,TrialStatus.status(app));
-            assertTrue(log(app).contains("Gave up after repeated failures"));
         }finally{UsbTrial.live=null;Screens.front=false;}
+    }
+    @Test public void offForMoreThanAMinuteIsSaidOnce()throws Exception{
+        Application app=phone();boot(app,4);
+        try{
+            KeepOn.approve(app,TOKEN);
+            SessionNotice.down(app,"Iris was killed by the phone (o-kill)");
+            advance(50000);assertNull(posted(130));
+            // The watcher asks again and again. That must not start the minute afresh.
+            TrialStatus.watch(app,TOKEN);
+            advance(11000);
+            Notification off=posted(130);
+            assertNotNull("said after a minute",off);
+            assertEquals("Voicemail is off",off.extras.getCharSequence(Notification.EXTRA_TITLE).toString());
+            assertTrue(off.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+                off.extras.getCharSequence(Notification.EXTRA_TEXT).toString().startsWith("Iris was killed by the phone (o-kill)."));
+            assertEquals(java.util.Collections.singletonList("Turn on"),actions(off));
+            // Working again takes it away and leaves an alarm behind for the case that everything dies.
+            UsbTrial test=ready(new Lender());
+            SessionNotice.on(app);
+            assertNull(posted(130));
+            assertEquals("app.iris.SessionService",Shadows.shadowOf(app).getNextStartedService().getComponent().getClassName());
+            assertFalse(Shadows.shadowOf(app.getSystemService(android.app.AlarmManager.class)).getScheduledAlarms().isEmpty());
+            // Stop is the owner's wish. It is never reported as a fault.
+            KeepOn.stop(app);UsbTrial.live=null;
+            SessionNotice.down(app,"");advance(200000);
+            assertNull(posted(130));
+            assertTrue(Shadows.shadowOf(app.getSystemService(android.app.AlarmManager.class)).getScheduledAlarms().isEmpty());
+        }finally{UsbTrial.live=null;}
+    }
+    @Test public void everythingDeadIsNoticedByTheAlarm()throws Exception{
+        Application app=phone();boot(app,4);
+        KeepOn.approve(app,TOKEN);
+        // A fresh process after a kill. Nothing had the time to write down when voicemail went off.
+        new OffWatch().onReceive(app,new android.content.Intent());
+        advance(61000);
+        assertNotNull(posted(130));
+    }
+    @Test public void readyNotificationNeedsALiveSession(){
+        Application app=phone();
+        SessionService service=Robolectric.buildService(SessionService.class).create().get();
+        // Android restarts the service by itself after a kill. There is no session then.
+        service.onStartCommand(null,0,1);
+        assertEquals("",notice().toString());
+        assertTrue(Shadows.shadowOf(service).isStoppedBySelf());
+        service.onStartCommand(new android.content.Intent(),0,2);
+        assertTrue("a late start does not claim a session either",!SessionService.shown);
+        try{
+            ready(new Lender());
+            service.onStartCommand(new android.content.Intent(),0,3);
+            assertTrue(SessionService.shown);
+        }finally{UsbTrial.live=null;SessionService.shown=false;}
+    }
+    /** Voicemail that fails at every question. The phone must not care. */
+    private static final class Broken extends MailControl {
+        Broken(Calls calls){super(calls);}
+        String label(Call call){throw new IllegalStateException();}
+        void request(CallScreen screen,Call call){throw new IllegalStateException();}
+        void added(Call call){throw new IllegalStateException();}
+        void changed(){throw new IllegalStateException();}
+        void removed(Call call){throw new IllegalStateException();}
+        void normal(Call call){throw new NoClassDefFoundError();}
+        boolean ownerChose(Call call,boolean answering){throw new IllegalStateException();}
+        void cancel(){throw new IllegalStateException();}
+        boolean owns(Call call){throw new NoClassDefFoundError();}
+    }
+    @Test public void brokenVoicemailNeverStopsACall()throws Exception{
+        for(boolean yes:new boolean[]{true,false}){
+            Line line=incoming();Calls service=Calls.service;Call call=Calls.current;
+            ReflectionHelpers.setField(service,"mail",new Broken(service));
+            service.update(true);
+            assertNotNull("the call is announced",posted(11));
+            try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+                // The normal screen cannot be drawn, so the plain one has the buttons.
+                click(host.get().getWindow().getDecorView(),yes?"Answer":"Decline");
+            }
+            assertEquals(yes?1:0,line.answered);
+            line.state=Call.STATE_DISCONNECTED;service.onCallRemoved(call);
+            assertNull(Calls.current);assertNull(Calls.service);
+            resetCalls();
+        }
+    }
+    @Test public void leftOpenInTheBackgroundIrisLetsGoOfItsPage()throws Exception{
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
+            Main m=host.get();flush();
+            m.dial="123";m.tab=2;m.render();
+            host.pause().stop();advance(30000);
+            int full=m.root.getChildCount();
+            m.onStart();host.resume();host.pause();m.onStop();advance(61000);
+            assertEquals("freed after a minute away",full-1,m.root.getChildCount());
+            // Late work, such as a finished import, waits for the owner too.
+            m.render();assertEquals(full-1,m.root.getChildCount());
+            m.onStart();flush();
+            assertEquals(full,m.root.getChildCount());assertEquals("123",m.dial);
+        }
+    }
+    @Test public void damagedCallerDataNeverStopsACall(){
+        SharedPreferences p=RuntimeEnvironment.getApplication().getSharedPreferences("iris",0);
+        String key=PhoneBook.key("00000");
+        // Wrong types, as a failed import or an old version could leave behind.
+        p.edit().putString("lastRing:"+key,"x").putString("spam:"+key,"x").putInt("trusted:"+key,1).putString("quiet","x").commit();
+        Line line=incoming();
+        assertNotNull(Calls.current);assertNotNull(posted(11));
+        Calls.service.respond(Calls.current,true,null);
+        assertEquals(1,line.answered);
+        line.state=Call.STATE_DISCONNECTED;Calls.service.onCallRemoved(Calls.current);
+        assertNull(Calls.current);
+    }
+    @Test public void callLeftBehindByAKillKeepsItsControls()throws Exception{
+        Application app=phone();
+        org.robolectric.shadows.ShadowTelecomManager telecom=Shadows.shadowOf(app.getSystemService(TelecomManager.class));
+        android.media.AudioManager audio=app.getSystemService(android.media.AudioManager.class);
+        assertFalse(CallRescue.check(app));
+        telecom.setIsInCall(true);audio.setMode(android.media.AudioManager.MODE_IN_CALL);
+        // An ordinary call. The microphone is the owner's business.
+        assertTrue(CallRescue.check(app));
+        assertFalse(audio.isMicrophoneMute());
+        assertEquals("Call in progress",posted(CallRescue.NOTICE).extras.getCharSequence(Notification.EXTRA_TITLE).toString());
+        boot(app,4);KeepOn.approve(app,TOKEN);
+        assertEquals("the watcher may open the screen",TrialStatus.RESCUE,TrialStatus.watch(app,TOKEN));
+        KeepOn.stop(app);
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            Phone p=host.get();
+            assertFalse("the screen stays",p.isFinishing());
+            assertNull("nothing covers it",posted(CallRescue.NOTICE));
+            View all=p.getWindow().getDecorView();
+            click(all,"Mute");assertTrue(audio.isMicrophoneMute());advance(300);
+            click(p.getWindow().getDecorView(),"Unmute");assertFalse(audio.isMicrophoneMute());advance(300);
+            click(p.getWindow().getDecorView(),"Speaker");click(p.getWindow().getDecorView(),"End call");
+            telecom.setIsInCall(false);advance(2000);
+            assertTrue("and leaves with the call",p.isFinishing());
+        }
+        // Voicemail had answered. The caller must not hear the room.
+        telecom.setIsInCall(true);CallRescue.answering(app);
+        assertTrue(CallRescue.check(app));
+        assertTrue(audio.isMicrophoneMute());
+        assertEquals(java.util.Arrays.asList("End call","Take call"),actions(posted(CallRescue.NOTICE)));
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            Phone p=host.get();
+            click(p.getWindow().getDecorView(),"Take call");
+            assertFalse(audio.isMicrophoneMute());assertNull(posted(CallRescue.NOTICE));assertFalse(CallRescue.voicemail(app));
+        }
+        // A marker from a call that is over changes nothing in the next one.
+        CallRescue.answering(app);telecom.setIsInCall(false);
+        assertFalse(CallRescue.check(app));assertFalse(CallRescue.voicemail(app));
     }
     @Test public void hangingUpAndDecliningKeepTheSession()throws Exception{
         try{

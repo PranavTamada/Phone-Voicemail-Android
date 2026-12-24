@@ -8,7 +8,7 @@ package app.iris;
 final class SessionPermit {
     enum Stage { APPROVAL, CHECKING, READY, ENDED }
     static final long APPROVAL_MS=180000;
-    static final String LENDER_GONE="The PC link process ended";
+    static final String LENDER_GONE="The program that keeps voicemail on was closed";
     volatile Stage stage=Stage.APPROVAL;
     volatile String result="",cleanup="No temporary access used";
     volatile boolean cleanupFailed;

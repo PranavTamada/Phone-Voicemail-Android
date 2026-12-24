@@ -19,7 +19,7 @@ final class VoicemailScreens {
             // Only a session that still needs the owner interrupts them.
             if(running.session.stage==SessionPermit.Stage.APPROVAL ||
                 running.session.stage==SessionPermit.Stage.CHECKING && !running.resumed)TestPanel.show(m);
-        }else if(m.prefs.getBoolean("voicemailSessionUsed",false))SessionNotice.down(m);
+        }else if(m.prefs.getBoolean("voicemailSessionUsed",false))OffWatch.look(m);
     }
     /** Shown on the Voicemail page. Ready is claimed only after a live check. */
     static String state(android.content.Context c){

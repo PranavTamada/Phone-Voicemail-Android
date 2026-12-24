@@ -28,7 +28,7 @@ public final class RecoveryTest {
         }
     }
 
-    private static final class Library {
+    private static class Library {
         final File dir = root.resolve(Catalog.id()).toFile();
         final FlakyKey key = new FlakyKey();
         final AtomicLong free = new AtomicLong(1L << 30);
@@ -202,6 +202,7 @@ public final class RecoveryTest {
 
         Library damagedMain = new Library();
         flip(damagedMain.file("catalog.iris"), 40);
+        flip(damagedMain.file("previous.iris"), 40);
         flip(damagedMain.file("ready.iris"), 40);
         expectFailure(damagedMain, "damaged main catalog");
     }
@@ -229,6 +230,126 @@ public final class RecoveryTest {
         check(!Files.exists(bad.held(next.audio + ".work")), "new audio is not set aside");
     }
 
+    /** The kill itself: the process is gone, and only the files are left. */
+    private static final class Killed extends Library {
+        final Catalog.Message draft = new Catalog.Message();
+        PcmFile.Writer writer;
+
+        Killed(int rate, double seconds, boolean spoken) throws Exception {
+            Vault vault = open();
+            vault.recover();
+            writer = vault.create(rate);
+            draft.audio = writer.id;
+            draft.contact = "fixture";
+            draft.label = "Voicemail · Incomplete";
+            short[] frame = new short[rate / 50];
+            Arrays.fill(frame, (short) 700);
+            for (int i = 0; i < seconds * 50; i++) {
+                if (spoken && i == 10) writer.keep(Vault.note(draft, rate));
+                writer.append(frame, frame.length);
+                // A real call is far slower than this loop. Let the disk queue finish each half second.
+                if (spoken && i % 25 == 24) Thread.sleep(4);
+            }
+            // The disk queue is fast. The half second at the end is all that a kill may cost.
+            Thread.sleep(150);
+            // What the kernel does to a killed process: threads stop and files close, with no clean-up code.
+            ((java.util.concurrent.ExecutorService) hidden("io")).shutdownNow();
+            ((java.io.Closeable) hidden("file")).close();
+            restart(draft);
+        }
+        private Object hidden(String field) throws Exception {
+            java.lang.reflect.Field part = PcmFile.Writer.class.getDeclaredField(field);
+            part.setAccessible(true);
+            return part.get(writer);
+        }
+        int messages() throws Exception { return open().load().messages.size(); }
+    }
+
+    private static void killed() throws Exception {
+        for (int rate : new int[] {8000, 16000, 48000}) for (double seconds : new double[] {0.8, 3, 11.3}) {
+            Killed phone = new Killed(rate, seconds, true);
+            for (int open = 0; open < 2; open++) {
+                Vault vault = phone.open();
+                java.util.List<Catalog.Message> found = vault.recover();
+                check(found.size() == (open == 0 ? 1 : 0), "found once");
+                Catalog catalog = vault.load();
+                vault.clean(catalog);
+                Catalog.Message kept = catalog.messages.get(phone.draft.id);
+                check(kept != null && kept.contact.equals("fixture"), "the caller is known");
+                check(kept.duration >= seconds * 1000 - 520 && kept.duration <= seconds * 1000, "kept " + kept.duration + " of " + seconds);
+                check(vault.verify(kept.audio) && catalog.messages.size() == 3, "plays beside the others");
+                check(vault.levels(kept.audio, 16)[0] > 0, "has a waveform");
+                check(!Files.exists(phone.file(kept.audio + ".note")), "note removed");
+            }
+        }
+        Killed silent = new Killed(16000, 3, false);
+        check(silent.open().recover().isEmpty() && silent.messages() == 2, "nobody spoke");
+        check(!Files.exists(silent.file(silent.draft.audio + ".work")), "nothing left behind");
+
+        // A torn block ends the message there. What comes before it is kept.
+        Killed torn = new Killed(16000, 9, true);
+        flip(torn.file(torn.draft.audio + ".work"), (int) PcmFile.position(2) + 900);
+        torn.open().recover();
+        check(torn.open().load().messages.get(torn.draft.id).duration == 2L * PcmFile.BLOCK / 32, "kept up to the damage");
+
+        Killed noted = new Killed(16000, 3, true);
+        flip(noted.file(noted.draft.audio + ".note"), 30);
+        check(noted.open().recover().isEmpty() && noted.messages() == 2, "unknown caller");
+        check(Files.exists(noted.held(noted.draft.audio + ".work")) && noted.open().quarantined() == 1, "sound set aside");
+
+        // Killed again at every step of the recovery.
+        for (int uses = 0, failures = 0; ; uses++) {
+            Killed twice = new Killed(16000, 1, true);
+            twice.key.usesLeft = uses;
+            boolean failed = false;
+            try { twice.open().recover(); } catch (Exception again) { failed = true; }
+            twice.key.usesLeft = Integer.MAX_VALUE;
+            twice.open().recover();
+            check(twice.messages() == 3 && twice.open().quarantined() == 0, "recovered after a second kill at " + uses);
+            if (failed) failures++;
+            else { check(failures > 5, "interrupted at several points"); break; }
+        }
+    }
+
+    private static void catalogs() throws Exception {
+        for (boolean missing : new boolean[] {true, false}) {
+            Library library = new Library();
+            library.open().recover();
+            if (missing) Files.delete(library.file("catalog.iris"));
+            else flip(library.file("catalog.iris"), 40);
+            Vault vault = library.open();
+            Catalog now = vault.load();
+            vault.clean(now);
+            check(now.messages.size() == 2 && now.messages.containsKey(library.saved.id), "the catalog before is used");
+            for (Catalog.Message message : now.messages.values()) check(vault.verify(message.audio), "still plays");
+            check(vault.quarantined() == (missing ? 0 : 1), "the damaged file is kept");
+            check(library.open().load().messages.size() == 2, "stays repaired");
+        }
+        // A catalog from a newer Iris can be read but not understood. Going back would lose what it knows.
+        Library newer = new Library();
+        newer.open().recover();
+        byte[] text = CatalogCodec.encode(newer.open().load());
+        text[3] = 99;
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(Files.newOutputStream(newer.file("catalog.iris")))) {
+            app.iris.core.security.Sealed.write(out, newer.key, "iris/1/catalog", text);
+        }
+        byte[] before = Files.readAllBytes(newer.file("catalog.iris"));
+        try { newer.open().load(); throw new AssertionError("newer catalog"); }
+        catch (IOException expected) { check(Arrays.equals(before, Files.readAllBytes(newer.file("catalog.iris"))), "a newer catalog is left alone"); }
+    }
+
+    private static void backups() throws Exception {
+        Library library = new Library();
+        library.open().recover();
+        flip(library.file(library.saved.audio + ".pcm"), 5000);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        check(library.open().backup(out, "portable-secret".toCharArray()) == 1, "one damaged recording left out");
+        Vault other = new Vault(root.resolve(Catalog.id()).toFile(), new SecretKeySpec(new byte[32], "AES"), () -> 1L << 30);
+        Catalog restored = other.restore(new java.io.ByteArrayInputStream(out.toByteArray()), "portable-secret".toCharArray());
+        check(restored.messages.size() == 1 && other.verify(library.pending.audio), "the rest is restored");
+        check(library.open().load().messages.size() == 2, "the library itself is unchanged");
+    }
+
     public static void main(String[] args) throws Exception {
         root = Files.createTempDirectory("iris-recovery");
         try {
@@ -236,6 +357,9 @@ public final class RecoveryTest {
             damage();
             temporary();
             nextSave();
+            killed();
+            catalogs();
+            backups();
         } finally {
             try (Stream<Path> files = Files.walk(root)) {
                 for (Path path : files.sorted(Comparator.reverseOrder()).toArray(Path[]::new)) Files.deleteIfExists(path);

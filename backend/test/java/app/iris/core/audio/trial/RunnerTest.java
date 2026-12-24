@@ -58,6 +58,8 @@ public final class RunnerTest implements Runner.Evidence {
     public boolean live(){return !fault.equals("released");}
     public boolean secondCall(Object owner){return waiting && gate.owner==owner;}
     private boolean waiting;
+    /** The owner took the call. Every other interruption keeps what the caller already said. */
+    public boolean discard(){return fault.equals("takeRecording");}
     public boolean consent(){return !fault.equals("consent");}
     public boolean cleanRemoteEnd(Object owner){return end() && gate.owner==owner;}
     private class Output extends Rehearsal.SilentPort {
@@ -131,7 +133,7 @@ public final class RunnerTest implements Runner.Evidence {
         try{run.execute(out,in,vault);throw new AssertionError("replay");}
         catch(Trial.Stop expected){check("alreadyUsed".equals(expected.getMessage()));}
         Catalog saved=vault.load();
-        int duration=0;
+        int duration=0,part=0;
         switch(fault){
             case "normal":case "lender":case "lenderRemote":duration=900;check(run.frames==8400*16 && run.quietMs==8000);break;
             case "manual":case "lateSave":duration=280;break;
@@ -142,19 +144,31 @@ public final class RunnerTest implements Runner.Evidence {
             case "full":duration=120000;check(run.frames==120L*Reply.RATE);break;
             case "noise":check(failure.isEmpty() && run.frames==3*Reply.RATE);break;
             case "greeting":check(failure.isEmpty() && out.closed && in.opens==0);break;
-            case "route":check(failure.equals("rxRouteLost"));break;
+            case "route":case "stop":case "endpoint":case "unsafeRemote":case "clock":case "expired":case "conflict":
+            case "secondMute":case "mute":case "neverEnded":case "tooLate":part=260;break;
+            case "lenderConflict":case "lenderStop":part=8400;break;
             case "unverified":check(failure.equals("rxUnverified"));break;
             case "badRead":check(failure.equals("rxReadError"));break;
-            case "clock":case "stall":check(failure.equals("rxStalled"));break;
+            case "stall":check(failure.equals("rxStalled"));break;
             case "takeGreeting":check(failure.equals("stopped") && in.opens==0 && out.closed);break;
             case "takeRecording":check(failure.equals("stopped") && in.closes==1 && out.closed);break;
-            case "stop":case "lenderStop":check(failure.equals("stopped"));break;
             case "deadline":check(failure.equals("expired"));break;
             case "consent":check(failure.equals("consentMissing"));break;
-            case "endpoint":check(failure.equals("sessionChanged"));break;
-            case "unsafeRemote":case "lenderConflict":check(failure.equals("unsafeEnd"));break;
             case "released":check(failure.equals("sessionChanged"));break;
             default:check(failure.equals("accessLost"));
+        }
+        if(part>0){
+            // The part before the interruption is saved once, marked, and the library is left clean.
+            check(failure.isEmpty() && run.cut && id!=null && saved.messages.size()==1);
+            Catalog.Message msg=saved.messages.get(id);
+            check(msg.label.equals("Voicemail · Incomplete") && msg.contact.equals("fixture"));
+            if(Math.abs(msg.duration-part)>0)throw new AssertionError(fault+" kept "+msg.duration);
+            check(vault.verify(msg.audio));
+            vault.recover();vault.recover();
+            check(vault.load().messages.size()==1);
+            String[] left=base.resolve(fault).toFile().list((d,n)->n.endsWith(".note") || n.endsWith(".work") || n.endsWith(".part"));
+            check(left.length==0);
+            return;
         }
         if(duration==0){check(id==null && saved.messages.isEmpty());return;}
         check(phases.equals(Arrays.asList("greeting","beep","opening","recording","saving")));

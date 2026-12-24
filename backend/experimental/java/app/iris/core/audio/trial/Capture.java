@@ -78,7 +78,11 @@ final class Capture {
                     }
                     data.feed(frame,count);last=after;cause=data.reason();
                     run.progress(after,data.samples(),input.rate());
-                    if(!speech && data.speech())run.timing("First speech detected");
+                    if(!speech && data.speech()){
+                        run.timing("First speech detected");
+                        // From the first words on, a kill must not lose what was already received.
+                        writer.keep(run.note(writer.rate));
+                    }
                     run.frames=data.samples();run.heard=data.speech();run.quietMs=data.quietMillis();
                 }
             }catch(Trial.Stop lost){

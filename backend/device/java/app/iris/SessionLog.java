@@ -24,7 +24,8 @@ final class SessionLog {
         store(c).edit().putString("rows",String.join("\n",rows)).commit();
     }
     /** Copies Android's own record of how earlier Iris processes ended. Each one is written once. */
-    static synchronized void exits(Context c){
+    static synchronized String exits(Context c){
+        String latest="";
         try{
             List<ApplicationExitInfo> found=new ArrayList<>(c.getSystemService(ActivityManager.class)
                 .getHistoricalProcessExitReasons(null,0,8));
@@ -37,9 +38,11 @@ final class SessionLog {
                 if(seen==0 && exit!=found.get(found.size()-1))continue;
                 String why=reason(exit.getReason(),exit.getDescription());
                 if(!why.isEmpty())add(c,exit.getTimestamp(),"Iris ended · "+why+" · importance "+exit.getImportance());
+                latest=why;
             }
             if(last>seen)store(c).edit().putLong("exit",last).commit();
         }catch(RuntimeException unavailable){/* The log is a help, never a condition. */}
+        return latest;
     }
     /** The description is matched, never copied. Empty for the stop that every restart causes. */
     static String reason(int code,String description){

@@ -24,7 +24,7 @@ public final class UsbTrial extends Instrumentation {
     /** Restarted by the watcher with a token that the owner's approval still covers. */
     boolean resumed;
     /** How often to ask whether the lending process is alive. Must stay well under 15 seconds. */
-    static final long PING_MS=8000;
+    static final long PING_MS=5000;
     private Context app;
     private DeviceChecks checks;
     UiAutomation automation;
@@ -79,6 +79,9 @@ public final class UsbTrial extends Instrumentation {
         attach(getTargetContext());
         live=this;
         event("Voicemail session started");
+        Faults.install(app);
+        // A new instrumentation removed every alarm of this app. This one covers a start that dies at once.
+        if(KeepOn.wanted(app))OffWatch.alive(app);
         token=args.getString("token");
         boolean restart=args.getString("restart")!=null;
         // A new start from the PC replaces the last approval, whatever its watcher was waiting for.
@@ -140,7 +143,7 @@ public final class UsbTrial extends Instrumentation {
             public void ping(){askLender();}
         },now());
         if(checked){
-            SessionNotice.ready(app);
+            SessionNotice.on(app);
             SessionLog.add(app,resumed?"Voicemail ready again after a restart":"Voicemail ready · approved by you");
         }
     }
@@ -155,19 +158,37 @@ public final class UsbTrial extends Instrumentation {
             session.poll(now());
             if(session.stage==SessionPermit.Stage.ENDED)break;
             // Losing the phone role or phone access ends the session. Calls then ring normally.
-            String missing=checks.ordinary(false);
-            if(!missing.isEmpty()){session.end(missing);break;}
+            if(session.stage!=SessionPermit.Stage.READY || now()-asked>=PING_MS){
+                String missing=checks.ordinary(false);
+                if(!missing.isEmpty()){session.end(missing);break;}
+            }
             if(session.stage==SessionPermit.Stage.CHECKING && idle())verify();
             if(session.stage==SessionPermit.Stage.READY){
                 if(now()-asked>=PING_MS){
                     session.ping();asked=now();
                     if(session.stage!=SessionPermit.Stage.READY)continue;
                 }
-                // The notice expires by itself, so it cannot outlive a session that died.
-                if(now()-shown>SessionNotice.REFRESH_MS){SessionNotice.ready(app);shown=now();}
+                if(now()-shown>OffWatch.REARM){
+                    OffWatch.alive(app);
+                    if(!SessionService.shown)SessionNotice.plain(app);
+                    shown=now();
+                }
             }
-            SystemClock.sleep(500);
+            // Android does not count sleep here, so this never wakes the phone.
+            SystemClock.sleep(session.stage==SessionPermit.Stage.READY?1000:300);
         }
+    }
+    /** A kill may have cut off a message. Its finished part is saved now, not when somebody next opens Iris. */
+    private static boolean recovered;
+    static synchronized void recover(Context context){
+        // Once in each process. Nothing can be cut off by a kill that this process survived.
+        if(recovered)return;
+        recovered=true;
+        Context app=context.getApplicationContext()==null?context:context.getApplicationContext();
+        MailStore.IO.execute(()->{
+            try{if(!MailStore.storage(app).recover().isEmpty())SessionNotice.saved(app);}
+            catch(Exception later){/* The next start or the Voicemail page tries again. */}
+        });
     }
     @Override public void onStart(){
         try{
@@ -176,6 +197,7 @@ public final class UsbTrial extends Instrumentation {
             if(!problem.isEmpty())session.end(problem);
             app.getSharedPreferences("iris",0).edit().putBoolean("voicemailSessionUsed",true).apply();
             // The owner approved this already. Whatever is on the screen stays there.
+            recover(app);
             if(!resumed)app.startActivity(Screens.main(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP));
             loop();
         }catch(SecurityException denied){session.end("Android denied instrumentation access");}
@@ -186,7 +208,7 @@ public final class UsbTrial extends Instrumentation {
                 try{automation.dropShellPermissionIdentity();}catch(RuntimeException ignored){}
             }
             SessionLog.add(app,"Voicemail stopped · "+SafeReasons.filter(session.result));
-            SessionNotice.down(app);
+            SessionNotice.down(app,SafeReasons.filter(session.result));
             // Finishing instrumentation can stop the dialer. Release access first, then wait for idle.
             long limit=now()+90000,idleSince=0;
             while(true){

@@ -189,10 +189,11 @@ final class MailSettings {
             if(pass.length()<12){pass.setError("At least 12 characters");return;}
             char[] secret=new char[pass.length()];pass.getText().getChars(0,pass.length(),secret,0);pass.getText().clear();d.dismiss();
             m.toast("Checking library…");
+            int[] left=new int[1];
             mail.run(()->{
                 try{
                     if(code==92){
-                        try(OutputStream out=m.getContentResolver().openOutputStream(uri,"wt")){mail.vault.backup(out,secret);}
+                        try(OutputStream out=m.getContentResolver().openOutputStream(uri,"wt")){left[0]=mail.vault.backup(out,secret);}
                         catch(Exception failed){
                             // Half a backup looks like a whole one in the file list.
                             try{android.provider.DocumentsContract.deleteDocument(m.getContentResolver(),uri);}catch(Exception kept){}
@@ -202,7 +203,8 @@ final class MailSettings {
                     }
                     try(InputStream in=m.getContentResolver().openInputStream(uri)){return mail.snapshot(mail.vault.restore(in,secret));}
                 }finally{Arrays.fill(secret,'\0');}
-            },c->{if(c!=null)mail.publish(c,true);m.toast(code==92?"Encrypted backup written":"Library restored");},
+            },c->{if(c!=null)mail.publish(c,true);m.toast(code!=92?"Library restored":left[0]==0?"Encrypted backup written":
+                "Backup written without "+left[0]+(left[0]==1?" damaged recording":" damaged recordings"));},
                 ()->m.toast(code==92?"No backup was written. Run Verify recordings and check free space.":
                     "Operation failed. Check file, storage and passphrase."));
         });

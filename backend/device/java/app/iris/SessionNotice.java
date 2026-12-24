@@ -3,40 +3,76 @@ package app.iris;
 import android.app.*;
 import android.content.*;
 
-/** The quiet notification that says whether the next call can go to voicemail. No caller data. */
+/** What the phone says about voicemail while Iris is closed. No caller data. */
 final class SessionNotice {
-    static final long REFRESH_MS=15000;
-    private static final int ID=129;
-    static void ready(Context context){
-        show(context,"Voicemail ready","Stays on until you stop it or the phone restarts.",true);
+    static final int READY=129,STATE=130,SAVED=128;
+    /** Opens Iris at the one step that turns voicemail on again. */
+    static final String FIX="app.iris.TURN_ON_VOICEMAIL";
+    /** Belongs to SessionService, so it cannot outlive this process. */
+    static Notification ready(Context c){
+        channel(c,"voicemail-state","Voicemail status",NotificationManager.IMPORTANCE_LOW);
+        return new Notification.Builder(c,"voicemail-state").setSmallIcon(R.drawable.signal)
+            .setContentTitle("Voicemail is on").setContentText("It stays on until you turn it off or the phone restarts.")
+            .setContentIntent(open(c,null)).setOngoing(true).setOnlyAlertOnce(true)
+            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE).build();
     }
-    /** Voicemail is not running. Says whether the watcher is expected to bring it back. */
-    static void down(Context context){
-        if(KeepOn.wanted(context))show(context,"Voicemail off","Trying to restart it. If this stays, connect to the PC.",false);
-        else show(context,"Voicemail off","Connect to the PC to start it.",false);
-    }
-    /** The watcher gave up. This one makes a sound, because nothing else will bring voicemail back. */
-    static void gaveUp(Context context){
-        show(context,"Voicemail stopped","Restarting it failed several times. Connect to the PC to start it.",
-            "voicemail-stopped","Voicemail stopped",NotificationManager.IMPORTANCE_DEFAULT,false);
-    }
-    private static void show(Context context,String title,String text,boolean ready){
-        show(context,title,text,"voicemail-state","Voicemail status",NotificationManager.IMPORTANCE_LOW,ready);
-    }
-    private static void show(Context context,String title,String text,String id,String name,int importance,boolean ready){
+    /** Only when Android refuses the service. It expires, so it needs refreshing. */
+    static void plain(Context c){
         try{
-            NotificationManager nm=context.getSystemService(NotificationManager.class);
-            NotificationChannel channel=new NotificationChannel(id,name,importance);
-            nm.createNotificationChannel(channel);
-            PendingIntent open=PendingIntent.getActivity(context,ID,Screens.main(context).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-            Notification.Builder note=new Notification.Builder(context,channel.getId()).setSmallIcon(R.drawable.signal)
-                .setContentTitle(title).setContentText(text).setContentIntent(open).setOnlyAlertOnce(true).setOngoing(ready);
-            // Three missed refreshes means the session is gone, so the claim is withdrawn.
-            if(ready)note.setTimeoutAfter(3*REFRESH_MS);
-            // A new channel does not apply to a notification that is already showing.
-            if(importance>NotificationManager.IMPORTANCE_LOW)nm.cancel(ID);
-            nm.notify(ID,note.build());
+            Notification.Builder note=Notification.Builder.recoverBuilder(c,ready(c));
+            c.getSystemService(NotificationManager.class).notify(READY,note.setTimeoutAfter(90000).build());
         }catch(RuntimeException unavailable){/* The app still shows the state. */}
+    }
+    static void on(Context c){
+        KeepOn.off(c,0,"");
+        cancel(c,STATE);
+        SessionService.start(c);
+        OffWatch.alive(c);
+    }
+    /** Voicemail is not running. The first minute is quiet, because it usually comes back within seconds. */
+    static void down(Context c,String why){
+        boolean wanted=KeepOn.wanted(c);
+        SessionService.stop(c);cancel(c,READY);
+        if(!wanted){
+            KeepOn.off(c,0,"");OffWatch.quiet(c);cancel(c,STATE);
+            return;
+        }
+        if(KeepOn.offSince(c)==Long.MAX_VALUE)KeepOn.off(c,android.os.SystemClock.elapsedRealtime(),why);
+        OffWatch.look(c);
+    }
+    /** Off for more than a minute. This one makes a sound once, says why and has one button. */
+    static void stopped(Context c){
+        String why=KeepOn.why(c);
+        show(c,STATE,"voicemail-stopped","Voicemail stopped","Voicemail is off",
+            (why.isEmpty()?"":why+". ")+"Iris keeps trying. Calls ring normally.",FIX);
+    }
+    static void saved(Context c)throws RuntimeException{
+        NotificationManager nm=c.getSystemService(NotificationManager.class);
+        NotificationChannel channel=new NotificationChannel("local-voicemail","Voicemail",NotificationManager.IMPORTANCE_DEFAULT);
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);nm.createNotificationChannel(channel);
+        if(!nm.areNotificationsEnabled() || nm.getNotificationChannel(channel.getId()).getImportance()==NotificationManager.IMPORTANCE_NONE)
+            throw new IllegalStateException();
+        nm.notify(SAVED,new Notification.Builder(c,channel.getId()).setSmallIcon(R.drawable.signal)
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setContentTitle("New voicemail")
+            .setContentText("Open Iris to listen privately").setAutoCancel(true).setContentIntent(open(c,"app.iris.VOICEMAIL")).build());
+    }
+    private static void show(Context c,int id,String channel,String name,String title,String text,String action){
+        try{
+            channel(c,channel,name,NotificationManager.IMPORTANCE_DEFAULT);
+            c.getSystemService(NotificationManager.class).notify(id,new Notification.Builder(c,channel).setSmallIcon(R.drawable.signal)
+                .setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
+                .setContentIntent(open(c,action)).setOnlyAlertOnce(true).setAutoCancel(true)
+                .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,"Turn on",open(c,action)).build()).build());
+        }catch(RuntimeException unavailable){/* The app still shows the state. */}
+    }
+    private static void channel(Context c,String id,String name,int importance){
+        c.getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(id,name,importance));
+    }
+    private static void cancel(Context c,int id){
+        try{c.getSystemService(NotificationManager.class).cancel(id);}catch(RuntimeException unavailable){/* Nothing to remove. */}
+    }
+    static PendingIntent open(Context c,String action){
+        return PendingIntent.getActivity(c,action==null?0:action.hashCode(),Screens.main(c).setAction(action)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_NEW_TASK),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
     }
 }

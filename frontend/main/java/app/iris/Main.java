@@ -23,8 +23,16 @@ public class Main extends Pages {
     final PhoneChecks checks=new PhoneChecks(this);
     final LocalMail mail=new LocalMail(this);
     final DeviceInbox carrier=new DeviceInbox(this);
-    protected void onStart(){super.onStart();carrier.start();importer.start();}
-    protected void onStop(){mail.lock.cover();importer.stop();carrier.stop();portraits.refresh();super.onStop();}
+    protected void onStart(){
+        super.onStart();away.removeCallbacks(free);carrier.start();importer.start();
+        if(freed<0)return;
+        int place=freed;freed=-1;
+        // Drawing replaces the first child. Without this it would be the tab bar.
+        root.addView(new View(this),0);render();
+        View back=root.getChildAt(0);
+        back.post(()->back.scrollTo(0,place));
+    }
+    protected void onStop(){mail.lock.cover();importer.stop();carrier.stop();portraits.refresh();away.removeCallbacks(free);away.postDelayed(free,60000);super.onStop();}
     public void onResume(){
         super.onResume();
         Screens.front=true;
@@ -50,6 +58,7 @@ public class Main extends Pages {
     Handler handler=new Handler(Looper.getMainLooper());
     public void onCreate(Bundle state){
         super.onCreate(state);
+        Faults.install(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         mail.lock.cover();
         if(state!=null){
@@ -71,6 +80,8 @@ public class Main extends Pages {
         }
         load();render();
         importer.restore(state);
+        // Opening Iris during a call that a kill took away leads straight to its controls.
+        if(state==null && CallRescue.check(this))startActivity(Screens.phone(this));
         if(state==null&&fx.rich()&&tab==0){
             fx.appear(page,0,15);fx.sweep(dock,ui.hue);
             fx.ready(stage,()->fx.bloom(ui.hue,stage.getWidth()*.5f,stage.getHeight()*.31f,false));
@@ -95,8 +106,16 @@ public class Main extends Pages {
     boolean saved(InboxItem m){return m.local!=null?m.local.favorite:prefs.getBoolean("saved"+m.key,false);}
     void stop(){handler.removeCallbacksAndMessages(null);mail.playback.stop();}
     public void onPause(){Screens.front=false;checks.pause();guide.pause();VoicemailScreens.paused(this);mail.onPause();super.onPause();}
-    public void onDestroy(){stop();importer.close();mail.lock.destroy();super.onDestroy();}
-    void render(){shell();}
+    private final Handler away=new Handler(Looper.getMainLooper());
+    private int freed=-1;
+    /** Android closes large apps first. The page is built again from saved state when the owner comes back. */
+    private final Runnable free=()->{
+        if(isFinishing()||isDestroyed()||mail.playback.player!=null||root.getChildCount()==0)return;
+        freed=root.getChildAt(0).getScrollY();
+        page.animate().cancel();root.removeViewAt(0);clearScreens();selectedDot=null;unreadLabel=null;contactList=null;group=null;origin=heroImage=null;keypad=null;keypadField=null;page=box(false);Runtime.getRuntime().gc();
+    };
+    public void onDestroy(){away.removeCallbacks(free);stop();importer.close();mail.lock.destroy();super.onDestroy();}
+    void render(){if(freed<0)shell();}
     View line(){View v=new View(this);v.setBackgroundColor(LILAC);return v;}
     void animateEmpty(View icon){
         if(icon==null)return;

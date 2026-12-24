@@ -190,7 +190,7 @@ final class TestPanel {
             builder.setPositiveButton("Close",null);
         }else{
             if(KeepOn.wanted(main))builder.setNegativeButton("Stop voicemail",(dialog,which)->{
-                KeepOn.stop(main);SessionLog.add(main,"Voicemail stopped · Stopped by owner");SessionNotice.down(main);main.render();
+                KeepOn.stop(main);SessionLog.add(main,"Voicemail stopped · Stopped by owner");SessionNotice.down(main,"");main.render();
             });
             else builder.setNegativeButton("Close",null);
             if(!checks.dialer())builder.setPositiveButton("Phone settings",(dialog,which)->main.setup());

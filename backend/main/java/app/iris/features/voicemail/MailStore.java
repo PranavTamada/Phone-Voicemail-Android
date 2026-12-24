@@ -100,7 +100,7 @@ abstract class MailStore {
                         try{((Closeable)result).close();}catch(IOException ignored){}
                     });
                 });
-            }catch(Exception e){
+            }catch(Exception | LinkageError | OutOfMemoryError e){
                 main.post(()->{if(!gone())error.run();});
             }
         });

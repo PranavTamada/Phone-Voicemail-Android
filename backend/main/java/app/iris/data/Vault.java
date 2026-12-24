@@ -15,6 +15,8 @@ public final class Vault {
     private final Path dir;
     private final SecretKey key;
     private static final String INDEX="catalog";
+    /** The catalog before the last change. Used only when the current one is missing or damaged. */
+    private static final String PREVIOUS="previous";
     public Vault(File folder,SecretKey key) throws IOException {
         this(folder,key,folder::getUsableSpace);
     }
@@ -22,12 +24,13 @@ public final class Vault {
         this.free=free;this.key=key;dir=folder.toPath();Files.createDirectories(dir);
     }
     private Path path(String name) {
-        if(!INDEX.equals(name) && !"ready".equals(name) && !UUID.fromString(name).toString().equals(name)) throw new IllegalArgumentException();
+        if(!INDEX.equals(name) && !PREVIOUS.equals(name) && !"ready".equals(name) && !UUID.fromString(name).toString().equals(name)) throw new IllegalArgumentException();
         return dir.resolve(name+".iris");
     }
-    private byte[] read(String name) throws Exception {
-        try(DataInputStream in=new DataInputStream(new BufferedInputStream(Files.newInputStream(path(name))))) {
-            byte[] result=Sealed.read(in,key,"iris/1/"+name);
+    private byte[] read(String name) throws Exception {return read(path(name),"iris/1/"+name);}
+    private byte[] read(Path file,String purpose) throws Exception {
+        try(DataInputStream in=new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))) {
+            byte[] result=Sealed.read(in,key,purpose);
             if(in.read()!=-1) throw new Damaged("Extra data");
             return result;
         }
@@ -44,13 +47,53 @@ public final class Vault {
         } finally { Files.deleteIfExists(tmp); }
     }
     public Catalog load() throws Exception {
+        if(Files.notExists(path(INDEX)) && Files.exists(path(PREVIOUS)))return fallBack(new IOException("Missing catalog"));
         if(Files.notExists(path(INDEX))) {
             try(DirectoryStream<Path> files=Files.newDirectoryStream(dir,"*.{iris,pcm}")) {
                 if(files.iterator().hasNext()) throw new IOException("Missing catalog");
             }
             commit(new Catalog());
         }
-        return CatalogCodec.decode(read(INDEX));
+        byte[] data;
+        try{data=read(INDEX);}
+        catch(Exception failure){
+            if(!damaged(failure) || Files.notExists(path(PREVIOUS)))throw failure;
+            return fallBack(failure);
+        }
+        // Readable but not understood means a newer Iris wrote it. Never replace that with something older.
+        return CatalogCodec.decode(data);
+    }
+    /**
+     * The current catalog cannot be used. Take the one before it, and list every recording it does not know,
+     * so nothing is deleted. The damaged file is kept.
+     */
+    private Catalog fallBack(Exception why)throws Exception{
+        Catalog old;
+        try{old=CatalogCodec.decode(read(path(PREVIOUS),"iris/1/"+INDEX));}
+        catch(Exception alsoLost){why.addSuppressed(alsoLost);throw why;}
+        old.messages.values().removeIf(m->Files.notExists(part(m.audio,".pcm")) && Files.notExists(path(m.audio)));
+        Set<String> known=old.audio();
+        try(DirectoryStream<Path> files=Files.newDirectoryStream(dir,"*.{pcm,iris}")){
+            for(Path file:files){
+                String name=file.getFileName().toString();
+                if(!name.matches("[0-9a-f-]{36}[.](pcm|iris)") || known.contains(name.substring(0,36)))continue;
+                Catalog.Message found=new Catalog.Message();
+                found.audio=name.substring(0,36);found.label="Recovered recording";
+                found.date=Files.getLastModifiedTime(file).toMillis();
+                try(PcmFile.Source audio=source(found.audio)){found.duration=audio.millis();}
+                catch(Exception unreadable){
+                    if(!damaged(unreadable))throw unreadable;
+                    continue;
+                }
+                old.messages.put(found.id,found);
+            }
+        }
+        if(Files.exists(path(INDEX))){
+            Files.createDirectories(held());
+            Files.move(path(INDEX),held().resolve("catalog-"+Catalog.id()+".iris"),StandardCopyOption.ATOMIC_MOVE);
+        }
+        commit(old);
+        return old;
     }
     public String store(byte[] wav) throws Exception {
         Wave.rate(wav);
@@ -64,7 +107,52 @@ public final class Vault {
         return dir.resolve(id+suffix);
     }
     public PcmFile.Writer create(int rate)throws IOException{return new PcmFile.Writer(dir,key,Catalog.id(),rate,free);}
-    public void discard(String id)throws IOException{PcmFile.release(id);Files.deleteIfExists(part(id,".work"));}
+    public void discard(String id)throws IOException{
+        PcmFile.release(id);Files.deleteIfExists(part(id,".note"));Files.deleteIfExists(part(id,".work"));
+    }
+    /** What a recording needs to become a message without the process that made it. */
+    public static byte[] note(Catalog.Message draft,int rate)throws IOException{
+        Catalog one=new Catalog();one.messages.put(draft.id,draft);
+        byte[] text=CatalogCodec.encode(one);
+        return java.nio.ByteBuffer.allocate(4+text.length).putInt(rate).put(text).array();
+    }
+    /**
+     * Saves the verified part of a recording that was cut off. Null when there is nothing to save.
+     * If this is interrupted too, the next open does it again.
+     */
+    public Catalog.Message salvage(String id)throws Exception{
+        Path stage=part(id,".work"),note=part(id,".note");
+        if(PcmFile.open(id) || Files.notExists(note))return null;
+        Catalog current=load();
+        for(Catalog.Message known:current.messages.values())if(known.audio.equals(id)){
+            Files.deleteIfExists(note);return null;
+        }
+        if(Files.notExists(stage)){Files.deleteIfExists(note);return null;}
+        Catalog.Message message;
+        PcmFile.Item audio=null;
+        try{
+            java.nio.ByteBuffer data=java.nio.ByteBuffer.wrap(read(note,PcmFile.note(id)));
+            if(data.remaining()<5)throw new Damaged("Recording note");
+            int rate=data.getInt();byte[] text=new byte[data.remaining()];data.get(text);
+            Catalog one;
+            try{one=CatalogCodec.decode(text);}catch(IOException invalid){throw new Damaged("Recording note");}
+            if(one.messages.size()!=1)throw new Damaged("Recording note");
+            message=one.messages.values().iterator().next();
+            if(!message.audio.equals(id))throw new Damaged("Recording note");
+            audio=PcmFile.salvage(stage,key,id,rate);
+        }catch(Exception failure){
+            if(!damaged(failure))throw failure;
+            // The note is unreadable, so nothing says who called. Keep the sound beside the library.
+            Files.createDirectories(held());
+            Files.move(stage,held().resolve(id+".work"),StandardCopyOption.ATOMIC_MOVE);
+            Files.move(note,held().resolve("ready-"+id+".note"),StandardCopyOption.ATOMIC_MOVE);
+            return null;
+        }
+        if(audio==null){discard(id);return null;}
+        message.duration=audio.millis;
+        publish(current,message);
+        return message;
+    }
     public boolean roomForReply(){return free.getAsLong()>PcmFile.RESERVE+5L*PcmFile.BLOCK;}
     public PcmFile.Source source(String id)throws Exception{
         Path target=part(id,".pcm");
@@ -131,15 +219,31 @@ public final class Vault {
         checkpoint(message);
         c.messages.put(message.id,message);commit(c);
         Files.deleteIfExists(path("ready"));
+        Files.deleteIfExists(part(message.audio,".note"));
     }
-    public void recover()throws Exception{
-        settle("");
-        try(DirectoryStream<Path> files=Files.newDirectoryStream(dir,"*.work")){
+    /** Returns the messages that were cut off by a kill and are saved now. */
+    public List<Catalog.Message> recover()throws Exception{
+        List<Catalog.Message> saved=new ArrayList<>();
+        Catalog.Message pending=settle("");
+        if(pending!=null){saved.add(pending);Files.deleteIfExists(part(pending.audio,".note"));}
+        for(String id:named("*.note",".note")){
+            if(PcmFile.open(id))continue;
+            Catalog.Message message=salvage(id);
+            if(message!=null)saved.add(message);
+        }
+        // Whatever is left was cut off before anybody spoke.
+        for(String id:named("*.work",".work"))if(!PcmFile.open(id))Files.deleteIfExists(part(id,".work"));
+        return saved;
+    }
+    private List<String> named(String glob,String suffix)throws IOException{
+        List<String> ids=new ArrayList<>();
+        try(DirectoryStream<Path> files=Files.newDirectoryStream(dir,glob)){
             for(Path f:files){
                 String name=f.getFileName().toString();
-                if(name.matches("[0-9a-f-]{36}[.]work") && !PcmFile.open(name.substring(0,36)))Files.deleteIfExists(f);
+                if(name.matches("[0-9a-f-]{36}[.][a-z]+") && name.endsWith(suffix))ids.add(name.substring(0,36));
             }
         }
+        return ids;
     }
     /**
      * Finishes one interrupted save. Returns its message, or null when there is none or it was set aside.
@@ -159,6 +263,9 @@ public final class Vault {
             return null;
         }
         if(!current.messages.containsKey(message.id)){
+            // A catalog that fell back may list this sound without knowing the caller.
+            String audio=message.audio;
+            current.messages.values().removeIf(m->m.audio.equals(audio));
             current.messages.put(message.id,message);
             commit(current);
         }
@@ -218,13 +325,20 @@ public final class Vault {
     }
     /** Damaged pending messages kept beside the library. They are not part of backups. */
     public int quarantined(){
-        File[] files=held().toFile().listFiles((folder,name)->name.startsWith("ready-"));
+        File[] files=held().toFile().listFiles((folder,name)->name.startsWith("ready-") || name.startsWith("catalog-"));
         return files==null?0:files.length;
     }
     public void commit(Catalog c) throws Exception {
         byte[] data=CatalogCodec.encode(c);
         CatalogCodec.decode(data);
         for(String id:c.audio())promote(id);
+        if(Files.exists(path(INDEX))){
+            Path copy=Files.createTempFile(dir,"pending-",".part");
+            try{
+                Files.copy(path(INDEX),copy,StandardCopyOption.REPLACE_EXISTING);
+                Files.move(copy,path(PREVIOUS),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+            }finally{Files.deleteIfExists(copy);}
+        }
         write(INDEX,data);
         clean(c);
     }
@@ -248,8 +362,17 @@ public final class Vault {
         if(kept!=null) for(File f:kept) n+=f.length();
         return n;
     }
-    public void backup(OutputStream target,char[] password)throws Exception{
+    /** Returns how many damaged recordings were left out. One of them must not stop the rest. */
+    public int backup(OutputStream target,char[] password)throws Exception{
         Catalog c=load();
+        int skipped=0;
+        for(String id:c.audio()){
+            try(PcmFile.Source s=source(id)){s.verify();continue;}
+            catch(Exception failure){if(!damaged(failure) && !(failure instanceof NoSuchFileException))throw failure;}
+            skipped++;
+            c.messages.values().removeIf(m->m.audio.equals(id));
+            for(Catalog.Greeting g:new ArrayList<>(c.greetings.values()))if(g.audio.equals(id))c.removeGreeting(g.id);
+        }
         DataOutputStream out=new DataOutputStream(new BufferedOutputStream(target));
         byte[] salt=new byte[16];new SecureRandom().nextBytes(salt);
         SecretKey portable=Sealed.portable(password,salt);
@@ -269,6 +392,7 @@ public final class Vault {
             }
         }
         out.flush();
+        return skipped;
     }
     public Catalog restore(InputStream source,char[] password)throws Exception{
         Catalog old=load();
