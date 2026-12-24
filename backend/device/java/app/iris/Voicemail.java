@@ -37,6 +37,7 @@ final class Voicemail extends MailControl {
         public void audioChanged(){}
         public void renameCaller(String key,String name){}
         public boolean ready(){return true;}
+        public boolean visible(){return false;}
         public void keepOn(boolean on){}
         public void explain(String title,String message){toast(message);}
         public CancellationSignal unlock(Runnable done,Runnable failed){failed.run();return new CancellationSignal();}

@@ -149,7 +149,7 @@ public class Calls extends InCallService {
         Faults.guard("flip",flip::stop);outputs.clear();
         for(Call call:active)Faults.guard("call list",()->call.unregisterCallback(changes));
         if(service==this){service=null;current=null;session="";if(screen!=null)screen.finish();}
-        proximity.release(0);
+        proximity.release(0);later.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
     final CallOutputs outputs=new CallOutputs(this);
@@ -260,7 +260,7 @@ public class Calls extends InCallService {
         }
         current=next;
         if(focus!=current){
-            stopAnnouncement();announced=false;quiet=false;warning=null;
+            stopAnnouncement();announced=false;quiet=false;warning=null;rang=android.os.SystemClock.elapsedRealtime();
             callerNumber=null;focus=current;session=UUID.randomUUID().toString();repeat=false;
             if(current!=null&&current.getState()==Call.STATE_RINGING)Faults.guard("caller rules",this::classify);
         }
@@ -296,20 +296,45 @@ public class Calls extends InCallService {
         quiet=!repeat&&(busy||spam&&p.getBoolean("silenceSpam",false));
         if(quiet&&active.size()==1)try{getSystemService(TelecomManager.class).silenceRinger();}catch(SecurityException ignored){}
     }
+    /** The call screen came to the front or left it. */
+    void seen(){if(current!=null&&current.getState()==Call.STATE_RINGING)announceCall();}
+    private static final long APPEARS=1300;
+    private final android.os.Handler later=new android.os.Handler(android.os.Looper.getMainLooper());
+    private long rang;
+    private String channel="";
+    /**
+     * Android draws a call banner over the circle, although the circle is already there. So the banner waits for the
+     * call screen and comes only when that does not appear. A locked or dark phone gets everything at once.
+     */
+    private boolean banner(){
+        if(screen!=null&&screen.visible())return false;
+        if(getSystemService(KeyguardManager.class).isKeyguardLocked()||!getSystemService(android.os.PowerManager.class).isInteractive())return true;
+        long left=rang+APPEARS-android.os.SystemClock.elapsedRealtime();
+        if(left<=0)return true;
+        later.removeCallbacksAndMessages(null);
+        later.postDelayed(()->{if(service==this)Faults.guard("call notification",this::seen);},left+20);
+        return false;
+    }
     private void announceCall(){
         NotificationManager nm=getSystemService(NotificationManager.class);
-        if(current==null){nm.cancel(11);return;}
+        if(current==null){nm.cancel(11);later.removeCallbacksAndMessages(null);channel="";return;}
 
         boolean ringing=current.getState()==Call.STATE_RINGING;
         names.put(current,callerName);
-        NotificationChannel channel=new NotificationChannel("calls","Phone calls",NotificationManager.IMPORTANCE_HIGH);
-        channel.setSound(null,null);nm.createNotificationChannel(channel);
+        boolean banner=ringing&&Faults.ask("call banner",true,this::banner);
+        String wanted=banner?"calls":"calls-shown";
+        NotificationChannel kind=new NotificationChannel(wanted,banner?"Phone calls":"Calls on the screen",
+            banner?NotificationManager.IMPORTANCE_HIGH:NotificationManager.IMPORTANCE_LOW);
+        kind.setSound(null,null);nm.createNotificationChannel(kind);
+        // A notification that is already showing keeps its old kind.
+        if(!wanted.equals(channel)&&!channel.isEmpty())nm.cancel(11);
+        channel=wanted;
         PendingIntent pi=PendingIntent.getActivity(this,1,intent(),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b=new Notification.Builder(this,"calls").setSmallIcon(R.drawable.signal)
+        Notification.Builder b=new Notification.Builder(this,wanted).setSmallIcon(R.drawable.signal)
             .setContentTitle(group(current)?"Conference call":callerName).setContentText(ringing?"Incoming call · Tap to open Iris":"Call in progress · Tap for controls")
             .setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_CALL).setContentIntent(pi);
         if(ringing){
-            b.setFullScreenIntent(pi,true);
+            if(banner)b.setFullScreenIntent(pi,true);
             b.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,"Decline",action("decline")).build());
             b.addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,"Answer",action("answer")).build());
             if(repeat)b.setContentText("Repeat trusted call within 3 minutes");

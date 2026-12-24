@@ -11,15 +11,17 @@ final class MailPanel {
         state.setSingleLine(false);
         state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         phone.put(panel,state,-2);
-        if(progress.canTakeOver()){
-            timer(phone,panel,progress);
-            phone.put(panel,phone.button("Take over",progress::takeOver),48);
-        }
-        if(progress.canSave())phone.put(panel,phone.button("Save now",progress::saveNow),48);
+        // Every row keeps its height while voicemail works, so Take over and End never move or change their meaning.
+        TextView timer=phone.center("",24,phone.INK,true);timer.setTypeface(android.graphics.Typeface.MONOSPACE);
+        phone.put(panel,timer,44);
+        if(progress.elapsed()>=0)run(phone,timer,progress);
+        TextView note=phone.center(progress.canSave()?"End saves the message.":"",14,phone.SUB,false);
+        phone.put(panel,note,28);
+        TextView take=phone.large("Take over",progress::takeOver);
+        if(!progress.canTakeOver())take.setVisibility(View.INVISIBLE);
+        phone.put(panel,take,60);
     }
-    private static void timer(Phone phone,LinearLayout panel,MailControl.Progress progress){
-        TextView timer=phone.center("",16,phone.INK,false);
-        phone.put(panel,timer,48);
+    private static void run(Phone phone,TextView timer,MailControl.Progress progress){
         timer.post(new Runnable(){
             @Override public void run(){
                 long elapsed=progress.elapsed();

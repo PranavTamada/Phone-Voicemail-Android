@@ -1,5 +1,15 @@
 # Decisions
 
+## 0.37 call screen
+
+Owner decision of 24 December 2026: show less, and never move a button under a finger.
+
+* What does not apply is not shown. Before, seven controls were always there and explained why they did nothing.
+* The panel is built from the bottom up. End is lowest, the row is above it, and extras such as Swap grow upwards into empty space. A hidden button keeps its space.
+* **End also saves.** Save now had appeared where Take over was a moment before, so a late tap ended the call. One button fewer solves that. A second tap ends without waiting for the save.
+* A call in voicemail that is taken over still loses the message so far. See the open decision below.
+* Android's call banner covers the circle, so it comes only when the call screen does not. The wait is 1.3 seconds, and a locked or dark phone does not wait.
+
 ## 0.37, voicemail starts from the phone
 
 Owner decision of 24 December 2026: a friend must be able to set Iris up without a PC, Shizuku or typed commands.

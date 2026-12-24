@@ -31,9 +31,13 @@ public class IrisViews {
         Call.Details details;
         @Implementation protected Call.Details getDetails(){return details;}
         @Implementation protected int getState(){return state;}
-        @Implementation protected Call getParent(){return null;}
-        @Implementation protected java.util.List<Call> getChildren(){return java.util.Collections.emptyList();}
-        @Implementation protected java.util.List<Call> getConferenceableCalls(){return java.util.Collections.emptyList();}
+        Call parent;int split,held;
+        final java.util.List<Call> children=new java.util.ArrayList<>(),mergeable=new java.util.ArrayList<>();
+        @Implementation protected Call getParent(){return parent;}
+        @Implementation protected java.util.List<Call> getChildren(){return children;}
+        @Implementation protected java.util.List<Call> getConferenceableCalls(){return mergeable;}
+        @Implementation protected void splitFromConference(){split++;}
+        @Implementation protected void hold(){held++;state=Call.STATE_HOLDING;}
         @Implementation protected void answer(int video){answered++;if(!slow)state=Call.STATE_ACTIVE;}
         @Implementation protected void reject(boolean message,String text){rejected++;state=Call.STATE_DISCONNECTED;}
         @Implementation protected void disconnect(){disconnected++;state=Call.STATE_DISCONNECTED;}
@@ -671,33 +675,172 @@ public class IrisViews {
             for(int id:CallWheel.ACTIONS)if(a.getId()==id)out.add(a.getLabel().toString());
         return out;
     }
-    /** Every control is in the same place in every state, and one that cannot be used says why. */
+    /** The clickable place of a control that can be seen, or nothing. */
+    private static android.graphics.Rect place(View root,String label){
+        View v=find(root,label);if(v==null)return null;
+        while(!v.isClickable())v=(View)v.getParent();
+        for(View up=v;;up=(View)up.getParent()){if(up.getVisibility()!=View.VISIBLE)return null;if(up==root||!(up.getParent() instanceof View))break;}
+        int[] at=new int[2];v.getLocationInWindow(at);
+        return new android.graphics.Rect(at[0],at[1],at[0]+v.getWidth(),at[1]+v.getHeight());
+    }
+    /** What stays is always in the same place. What does not apply is not there. */
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers="w360dp-h740dp-xhdpi")
     public void callControlsKeepTheirPlaces()throws Exception{
         RuntimeEnvironment.getApplication().getSharedPreferences("iris",0).edit().putInt("motion",0).commit();
         Line line=incoming();
-        String[] names={"Mute","Keypad","Audio","Hold","Add call","Merge","Swap"};
         try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
             Phone p=host.get();
-            java.util.List<String> first=null;
+            java.util.Map<String,android.graphics.Rect> first=new java.util.HashMap<>();
             for(int state:new int[]{Call.STATE_DIALING,Call.STATE_ACTIVE,Call.STATE_HOLDING}){
                 ReflectionHelpers.setField(line.details,"mCallCapabilities",state==Call.STATE_DIALING?0:Call.Details.CAPABILITY_HOLD);
                 state(line,state);layOut(p.stage);
-                java.util.List<String> places=new java.util.ArrayList<>();
-                for(String name:names){
-                    View v=find(p.root,state==Call.STATE_HOLDING&&name.equals("Hold")?"Resume":name);
-                    assertNotNull(name+" in state "+state,v);
-                    while(!v.isClickable())v=(View)v.getParent();
-                    int[] at=new int[2];v.getLocationInWindow(at);places.add(name+at[0]+","+at[1]);
+                for(String name:new String[]{"Mute","Keypad","Speaker, off","More","End call"}){
+                    android.graphics.Rect at=place(p.root,name);
+                    if(at==null)continue;
+                    assertTrue(name+" is large enough",at.height()>=96);
+                    android.graphics.Rect before=first.putIfAbsent(name,at);
+                    if(before!=null)assertEquals(name+" in state "+state,before,at);
                 }
-                if(first==null)first=places;else assertEquals(first,places);
+                assertEquals("Keypad",state==Call.STATE_ACTIVE,place(p.root,"Keypad")!=null);
+                assertEquals("More",state==Call.STATE_ACTIVE,place(p.root,"More")!=null);
+                assertEquals("Resume",state==Call.STATE_HOLDING,place(p.root,"Resume")!=null);
+                for(String none:new String[]{"Swap","Merge","Hold","Add call"})assertNull(none+" with one call",find(p.root,none));
                 if(state==Call.STATE_ACTIVE)snapshot(p.stage,"Iris-InCall");
             }
+            assertEquals(5,first.size());
+            click(p.root,"Resume");assertEquals(1,line.resumed);
             state(line,Call.STATE_ACTIVE);
-            click(p.root,"Merge, unavailable. Add a second call first");
-            assertEquals("Add a second call first.",ShadowToast.getTextOfLatestToast());
-            click(p.root,"Swap, unavailable. There is no second call");
-            assertNotNull(find(p.root,"Add call, unavailable. The phone cannot add a call now"));
+            click(p.root,"More");
+            selectRow(ShadowAlertDialog.getLatestAlertDialog(),0);
+            assertEquals("Hold is under More",1,line.held);
+        }
+    }
+    private static Line another(String number,int state){
+        Call second=Shadow.newInstanceOf(Call.class);
+        Line other=Shadow.extract(second);other.state=state;
+        other.details=Shadow.newInstanceOf(Call.Details.class);
+        ReflectionHelpers.setField(other.details,"mHandle",android.net.Uri.parse("tel:"+number));
+        return other;
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers="w360dp-h740dp-xhdpi")
+    public void twoCallsShowWhoIsTalking()throws Exception{
+        RuntimeEnvironment.getApplication().getSharedPreferences("iris",0).edit().putInt("motion",0).commit();
+        Line line=incoming();line.state=Call.STATE_HOLDING;Call one=Calls.current;
+        Call second=Shadow.newInstanceOf(Call.class);Line other=Shadow.extract(second);
+        other.state=Call.STATE_ACTIVE;other.details=another("00001",0).details;
+        ReflectionHelpers.setField(line.details,"mCreationTimeMillis",1000L);
+        ReflectionHelpers.setField(other.details,"mCreationTimeMillis",2000L);
+        Calls.service.onCallAdded(second);
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            Phone p=host.get();layOut(p.stage);snapshot(p.stage,"Iris-TwoCalls");layOut(p.stage);
+            assertNotNull(find(p.root,"00000, on hold"));assertNotNull(find(p.root,"00001, talking now"));
+            assertNotNull(place(p.root,"Swap"));assertNull("the network cannot merge these",find(p.root,"Merge"));
+            int[] top=new int[2],below=new int[2];
+            find(p.root,"00000, on hold").getLocationInWindow(top);find(p.root,"00001, talking now").getLocationInWindow(below);
+            assertTrue(top[1]<below[1]);
+            other.mergeable.add(one);
+            line.state=Call.STATE_ACTIVE;other.state=Call.STATE_HOLDING;Calls.service.update(false);layOut(p.stage);
+            int[] again=new int[2];find(p.root,"00000, talking now").getLocationInWindow(again);
+            assertEquals("a swap moves nobody",top[1],again[1]);
+            assertNotNull(find(p.root,"00001, on hold"));
+            assertNotNull(place(p.root,"Merge"));
+        }
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers="w360dp-h740dp-xhdpi")
+    public void conferenceShowsPeopleAndOnlyWhatTheNetworkAllows()throws Exception{
+        RuntimeEnvironment.getApplication().getSharedPreferences("iris",0).edit().putInt("motion",0).commit();
+        Line line=incoming();line.state=Call.STATE_ACTIVE;Call whole=Calls.current;
+        Call[] people=new Call[2];Line[] lines=new Line[2];
+        for(int i=0;i<2;i++){
+            people[i]=Shadow.newInstanceOf(Call.class);lines[i]=Shadow.extract(people[i]);
+            lines[i].state=Call.STATE_ACTIVE;lines[i].details=another("0010"+i,0).details;lines[i].parent=whole;
+            line.children.add(people[i]);
+        }
+        ReflectionHelpers.setField(lines[0].details,"mCallCapabilities",
+            Call.Details.CAPABILITY_SEPARATE_FROM_CONFERENCE|Call.Details.CAPABILITY_DISCONNECT_FROM_CONFERENCE);
+        Calls.service.update(false);
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            Phone p=host.get();layOut(p.stage);snapshot(p.stage,"Iris-Conference");
+            assertNotNull(find(p.root,"00100"));assertNotNull(find(p.root,"00101"));
+            assertNull(find(p.root,"Talk alone with 00101"));assertNull(find(p.root,"Remove 00101"));
+            click(p.root,"Talk alone with 00100");click(p.root,"Remove 00100");
+            assertEquals(1,lines[0].split);assertEquals(1,lines[0].disconnected);assertEquals(0,line.disconnected);
+            assertNotNull(place(p.root,"End conference"));
+        }
+    }
+    @Test public void speakerIsOneTapUntilThereIsAHeadset()throws Exception{
+        Line line=incoming();state(line,Call.STATE_ACTIVE);
+        CallOutputs audio=Calls.service.outputs;
+        audio.options.clear();audio.options.add(output(android.telecom.CallAudioState.ROUTE_EARPIECE));
+        audio.options.add(output(android.telecom.CallAudioState.ROUTE_SPEAKER));audio.active=audio.options.get(0);
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            Phone p=host.get();audio.changed();
+            click(p.root,"Speaker, off");
+            assertNull("no list to choose from",p.outputDialog);
+            assertEquals(android.telecom.CallAudioState.ROUTE_SPEAKER,(audio.pending==null?audio.active:audio.pending).route);
+            audio.pending=null;audio.active=audio.options.get(1);audio.changed();
+            assertNotNull(find(p.root,"Speaker, on"));
+            audio.options.add(output(android.telecom.CallAudioState.ROUTE_WIRED_HEADSET));audio.active=audio.options.get(2);audio.changed();
+            assertNotNull(find(p.root,"Headset"));
+            click(p.root,"Headset");
+            assertTrue("with a headset there is a choice",p.outputDialog.isShowing());
+        }
+    }
+    /** Android's own banner would lie over the circle. It must still come when the circle is not on the screen. */
+    @Test public void bannerComesOnlyWithoutTheCallScreen()throws Exception{
+        Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.os.PowerManager.class)).setIsInteractive(true);
+        Line line=incoming();
+        assertEquals("the screen gets a moment to appear","calls-shown",posted(11).getChannelId());
+        assertNull(posted(11).fullScreenIntent);
+        advance(1500);
+        assertEquals("it did not appear","calls",posted(11).getChannelId());
+        assertNotNull(posted(11).fullScreenIntent);
+        assertEquals(java.util.Arrays.asList("Decline","Answer"),actions(posted(11)));
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            assertEquals("nothing covers the circle","calls-shown",posted(11).getChannelId());
+            advance(3000);assertEquals("calls-shown",posted(11).getChannelId());
+            host.pause();
+            assertEquals("left while it rings","calls",posted(11).getChannelId());
+        }
+        Calls.service.onCallRemoved(Calls.current);
+        Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.os.PowerManager.class)).setIsInteractive(false);
+        incoming();
+        assertEquals("a dark phone gets everything at once","calls",posted(11).getChannelId());
+        assertNotNull(posted(11).fullScreenIntent);
+    }
+    private static final class Stage implements MailControl.Progress {
+        boolean take,save;int taken,saved;long time=-1;String title="Getting ready…";
+        public String title(){return title;}
+        public long elapsed(){return time;}
+        public long total(){return 0;}
+        public boolean canTakeOver(){return take;}
+        public boolean canSave(){return save;}
+        public void takeOver(){taken++;}
+        public void saveNow(){saved++;}
+    }
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers="w360dp-h740dp-xhdpi")
+    public void voicemailButtonsNeverChangePlaces()throws Exception{
+        RuntimeEnvironment.getApplication().getSharedPreferences("iris",0).edit().putInt("motion",0).commit();
+        Line line=incoming();line.state=Call.STATE_ACTIVE;
+        Stage stage=new Stage();int[] cancelled={0};
+        ReflectionHelpers.setField(Calls.service,"mail",new Handled(Calls.service,stage,cancelled));
+        try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
+            Phone p=host.get();layOut(p.stage);
+            android.graphics.Rect end=place(p.root,"End"),take=null;
+            assertNotNull(end);assertNull(place(p.root,"Take over"));
+            for(int step=0;step<2;step++){
+                stage.take=true;stage.save=step==1;stage.time=1000;stage.title=step==0?"Playing your greeting":"Recording the message";
+                Calls.service.mail.revision++;p.refresh();layOut(p.stage);
+                assertEquals(end,place(p.root,"End"));
+                android.graphics.Rect now=place(p.root,"Take over");assertNotNull(now);
+                if(take!=null)assertEquals(take,now);take=now;
+                assertNull("no third button",find(p.root,"Save now"));
+            }
+            snapshot(p.stage,"Iris-InVoicemail");
+            click(p.root,"End");
+            assertEquals("End keeps the message",1,stage.saved);assertEquals(0,cancelled[0]);
+            click(p.root,"End");
+            assertEquals("a second tap does not wait",1,cancelled[0]);assertEquals(1,stage.saved);assertEquals(0,stage.taken);
         }
     }
     /** With two calls Android reports neither as able to hold, as seen on Android 15. Swap must still be offered. */
@@ -731,7 +874,7 @@ public class IrisViews {
             java.util.List<String> faults=new java.util.ArrayList<>();
             audit(p.stage,where,faults);
             android.graphics.Rect seen=new android.graphics.Rect();
-            for(String name:new String[]{"Mute","Swap","End call"}){
+            for(String name:new String[]{"Mute","Speaker, off","End call"}){
                 View v=find(p.root,name);assertNotNull(name,v);
                 assertTrue(name+" is off screen",v.getGlobalVisibleRect(seen));
                 assertEquals(name+" is cut off",v.getHeight(),seen.height());
@@ -1331,6 +1474,15 @@ public class IrisViews {
         void cancel(){throw new IllegalStateException();}
         boolean owns(Call call){throw new NoClassDefFoundError();}
     }
+    private static final class Handled extends MailControl {
+        final Progress stage;final int[] cancelled;
+        Handled(Calls calls,Progress stage,int[] cancelled){super(calls);this.stage=stage;this.cancelled=cancelled;}
+        String label(Call call){return "";}
+        void request(CallScreen screen,Call call){}
+        boolean owns(Call call){return true;}
+        Progress progress(){return stage;}
+        void cancel(){cancelled[0]++;}
+    }
     @Test public void brokenVoicemailNeverStopsACall()throws Exception{
         for(boolean yes:new boolean[]{true,false}){
             Line line=incoming();Calls service=Calls.service;Call call=Calls.current;
@@ -1594,6 +1746,7 @@ public class IrisViews {
         public void audioChanged(){}
         public void renameCaller(String key,String name){}
         public boolean ready(){return true;}
+        public boolean visible(){return true;}
         public void keepOn(boolean on){}
         public void explain(String title,String message){}
         public android.os.CancellationSignal unlock(Runnable done,Runnable failed){return new android.os.CancellationSignal();}

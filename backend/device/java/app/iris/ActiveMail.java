@@ -73,7 +73,7 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
                 muteRequested=true;
                 checks.test.step(TrialReport.Step.SECURING_AUDIO_ROUTE);
                 step(ACTIVE,checks.access(session.choice().replies,false,service.outputs.muted));
-                title="Verifying mute and call audio…";
+                title="Getting ready…";
                 service.setMuted(true);control.render();schedule();return;
             }
             boolean off=service.outputs.muted && checks.audio.isMicrophoneMute();
@@ -139,11 +139,11 @@ final class ActiveMail implements AndroidTrial.Host, MailControl.Progress {
         if(cancelled || takingOver)throw new IllegalStateException("cancelled");
         String text;
         switch(phase){
-            case "greeting":step(VERIFIED,verified);checks.test.step(TrialReport.Step.PLAYING_GREETING);text="Playing greeting";break;
-            case "beep":step(GREETED,verified);checks.test.step(TrialReport.Step.PLAYING_BEEP);text="Playing tone";break;
-            case "opening":text="Checking caller audio…";break;
-            case "recording":step(BEEPED,verified);checks.test.step(TrialReport.Step.RECORDING_REPLY);text="Recording reply";break;
-            case "saving":step(remote?REMOTE:SAVE,verified);checks.test.step(TrialReport.Step.FINALIZING);text="Saving reply…";break;
+            case "greeting":step(VERIFIED,verified);checks.test.step(TrialReport.Step.PLAYING_GREETING);text="Playing your greeting";break;
+            case "beep":step(GREETED,verified);checks.test.step(TrialReport.Step.PLAYING_BEEP);text="Playing the tone";break;
+            case "opening":text="Listening for the caller…";break;
+            case "recording":step(BEEPED,verified);checks.test.step(TrialReport.Step.RECORDING_REPLY);text="Recording the message";break;
+            case "saving":step(remote?REMOTE:SAVE,verified);checks.test.step(TrialReport.Step.FINALIZING);text="Saving the message…";break;
             default:return;
         }
         control.main.post(()->{

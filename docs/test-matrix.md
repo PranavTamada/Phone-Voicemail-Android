@@ -106,7 +106,6 @@ PC tests with a simulated call at 320x480, 360x640, 360x740 and 640x320 dp, up t
 | Voicemail not ready, or no texts for this call | Dimmed, gives the reason, the call keeps ringing |
 | Call or voicemail changes during a drag | The drag survives, the screen redraws after it |
 | TalkBack | Four actions, and a list on a double tap |
-| Dialing, connected, on hold | Seven controls in the same places, unavailable ones say why |
 
 ## 0.35 contacts
 
@@ -149,6 +148,20 @@ PC tests with stand-ins. Automatic voicemail also worked on live calls on 23 Dec
 | Locked screen | Answers |
 | Session ended, setting turned off, app lock on | Rings |
 | Greeting without recording notice, or no library | Rings |
+
+## 0.37 call screen
+
+| Case | Expected | Checked with |
+| --- | --- | --- |
+| Dialing, connected, on hold | Mute, Keypad, Speaker, More and End never move. Nothing that does not apply is shown | PC and emulator |
+| Two calls, then swapped | Same order, the active one is marked. Swap, and Merge only if possible | PC and emulator, Merge on the PC only |
+| Conference | People, with only the actions the network allows | PC |
+| Speaker without and with a headset | One tap, or a list | PC |
+| Voicemail stages | Take over and End never move, no third button | PC and emulator |
+| End while recording, then once more | Message saved, then the call ends at once | PC and emulator |
+| Ringing with the call screen open | No banner over the circle | PC and emulator |
+| Screen does not appear, or is left | Banner with Decline and Answer | PC and emulator |
+| Locked or dark phone | Everything at once | PC and emulator |
 
 ## 0.37 built-in starter
 
