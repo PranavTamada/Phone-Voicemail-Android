@@ -137,16 +137,17 @@ check '[ $starts = 2 ] && [ $(gap 1 900) -ge 15 ] && [ $(gap 1 900) -le 40 ]' 'w
 }
 
 group8() {
-fail='1 failed'; for i in 1 2 3 4 5 6 7 8 9 10; do fail="$fail|1 failed"; done
+fail='1 failed'; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do fail="$fail|1 failed"; done
 # A long beat only saves fake waiting here.
 IRIS_BEAT=300 scene "$fail|1 keep=no" 2810 0
-check '[ $code = 0 ] && [ $starts = 12 ]' 'never gives up'
-check '[ $(gap 1 1) -le 4 ] && [ $(gap 4 1) -ge 10 ] && [ $(gap 7 1) -ge 60 ] && [ $(gap 10 1) -ge 600 ] && [ $(gap 11 1) -ge 600 ] && [ $(gap 11 1) -le 610 ]' 'waits longer each time, up to ten minutes'
+check '[ $code = 0 ] && [ $starts = 14 ]' 'never gives up'
+check '[ $(gap 1 1) -le 4 ] && [ $(gap 5 1) -ge 8 ] && [ $(gap 8 1) -ge 20 ] && [ $(gap 9 1) -ge 60 ] && [ $(gap 12 1) -ge 600 ] && [ $(gap 13 1) -ge 600 ] && [ $(gap 13 1) -le 610 ]' 'waits longer each time, up to ten minutes'
+check '[ $(gap 8 1) -le 30 ]' 'eight failures in a row still leave a minute to recover in'
 }
 
 group9() {
 scene '1 failed|1 failed|1 failed|700 killed|1 keep=no' 2810 0
-check '[ $starts = 5 ] && [ $(gap 3 1) -ge 5 ] && [ $(gap 4 700) -le 4 ]' 'a healthy session resets the delay'
+check '[ $starts = 5 ] && [ $(gap 3 1) -ge 4 ] && [ $(gap 4 700) -le 4 ]' 'a healthy session resets the delay'
 }
 
 group10() {
