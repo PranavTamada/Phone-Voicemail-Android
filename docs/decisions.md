@@ -1,5 +1,16 @@
 # Decisions
 
+## 0.37, voicemail starts from the phone
+
+Owner decision of 24 December 2026: a friend must be able to set Iris up without a PC, Shizuku or typed commands.
+
+* Iris Device contains a Wireless debugging client from a maintained library. Writing our own pairing or TLS was ruled out. See [third-party parts](third-party.md).
+* This changes two older rules. Iris Device may use the network, but only to reach 127.0.0.1. And it may hold one permission granted over that connection, WRITE_SECURE_SETTINGS.
+* That permission is a choice in the setup, not a condition. Without it the owner turns Wireless debugging on by hand after each restart. It allows more than Iris uses it for, so the setup screen names it.
+* Main is open to other apps because it is the phone app. An intent can therefore only open the setup page. The button in the notification goes to a receiver that is not exported and asks for the screen lock.
+* USB debugging stays on. The setup says that some banking apps refuse to open then.
+* A start from the PC still works and stays the backup.
+
 ## 0.37 calls first, voicemail second
 
 Built on 24 December 2026 for app.iris.device, partly shared with the ordinary app. Counts are in [verification 0.37](verification-0.37.md).

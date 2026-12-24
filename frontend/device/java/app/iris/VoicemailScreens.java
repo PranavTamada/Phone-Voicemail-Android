@@ -14,6 +14,11 @@ final class VoicemailScreens {
     static void settings(Main m){TestPanel.show(m);}
     static void paused(Main m){TestPanel.pause(m);}
     static void opened(Main m){
+        // The notification only opens this screen. Voicemail starts with a tap in Iris, never with an outside request.
+        if(SessionNotice.FIX.equals(m.getIntent().getAction())){
+            m.getIntent().setAction(null);StarterReceiver.done(m);
+            if(!Voicemail.ready())StarterScreens.show(m);
+        }else StarterScreens.resume(m);
         UsbTrial running=UsbTrial.live;
         if(running!=null){
             // Only a session that still needs the owner interrupts them.
@@ -24,7 +29,7 @@ final class VoicemailScreens {
     /** Shown on the Voicemail page. Ready is claimed only after a live check. */
     static String state(android.content.Context c){
         return Voicemail.ready()?"Voicemail ready":KeepOn.wanted(c)?
-            "Voicemail off. Trying to restart it. If this stays, connect to the PC.":"Voicemail off. Connect to the PC to start it.";
+            "Voicemail is off. Iris is trying to restart it.":"Voicemail is off.";
     }
     /** Every runtime permission voicemail needs that is still missing. The phone role grants only some. */
     static String[] permissions(Main m){
@@ -64,6 +69,7 @@ final class VoicemailScreens {
         state.setMinimumHeight(m.dp(48));state.setGravity(android.view.Gravity.CENTER_VERTICAL);
         m.click(state,()->settings(m));
         follow(m,state);
+        if(!Voicemail.ready() && UsbTrial.live==null)button(m,card,"Turn on voicemail",()->StarterScreens.show(m));
         if(!m.isDialer()){
             line(m,card,"Iris Device is not the phone app, so voicemail cannot answer.",14,m.INK);
             button(m,card,"Choose phone app",m::setup);

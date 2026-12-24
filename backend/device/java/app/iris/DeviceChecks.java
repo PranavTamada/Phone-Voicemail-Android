@@ -58,7 +58,7 @@ final class DeviceChecks implements app.iris.domain.Providers.Provider {
     String missing(boolean replies){
         String basic=ordinary(replies);
         if(!basic.isEmpty())return basic;
-        if(test==null || test!=UsbTrial.live)return "No voicemail session. Start it from the PC.";
+        if(test==null || test!=UsbTrial.live)return "Voicemail is off.";
         if(!test.ready()){
             if(test.session.stage==SessionPermit.Stage.ENDED)return "Session ended · "+SafeReasons.filter(test.session.result);
             return "Voicemail session is not ready";

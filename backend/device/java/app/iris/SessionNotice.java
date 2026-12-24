@@ -5,7 +5,7 @@ import android.content.*;
 
 /** What the phone says about voicemail while Iris is closed. No caller data. */
 final class SessionNotice {
-    static final int READY=129,STATE=130,SAVED=128;
+    static final int READY=129,STATE=130,SAVED=128,STARTING=132;
     /** Opens Iris at the one step that turns voicemail on again. */
     static final String FIX="app.iris.TURN_ON_VOICEMAIL";
     /** Belongs to SessionService, so it cannot outlive this process. */
@@ -25,7 +25,7 @@ final class SessionNotice {
     }
     static void on(Context c){
         KeepOn.off(c,0,"");
-        cancel(c,STATE);
+        cancel(c,STATE);cancel(c,STARTING);
         SessionService.start(c);
         OffWatch.alive(c);
     }
@@ -46,6 +46,24 @@ final class SessionNotice {
         show(c,STATE,"voicemail-stopped","Voicemail stopped","Voicemail is off",
             (why.isEmpty()?"":why+". ")+"Iris keeps trying. Calls ring normally.",FIX);
     }
+    static void restarted(Context c){
+        show(c,STATE,"voicemail-stopped","Voicemail stopped","Voicemail is off after the restart",
+            "Calls work normally. Voicemail needs Wi-Fi or a hotspot for about a minute.",FIX);
+    }
+    static void notStarted(Context c,String why){
+        cancel(c,STARTING);
+        show(c,STATE,"voicemail-stopped","Voicemail stopped","Voicemail is still off",why,FIX);
+    }
+    /** Has its own number: Android would let the notice that replaces this one time out as well. */
+    static void starting(Context c){
+        try{
+            cancel(c,STATE);
+            channel(c,"voicemail-state","Voicemail status",NotificationManager.IMPORTANCE_LOW);
+            c.getSystemService(NotificationManager.class).notify(STARTING,new Notification.Builder(c,"voicemail-state")
+                .setSmallIcon(R.drawable.signal).setContentTitle("Turning voicemail on…").setContentText("This takes up to half a minute.")
+                .setContentIntent(open(c,null)).setTimeoutAfter(60000).build());
+        }catch(RuntimeException unavailable){/* The app still shows the state. */}
+    }
     static void saved(Context c)throws RuntimeException{
         NotificationManager nm=c.getSystemService(NotificationManager.class);
         NotificationChannel channel=new NotificationChannel("local-voicemail","Voicemail",NotificationManager.IMPORTANCE_DEFAULT);
@@ -59,10 +77,13 @@ final class SessionNotice {
     private static void show(Context c,int id,String channel,String name,String title,String text,String action){
         try{
             channel(c,channel,name,NotificationManager.IMPORTANCE_DEFAULT);
-            c.getSystemService(NotificationManager.class).notify(id,new Notification.Builder(c,channel).setSmallIcon(R.drawable.signal)
+            // A group of its own. Otherwise Android folds Iris's notices together and hides the button.
+            c.getSystemService(NotificationManager.class).notify(id,new Notification.Builder(c,channel).setSmallIcon(R.drawable.signal).setGroup("voicemail")
                 .setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
                 .setContentIntent(open(c,action)).setOnlyAlertOnce(true).setAutoCancel(true)
-                .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,"Turn on",open(c,action)).build()).build());
+                // One tap when this phone is paired. Otherwise Iris opens at the step that is missing.
+                .addAction(Phones.paired(c)?StarterReceiver.button(c):
+                    new Notification.Action.Builder((android.graphics.drawable.Icon)null,"Turn on",open(c,action)).build()).build());
         }catch(RuntimeException unavailable){/* The app still shows the state. */}
     }
     private static void channel(Context c,String id,String name,int importance){

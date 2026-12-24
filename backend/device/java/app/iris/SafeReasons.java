@@ -8,7 +8,7 @@ final class SafeReasons {
             case "Voicemail session resumed":
             case "Kept the part received before the interruption":
             case "Android session connection was lost":
-            case "No voicemail session. Start it from the PC.":
+            case "Voicemail is off.":
             case "Session access changed. Call keeps ringing.":
             case "Stopped by owner":
             case "Stopped from the PC":

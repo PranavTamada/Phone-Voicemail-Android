@@ -23,6 +23,8 @@ public final class UsbTrial extends Instrumentation {
     String token;
     /** Restarted by the watcher with a token that the owner's approval still covers. */
     boolean resumed;
+    /** The first session after a tap in Iris. The start closed Iris, so Iris opens again. */
+    boolean show;
     /** How often to ask whether the lending process is alive. Must stay well under 15 seconds. */
     static final long PING_MS=5000;
     private Context app;
@@ -87,6 +89,7 @@ public final class UsbTrial extends Instrumentation {
         // A new start from the PC replaces the last approval, whatever its watcher was waiting for.
         if(!restart)KeepOn.stop(app);
         resumed=session.resume(restart && KeepOn.accepts(app,token));
+        show=resumed && args.getString("show")!=null;
         baseTX=checks.granted(DeviceChecks.TX);baseRX=checks.granted(DeviceChecks.RX);
         return true;
     }
@@ -198,7 +201,7 @@ public final class UsbTrial extends Instrumentation {
             app.getSharedPreferences("iris",0).edit().putBoolean("voicemailSessionUsed",true).apply();
             // The owner approved this already. Whatever is on the screen stays there.
             recover(app);
-            if(!resumed)app.startActivity(Screens.main(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP));
+            if(!resumed || show)app.startActivity(Screens.main(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP));
             loop();
         }catch(SecurityException denied){session.end("Android denied instrumentation access");}
         catch(Exception denied){session.end("Android instrumentation or device checks unavailable");}

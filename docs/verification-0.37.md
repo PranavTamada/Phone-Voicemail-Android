@@ -20,3 +20,17 @@ Found and fixed on the way:
 | Dragging the circle in the first 1.3 seconds did nothing | Emulator | About half a second. Android gives a screen no touches while it slides in, so the call screen no longer slides |
 
 Two effects belong to the emulator and not to Iris. Its modem ignores a second incoming call, so a small test phone account delivers that one. Its graphics sometimes stall for many seconds in every app at once. The test counts such a stall apart, and only when Android's own SystemUI froze at the same moment.
+
+## Phase 2, built-in starter
+
+The whole setup was done by hand-like taps on the emulator, with and without "Allow one tap": developer options, pairing with the code in the notification, start, Wi-Fi off, restart of the phone, one tap. Voicemail was on 2 to 4 seconds after the tap, both watchers were detached and the port was closed.
+
+Not proven here: the emulator accepts every debugging key, so only a real phone can show the message for a lost pairing. PC tests imitate it.
+
+| Problem | Now |
+| --- | --- |
+| Android ended the start command when Iris disconnected | Iris hears "started" only once the watcher runs on its own |
+| The port of a pairing pop-up that was already closed was used | Every announced port is tried, the dead ones are skipped |
+| "Voicemail is still off" disappeared after a minute | Has its own notification number |
+| Android folded Iris's notices together and hid the code field | Each has its own group |
+| The debugging port of the last start, still announced by Android, looked like a lost pairing | A port that nobody listens on is skipped. A phone that hangs up is asked twice |

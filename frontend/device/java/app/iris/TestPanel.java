@@ -9,7 +9,7 @@ import android.widget.*;
 import java.lang.ref.WeakReference;
 import static app.iris.SessionPermit.Stage.*;
 
-/** The secure voicemail status sheet. A session can only be started from the PC. */
+/** The secure voicemail status sheet. A session is started from Iris or, as a backup, from a PC. */
 final class TestPanel {
     private static WeakReference<AlertDialog> current=new WeakReference<>(null);
     private final Main main;
@@ -38,12 +38,12 @@ final class TestPanel {
     static String yes(boolean value){return value?"Yes":"No";}
     static String route(int endpoint){return endpoint==1?"Earpiece":endpoint==2?"Bluetooth":endpoint==3?"Wired":"Unverified";}
     static String status(UsbTrial t){
-        if(t==null)return "Voicemail off. Connect to the PC to start it.";
+        if(t==null)return "Voicemail is off.";
         switch(t.session.stage){
             case APPROVAL:return "Match the code with your PC, then start voicemail. Keep USB connected.";
             case CHECKING:return "Checking temporary access… Keep the phone idle.";
             case READY:return t.ready()?"Voicemail ready. You can unplug. It stays on until you stop it or the phone restarts.":
-                "Voicemail session is not responding. Stop it and start again from the PC.";
+                "Voicemail session is not responding. Stop it and turn it on again.";
             default:return "Session ended · "+SafeReasons.filter(t.session.result);
         }
     }

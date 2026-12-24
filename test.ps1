@@ -17,6 +17,7 @@ $java=@('-ea','-cp','build/tests')
 $suites=@(
     @('Host tests','java',($java+'app.iris.tests.Offline')),
     @('Voicemail session checks','java',($java+'app.iris.SessionPermitTest')),
+    @('Built-in starter checks','java',($java+'app.iris.StartingTest')),
     @('Automatic voicemail checks','java',($java+'app.iris.tests.AutoAnswerTest')),
     @('Speech detection checks','java',($java+'app.iris.tests.NoiseTest')),
     @('Playback loudness checks','java',($java+'app.iris.tests.LoudnessTest')),

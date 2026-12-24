@@ -21,11 +21,16 @@ public class LabChecks {
               assertTrue(dex.contains("Lapp/iris/Calls;"));
               for(String forbidden:new String[]{"Confirm and record reply","Confirm greeting only",
                   "See device for details","grantRuntimePermission","executeShellCommand",
-                  "android.permission.WRITE_SECURE_SETTINGS","android.permission.WRITE_SETTINGS","adb_wifi_enabled",
-                  "adb_enabled","adb_allowed_connection_time","development_settings_enabled","_adb-tls-pairing",
-                  "Landroid/accessibilityservice/AccessibilityService;","Landroid/provider/Settings$Secure;",
-                   "android.settings.APPLICATION_DEVELOPMENT_SETTINGS"})
+                  "android.permission.WRITE_SETTINGS","adb_allowed_connection_time",
+                  "Landroid/accessibilityservice/AccessibilityService;","Landroid/provider/Settings$Secure;"})
                   assertFalse(forbidden,dex.contains(forbidden));
+              // The built-in starter. The ordinary app must not even contain the words.
+              for(String starter:new String[]{"android.permission.WRITE_SECURE_SETTINGS","adb_wifi_enabled","adb_enabled",
+                  "development_settings_enabled","_adb-tls-pairing","android.settings.APPLICATION_DEVELOPMENT_SETTINGS",
+                  "Lapp/iris/LocalAdb;","Lio/github/muntashirakon/adb/AdbConnection;","Lorg/conscrypt/Conscrypt;"})
+                  assertEquals(starter,device,dex.contains(starter));
+              // The library would write the phone's debugging identity to the log.
+              for(String logged:new String[]{"Handshake succeeded","Failed to encrypt peer info"})assertFalse(logged,dex.contains(logged));
               for(String symbol:new String[]{"Lapp/iris/UsbTrial;","Lapp/iris/TestPanel;","Lapp/iris/SessionPermit;","Lapp/iris/CallPermit;",
                       "Landroid/app/UiAutomation;","Lapp/iris/TrialStatus;","Lapp/iris/TrialReport;","adoptShellPermissionIdentity","dropShellPermissionIdentity","getUiAutomation"})
                   assertEquals(symbol,device,dex.contains(symbol));
@@ -42,9 +47,14 @@ public class LabChecks {
               "build/device-manifest.xml":"frontend/AndroidManifest.xml"));
           assertEquals(device,xml.contains("android:name=\"app.iris.TrialStatus\" android:exported=\"true\" android:permission=\"android.permission.DUMP\""));
           assertFalse(xml.contains("<uses-permission android:name=\"android.permission.DUMP\""));
-          for(String access:new String[]{"INTERNET","WRITE_SECURE_SETTINGS","WRITE_SETTINGS","QUERY_ALL_PACKAGES",
-              "BIND_ACCESSIBILITY_SERVICE","REQUEST_INSTALL_PACKAGES","RECEIVE_BOOT_COMPLETED","SYSTEM_ALERT_WINDOW"})
+          for(String access:new String[]{"WRITE_SETTINGS","QUERY_ALL_PACKAGES",
+              "BIND_ACCESSIBILITY_SERVICE","REQUEST_INSTALL_PACKAGES","SYSTEM_ALERT_WINDOW"})
               assertFalse(access,xml.contains("android.permission."+access));
+          // The built-in starter needs these. The ordinary app stays without a network.
+          for(String access:new String[]{"INTERNET","ACCESS_NETWORK_STATE","WRITE_SECURE_SETTINGS","RECEIVE_BOOT_COMPLETED","REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"})
+              assertEquals(access,device,xml.contains("<uses-permission android:name=\"android.permission."+access+"\""));
+          assertEquals(device,xml.contains("android:name=\"app.iris.StarterReceiver\" android:exported=\"false\""));
+          assertTrue(xml.contains("android:allowBackup=\"false\""));
           assertEquals(device?1:0,xml.split("<instrumentation",-1).length-1);
           assertEquals(device,xml.contains("android:name=\"app.iris.UsbTrial\" android:targetPackage=\"app.iris.device\""));
       }

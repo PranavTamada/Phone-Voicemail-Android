@@ -10,7 +10,7 @@ Get-ChildItem -LiteralPath build/view-deps -Filter *.aar | ForEach-Object {
     try{[IO.Compression.ZipFileExtensions]::ExtractToFile($archive.GetEntry('classes.jar'),($_.FullName+'.jar'),$true)}
     finally{$archive.Dispose()}
 }
-$cp="build/device-views;build/iris-device-classes.jar;build/zxing-core-3.5.3.jar;build/view-deps/*"
+$cp="build/device-views;build/iris-device-classes.jar;build/zxing-core-3.5.3.jar;build/view-deps/*;build/adb-client/client.jar"
 New-Item -ItemType Directory -Force build/device-views/com/android/tools/test_config | Out-Null
 @(
     'android_resource_apk=build/Iris-Device.apk'
@@ -19,6 +19,7 @@ New-Item -ItemType Directory -Force build/device-views/com/android/tools/test_co
 ) | Set-Content -LiteralPath build/device-views/com/android/tools/test_config.properties -Encoding ascii
 & javac -encoding UTF-8 -proc:none -classpath $cp -d build/device-views verification/IrisViews.java verification/ViewRunner.java verification/LabChecks.java backend/test/java/app/iris/domain/Simulation.java backend/test/java/app/iris/domain/BufferedReply.java
 if($LASTEXITCODE){throw 'Could not compile UI tests'}
+& ./tools/test-network-guard.ps1
 # Load the distribution classes in a separate JVM so the experiment cannot satisfy the tests.
 $ordinary="build/ordinary-views;build/iris-classes.jar;build/zxing-core-3.5.3.jar;build/view-deps/*"
 New-Item -ItemType Directory -Force build/ordinary-views/com/android/tools/test_config | Out-Null

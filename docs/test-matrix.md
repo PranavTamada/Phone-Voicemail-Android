@@ -149,3 +149,18 @@ PC tests with stand-ins. Automatic voicemail also worked on live calls on 23 Dec
 | Locked screen | Answers |
 | Session ended, setting turned off, app lock on | Rings |
 | Greeting without recording notice, or no library | Rings |
+
+## 0.37 built-in starter
+
+| Case | Expected | Checked with |
+| --- | --- | --- |
+| Setup from nothing | One missing step on each screen, right settings page | Emulator |
+| Wrong code, closed pop-up, old port still announced | Clear message, or the open pop-up is used | PC and emulator |
+| Start with and without "Allow one tap" | On within seconds, port closed, Wireless debugging off | Emulator |
+| Wi-Fi off after the start, then Iris killed | Comes back | Emulator |
+| Phone restarted without Wi-Fi | "Calls work normally…", one tap, no new pairing | Emulator |
+| Start without Wi-Fi | Says so, and the notice stays | PC and emulator |
+| Phone forgot the pairing | Asks to pair again | PC, against a server that hangs up. The emulator accepts every key, so a real phone must confirm it |
+| Any other address, name or port | Refused before a packet leaves | PC |
+| Network code outside LocalAdb | build.ps1 stops | PC, tools/test-network-guard.ps1 |
+| Another app opens the setup page | Page opens, nothing starts | PC |

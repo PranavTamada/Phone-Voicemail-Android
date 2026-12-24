@@ -24,8 +24,21 @@ The screen may be off and the phone locked after the button is tapped. With the 
 
 ## Never
 
-No emergency, conference, internet, hidden or blocked callers. No loudspeaker or room microphone. No Internet permission, root, Shizuku or accessibility service.
+No emergency, conference, internet, hidden or blocked callers. No loudspeaker or room microphone. No connection to anything but this phone itself. No root, Shizuku or accessibility service.
 
 ## What the PC can ask
 
 A receiver guarded by Android's DUMP permission returns fixed status codes to the PC script and the watcher. It accepts stop, which is ignored during a call, and one question from the watchers: may voicemail restart now? The answer can also be that a call lost its screen, and then the watcher opens Iris. The receiver cannot start a session.
+
+## Turning it on without a PC
+
+Since 0.37 Iris Device can do what the PC script does. It pairs with this phone's own Wireless debugging once, with the 6-digit code typed into an Iris notification. After that each start is one tap:
+
+1. If the owner allowed it, Iris switches Wireless debugging on. Otherwise the owner does.
+2. Iris finds the port of this phone. It ignores ports that other phones announce, and ports that closed a moment ago.
+3. It connects to 127.0.0.1, sends one fixed command and leaves. The command copies iris-watch.sh out of the installed app, checks that the copy is complete and starts it. Iris hears "started" only after the watcher holds its lock.
+4. The watcher switches Wireless debugging off. No port stays open. Wi-Fi is no longer needed.
+
+The tap is the approval, so there is no second question. The token of that tap is the same kind of proof that the PC script uses. USB debugging must stay on, because Android ends both watchers when USB and Wireless debugging are both off. No cable is needed.
+
+A restart of the phone ends everything. Iris then says so and offers the same tap. Android forgets a pairing that was not used for about a week, unless the owner turns on "Disable adb authorization timeout" in Developer options. Then Iris asks to pair once more.

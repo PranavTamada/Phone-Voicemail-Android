@@ -76,7 +76,7 @@ class Base extends Activity {
     LinearLayout form(){
         LinearLayout f=box(false);pad(f,Aurora.DIALOG_PAD,8);return f;
     }
-    ScrollView scroll(View v){ScrollView sc=new ScrollView(this);sc.addView(v);return sc;}
+    ScrollView scroll(View v){ScrollView sc=new ScrollView(this);sc.setDefaultFocusHighlightEnabled(false);sc.addView(v);return sc;}
     void input(LinearLayout f,EditText e,String label,String example){
         if(e.getId()==View.NO_ID)e.setId(View.generateViewId());
         TextView l=text(label,Aurora.LABEL,INK,true);l.setLabelFor(e.getId());put(f,l,31);

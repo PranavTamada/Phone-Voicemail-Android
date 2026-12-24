@@ -950,7 +950,7 @@ public class IrisViews {
             ClipData data=m.getSystemService(ClipboardManager.class).getPrimaryClip();
             assertNotNull(data);assertTrue(data.getDescription().getExtras().getBoolean(ClipDescription.EXTRA_IS_SENSITIVE));
             String value=data.getItemAt(0).getText().toString();
-            for(String field:new String[]{"Default dialer","MODIFY_PHONE_STATE","CAPTURE_AUDIO_OUTPUT","Voicemail off"})
+            for(String field:new String[]{"Default dialer","MODIFY_PHONE_STATE","CAPTURE_AUDIO_OUTPUT","Voicemail is off"})
                 assertTrue(field,value.contains(field));
             dialog.dismiss();
             UsbTrial test=new UsbTrial();test.ticket="123456";test.attach(m);
@@ -1443,7 +1443,7 @@ public class IrisViews {
         assertTrue(Capabilities.inspect(app).report().contains("Voicemail stops and restarts\n"));
         try(ActivityController<Main> host=Robolectric.buildActivity(Main.class).setup()){
             Main m=host.get();m.mail.lock.open=true;boot(app,4);KeepOn.approve(app,TOKEN);
-            assertTrue(VoicemailScreens.state(m).contains("Trying to restart"));
+            assertTrue(VoicemailScreens.state(m).contains("trying to restart"));
             TestPanel.show(m);
             AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();
             click(dialog.getWindow().getDecorView(),"Copy Diagnostics");
@@ -1609,13 +1609,13 @@ public class IrisViews {
             // Loss of the process or a reboot. A retained reference must fail.
             UsbTrial.live=null;
             assertFalse(Voicemail.ready());
-            assertTrue(previous.missing(true).contains("No voicemail session"));
+            assertTrue(previous.missing(true).contains("Voicemail is off"));
             assertEquals("",Calls.service.mail.label(Calls.current));
             assertFalse(Calls.service.answerForMail(Calls.current));
             assertEquals(0,line.answered);assertEquals(0,line.rejected);
             assertEquals(Call.STATE_RINGING,line.state);
             assertNotSame(old,ready(new Lender()));
-            assertTrue(previous.missing(true).contains("No voicemail session"));
+            assertTrue(previous.missing(true).contains("Voicemail is off"));
         }finally{UsbTrial.live=null;}
     }
     /** On the emulator, Android gave some new calls only the older audio state and sent the endpoints seconds later. */
@@ -2425,6 +2425,100 @@ public class IrisViews {
         try(ActivityController<Phone> host=Robolectric.buildActivity(Phone.class).setup()){
             Phone p=host.get();choose(p,CallWheel.DOWN);
             assertEquals(1,line.rejected);assertEquals(0,line.answered);
+        }
+    }
+    /** The library accepts any address, so Iris refuses before a single packet leaves. */
+    @Test public void starterReachesOnlyThisPhone()throws Exception{
+        LocalAdb adb=new LocalAdb(null);
+        try(java.net.ServerSocket trap=new java.net.ServerSocket(0,5,java.net.InetAddress.getByName("127.0.0.2"))){
+            trap.setSoTimeout(300);
+            for(String other:new String[]{"127.0.0.2","localhost","192.168.1.20","example.com",null}){
+                assertThrows(java.io.IOException.class,()->adb.connect(other,trap.getLocalPort()));
+                assertThrows(java.io.IOException.class,()->adb.pair(other,trap.getLocalPort(),"123456"));
+                assertThrows(IllegalArgumentException.class,()->adb.setHostAddress(other));
+            }
+            assertThrows(java.net.SocketTimeoutException.class,trap::accept);
+        }
+        // tools/adb-client.pro removes the methods that would connect to whatever the network announces.
+        for(java.lang.reflect.Method m:io.github.muntashirakon.adb.AbsAdbConnectionManager.class.getMethods())
+            assertFalse(m.toString(),m.getName().matches("autoConnect|connectTls|connectTcp"));
+    }
+    /** The emulator accepts every key, so a phone that turns Iris away is imitated here. */
+    @Test public void refusedKeyIsNotAnOldPort()throws Exception{
+        java.security.KeyPairGenerator g=java.security.KeyPairGenerator.getInstance("RSA");g.initialize(2048);
+        java.security.KeyPair pair=g.generateKeyPair();
+        AdbKey key=ReflectionHelpers.callConstructor(AdbKey.class,ReflectionHelpers.ClassParameter.from(java.security.PrivateKey.class,pair.getPrivate()),
+            ReflectionHelpers.ClassParameter.from(java.security.cert.Certificate.class,java.security.cert.CertificateFactory.getInstance("X.509")
+                .generateCertificate(new java.io.ByteArrayInputStream(AdbKey.sign(pair)))));
+        java.util.concurrent.atomic.AtomicInteger asked=new java.util.concurrent.atomic.AtomicInteger();
+        java.net.ServerSocket phone=new java.net.ServerSocket(0,5,java.net.InetAddress.getByName("127.0.0.1"));
+        Thread turnsAway=new Thread(()->{
+            try{while(true)try(java.net.Socket s=phone.accept()){asked.incrementAndGet();s.getInputStream().read(new byte[24]);}}
+            catch(java.io.IOException closed){/* The end of the test. */}
+        });
+        turnsAway.setDaemon(true);turnsAway.start();
+        int port=phone.getLocalPort();
+        assertThrows(io.github.muntashirakon.adb.AdbPairingRequiredException.class,()->Starter.reach(new LocalAdb(key),port));
+        assertEquals(2,asked.get());
+        phone.close();
+        assertFalse(Starter.reach(new LocalAdb(key),port));
+    }
+    @Test public void starterCertificateIsValid()throws Exception{
+        java.security.KeyPairGenerator g=java.security.KeyPairGenerator.getInstance("RSA");g.initialize(2048);
+        java.security.KeyPair pair=g.generateKeyPair();
+        java.security.cert.X509Certificate made=(java.security.cert.X509Certificate)java.security.cert.CertificateFactory.getInstance("X.509")
+            .generateCertificate(new java.io.ByteArrayInputStream(AdbKey.sign(pair)));
+        made.verify(pair.getPublic());made.checkValidity();
+        assertEquals(pair.getPublic(),made.getPublicKey());
+        assertTrue(AdbKey.file(RuntimeEnvironment.getApplication()).getPath().contains("no_backup"));
+    }
+    private static Notification notice(Application app,int id){
+        return Shadows.shadowOf(app.getSystemService(NotificationManager.class)).getNotification(id);
+    }
+    /** Android keeps the time limit of a notice that is replaced, so the two must not share a number. */
+    @Test public void failedStartKeepsItsNotice()throws Exception{
+        Application app=RuntimeEnvironment.getApplication();
+        SessionNotice.starting(app);
+        assertNull(notice(app,SessionNotice.STATE));
+        SessionNotice.notStarted(app,Starting.Problem.NO_WIFI.text);
+        assertNull(notice(app,SessionNotice.STARTING));
+        Notification stays=notice(app,SessionNotice.STATE);
+        assertEquals(0,stays.getTimeoutAfter());
+        assertEquals(Starting.Problem.NO_WIFI.text,String.valueOf(stays.extras.getCharSequence(Notification.EXTRA_TEXT)));
+        assertNotNull(stays.getGroup());
+        SessionNotice.on(app);
+        assertNull(notice(app,SessionNotice.STATE));
+    }
+    @Test public void restartOfThePhoneIsExplainedOnlyToUsersOfVoicemail()throws Exception{
+        Application app=RuntimeEnvironment.getApplication();
+        new StarterReceiver().onReceive(app,new Intent(Intent.ACTION_BOOT_COMPLETED));
+        assertNull(notice(app,SessionNotice.STATE));
+        app.getSharedPreferences("iris",0).edit().putBoolean("voicemailSessionUsed",true).commit();
+        new StarterReceiver().onReceive(app,new Intent(Intent.ACTION_BOOT_COMPLETED));
+        Notification said=notice(app,SessionNotice.STATE);
+        assertEquals("Calls work normally. Voicemail needs Wi-Fi or a hotspot for about a minute.",
+            String.valueOf(said.extras.getCharSequence(Notification.EXTRA_TEXT)));
+        assertEquals("Turn on",String.valueOf(said.actions[0].title));
+        // Not paired, so the button opens the guide. Main is open to other apps and never starts anything.
+        assertEquals(1,said.actions.length);
+    }
+    @Test public void pairingCodeIsTypedInTheNotice()throws Exception{
+        Application app=RuntimeEnvironment.getApplication();
+        StarterReceiver.askForCode(app);
+        Notification n=notice(app,StarterReceiver.PAIRING);
+        assertEquals("code",n.actions[0].getRemoteInputs()[0].getResultKey());
+        assertNotNull(n.getGroup());
+        StarterReceiver.done(app);assertNull(notice(app,StarterReceiver.PAIRING));
+    }
+    /** An outside app may open this page. It must not be able to turn anything on. */
+    @Test public void setupShowsOneStepAndStartsNothingByItself()throws Exception{
+        Application app=RuntimeEnvironment.getApplication();
+        try(ActivityController<Main> host=Robolectric.buildActivity(Main.class,new Intent(SessionNotice.FIX)).setup()){
+            flush();
+            AlertDialog guide=ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(guide);assertTrue(guide.isShowing());
+            assertFalse(Starter.working);assertFalse(KeepOn.wanted(app));
+            assertNull(notice(app,SessionNotice.STARTING));
         }
     }
 }

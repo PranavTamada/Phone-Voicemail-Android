@@ -2,6 +2,7 @@
 # Runs on the phone as the adb shell user. Iris's own starter or start-voicemail.ps1 starts it.
 #
 #   sh iris-watch.sh start CODE TOKEN   replaces any older watchers and returns at once
+#   sh iris-watch.sh start CODE TOKEN phone   the same, asked for by Iris on this phone
 #   sh iris-watch.sh a                  one of the two watchers (b is the other)
 #
 # Two watchers run. One holds the session lock and runs "am instrument". The other waits for that lock and
@@ -35,11 +36,20 @@ if [ "$1" = start ]; then
     mkdir -p "$D" && cd "$D" || exit 3
     # A new watcher leaves when its lock is taken, so wait until the old ones are really gone.
     for lock in a b session run; do ( exec 3>>$lock.lock; timeout 10 flock 3 3>&3 ); done
-    rm -f code token began fails done result
+    rm -f code token began fails done result phone port
     echo $CODE > code
     echo $TOKEN > token
     [ "$here" = "$D/iris-watch.sh" ] || cat "$here" > iris-watch.sh
+    # The owner approved this start inside Iris, so the first session needs no second question.
+    [ "$4" != phone ] || { : > phone; : > port; }
     spawn a
+    # Android ends what is not detached yet when the connection closes, so leave only once the watcher runs.
+    tries=0
+    while ( exec 7>>a.lock; flock -n 7 7>&7 ); do
+        tries=$((tries + 1))
+        [ $tries -le 5 ] || exit 4
+        sleep 1
+    done
     exit 0
 fi
 
@@ -51,6 +61,10 @@ read -r CODE < code && read -r TOKEN < token || exit 3
 # Android's shell closes its own files when it starts a program. "8>&8" hands this one over on purpose.
 exec 8>>$me.lock
 flock -n 8 8>&8 || exit 0
+
+# Never leave the port open after a start from Iris. With USB debugging on, the watchers live on without it.
+# Iris reads the answer first.
+[ ! -f port ] || { sleep 3; settings put global adb_wifi_enabled 0; rm -f port; } >/dev/null 2>&1 </dev/null 8>&- &
 
 partner() {
     [ -f done ] && return
@@ -104,9 +118,12 @@ wait_for_idle() {
 session() {
     date +%s > began
     : > result
+    first=
+    [ -f phone ] && first="-e restart yes -e show yes"
+    rm -f phone
     exec 5>>run.lock
     flock 5 5>&5
-    am instrument -w -e approval SESSION -e ticket $CODE -e token $TOKEN $restart $P/app.iris.UsbTrial \
+    am instrument -w -e approval SESSION -e ticket $CODE -e token $TOKEN $restart $first $P/app.iris.UsbTrial \
         > result 2>&1 </dev/null 5>&5 8>&- 9>&9 &
     exec 5>&-
     exec 4>>run.lock
@@ -159,3 +176,4 @@ while :; do
     session
     restart="-e restart yes"
 done
+# end

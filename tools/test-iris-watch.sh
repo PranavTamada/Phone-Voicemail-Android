@@ -48,6 +48,7 @@ for fd; do :; done
 case $fd in
 8) [ "$(cat "$W/mine")" = free ] ;;
 6) next other | grep -q free ;;
+7) next started | grep -q free ;;
 9) next session | grep -q free ;;
 esac
 F
@@ -61,6 +62,7 @@ F
 printf 'shift\necho "spawn $3" >> "$W/log"\n' > "$work/bin/nohup"
 printf 'exit 0\n' > "$work/bin/setsid"
 printf 'echo "pkill $*" >> "$W/log"\n' > "$work/bin/pkill"
+printf 'echo "settings $*" >> "$W/log"\n' > "$work/bin/settings"
 for f in "$work"/bin/*; do sed -i '1i #!/bin/sh' "$f"; chmod +x "$f"; done
 limit=$(command -v timeout)
 count=0
@@ -152,10 +154,19 @@ group10() {
 run() { IRIS_DIR="$W/iris" PATH="$work/bin:$PATH" sh "$here/../iris-watch.sh" "$@"; code=$?; }
 run start 123456 'x;reboot'
 check '[ $code = 2 ] && [ ! -s "$W/log" ] && [ ! -d "$W/iris" ]' 'refuses a malformed token'
+printf 'free\nheld\n' > "$W/started"
 run start 123456 $TOKEN; "$(command -v sleep)" 1
 check '[ $code = 0 ] && [ "$(cat "$W/iris/token")" = $TOKEN ] && grep -q "spawn a" "$W/log"' 'start leaves a watcher behind'
 check 'grep -q "pkill -9 -f .i.ris-watch.sh .0-9ab" "$W/log" && grep -q "pkill -f .a.pp.iris.UsbTrial" "$W/log"' 'start replaces older watchers and their session'
 check '[ "$(grep -c "^wait 3" "$W/log")" = 4 ] && [ "$(grep -n "^wait 3" "$W/log" | tail -1 | cut -d: -f1)" -lt "$(grep -n "^spawn" "$W/log" | cut -d: -f1)" ]' 'waits until the old watchers have let go of every lock'
+check '! grep -q ^settings "$W/log" && [ ! -f "$W/iris/phone" ]' 'a start from the PC leaves Wireless debugging alone'
+: > "$W/log"
+run start 123456 $TOKEN phone; "$(command -v sleep)" 1
+check '[ $code = 0 ] && [ -f "$W/iris/phone" ] && [ -f "$W/iris/port" ]' 'a start from Iris is marked'
+echo free > "$W/started"
+run start 123456 $TOKEN phone
+check '[ $code = 4 ]' 'a watcher that never came up is not a success'
+check '[ "$(tail -n 1 "$here/../iris-watch.sh")" = "# end" ]' 'and starts a watcher from a complete copy'
 returns=$(tr -dc '\r' < "$here/../iris-watch.sh" | wc -c)
 check '[ $returns -eq 0 ]' 'uses plain line feeds'
 }
@@ -181,8 +192,14 @@ check '[ $starts = 0 ] && [ -f "$W/iris/done" ]' 'taking over after Stop starts 
 BEFORE=': > "$W/iris/done"' scene '50 keep=no' 2810 0
 check '[ $code = 0 ] && [ $starts = 0 ] && ! grep -q spawn "$W/log"' 'nothing starts after Stop'
 }
+group14() {
+BEFORE=': > "$W/iris/phone"; echo 1000 > "$W/clock"; : > "$W/iris/port"' scene '900 killed|50 keep=no' 2810 0
+check 'grep -q "^settings put global adb_wifi_enabled 0" "$W/log" && [ ! -f "$W/iris/port" ]' 'the watcher closes the debugging port'
+check '[ $starts = 2 ] && [ "$(grep -c "restart yes" "$W/log")" = 2 ]' 'the tap in Iris is the approval'
+check '[ "$(grep -c "show yes" "$W/log")" = 1 ] && grep "^start" "$W/log" | head -1 | grep -q "show yes"' 'Iris opens again once, not after every restart'
+}
 # Every group has its own fake phone, so they can run side by side.
-last=13
+last=14
 n=0
 while [ $n -lt $last ]; do
     n=$((n + 1))
