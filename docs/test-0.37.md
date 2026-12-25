@@ -14,7 +14,7 @@ Keep `Iris-Device-0.36-safe.apk` at hand. It is the 0.36 code with a higher numb
 
 Leave voicemail off, turn Wi-Fi off.
 
-4. Get a call and answer by dragging up. ✓ Nothing covers the circle. ✓ Mute, Keypad, Speaker and End work.
+4. Get a call and answer by dragging up. ✓ The **first** drag works, also right after the screen lights up. ✓ Nothing covers the circle. ✓ Mute, Keypad, Speaker and End work.
 5. Get a call and decline. Get another one with the phone locked. ✓ It rings on the full screen.
 6. With a third phone take a second call. Swap twice, then Merge. ✓ The conference shows both people. *The emulator could not test Merge.*
 7. With a Bluetooth headset: tap Speaker. ✓ A list appears and the headset works.
